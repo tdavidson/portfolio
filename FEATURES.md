@@ -166,6 +166,17 @@ The snapshot archive keeps all the original tools: create a named snapshot, past
 
 **The portal's Activity tab and IRR.** An investor sees each of their own capital movements — calls, distributions, reinvested distributions, assignments and secondary sales — newest first, filtered by kind and vehicle, with a CSV download; a call or distribution made in the app links to its notice. Lines are described from their kind, never the entry's memo, so no other partner is named. The overview can show each fund's IRR when the fund turns it on (off by default), blank until a partner has held for three months.
 
+## Shadow books: checking your administrator
+
+Shadow books are your own record of a fund, kept beside the outside administrator's so you can check its work. In Portfolio they are not a separate system. The books every vehicle keeps anyway are the shadow, and the pieces below compare them with what the administrator sends. Each piece works in the app and over MCP, and the details are in the sections that follow.
+
+1. **Keep the books.** Recording an investment, mark, call, distribution, fee or carry posts to the vehicle's ledger, so partner capital accounts are current without a separate bookkeeping step (*Accounting*).
+2. **Bring in the administrator's figures.** Pull a quarter from the administrator's MCP server (`pull_admin_figures`, then `stage_admin_figures` for approval), paste or type a statement as a dated position, or give a CSV. Imports are observations, never journal entries (*Administrator-reported vehicles*, *Reported balances beside the books*).
+3. **Compare capital accounts.** Every partner, every line, to the cent, with partners on only one side listed: the reconciliation panel on Capital accounts, `reconcile` for figures in hand, and `lp_reconcile_snapshot` for a saved position against the live ledger.
+4. **Review the package.** Statement review reads the administrator's documents, checks each cited figure against its page, and runs the tie-out checks: foots, partners sum to fund, roll-forward, continuity, completeness, contributions and distributions, cash, schedule of investments, management fee, carried interest, allocations and watched accounts (*Statement review*, `statement_review_run`).
+5. **Work the breaks.** Findings are open, explained, asked or accepted, with notes that carry to the next run; open ones become questions for the administrator, grouped by document (`statement_review_findings`, `statement_review_note`).
+6. **Sign off and report.** A review with nothing open is signed off and frozen with its documents' hashes (`statement_review_sign_off`, `statement_review_export`). A vehicle reports from its own books or from the administrator's figures as stated (`set_vehicle_record_source`), and the fund's net figures are recorded with their source (`record_fund_figures`).
+
 ## Accounting
 
 Accounting gives each of your entities — a fund, an SPV, a direct deal, a GP entity, a management company — a real double-entry ledger, and turns it into the numbers your LPs actually see. **The books are always kept.** Every entity has its chart of accounts from the day it is created, and recording an investment, an exit, a mark, a conversion or a capital call posts its entry at once. The **Accounting** switch (Settings → Feature visibility, part of Fund Operations) decides whether the accounting pages are shown, the same way Investments and LP capital tracking do — not whether books exist. There is no activation step, no tracking-only mode, and nothing to set up before you start.
