@@ -21,6 +21,7 @@ const NOT_IN_DEMO: Record<string, string> = {
   'lps/live': 'redirect to /lps',
   'records': 'redirect to /audit',
   'lps/preview': 'admin only',
+  'lps/reconciliation': "administrator reconciliation status: the demo fund has no administrator to check",
   'pending-actions': 'redirect to /dashboard',
   'usage': 'admin only',
   'getting-started': 'the setup checklist for a new fund — the demo fund is already set up',

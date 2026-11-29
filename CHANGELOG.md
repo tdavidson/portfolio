@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Shadow books: checking the administrator
+- **Capital accounts vs books.** A new Statement review check compares each partner's beginning, fee, expenses, income, realized and unrealized gains and ending with the books. The management fee is left to the fee schedule check when the vehicle has one.
+- **Likely causes.** Each break lists what could explain it, from the allocation terms, fee schedule, carry terms, the last review or the other breaks, with the source named. Shown on the review page, in the Markdown export and as `likelyCauses` over MCP.
+- **Reconciliation status.** LPs → Reconciliation lists every vehicle's administrator check for a quarter: figures in, reviewed, open breaks, signed off, LP reporting due. Also a Status page warning, `administratorReview` in close status, `admin_review` reminders in what's due, and the `reconciliation_status` MCP tool.
+- **Saved tie-outs.** The Capital accounts reconciliation picks a quarter-end, compares with the books at that date, and "Save as a review" keeps it as that quarter's statement review.
+- **Distribution file check.** A declared distribution takes the administrator's distribution file (CSV) and checks each partner's distribution, carry and character against the books before payment, with likely causes; the last check is kept on the distribution. MCP: `distribution_admin_check` (also against a preview).
+- Migration: `20261129120000_distribution_admin_check.sql` (adds `distributions.admin_check`). Until it is applied the check still runs; it is not kept.
+
 ### Every LP is emailed, portal account or not, and every LP email can be tested first
 - **No portal account needed.** Announcements, statements, letters and documents now reach investors with no portal account at the contact email on their record (else an entity's notice email, with the others Cc'd), as notices already did. Their copy has no portal button and always carries the PDF or file. The review step marks them. An investor whose portal access an admin disabled is still not emailed, at any address; notices now follow that rule too.
 - **Notices with the portal off.** "Publish and email" on call and distribution notices works with the LP portal off, sending each partner the PDF attached.
