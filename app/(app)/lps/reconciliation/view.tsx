@@ -49,7 +49,7 @@ export function ReconciliationView() {
   const s = data?.summary
 
   return (
-    <div className="space-y-4 max-w-6xl">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">Reconciliation</h1>
@@ -118,7 +118,7 @@ export function ReconciliationView() {
                   <td className="px-3 py-2 tabular-nums">
                     {v.lpReportingDue ?? '—'}
                     {v.daysUntilLpReporting != null && v.state !== 'signed_off' && v.state !== 'not_expected' && (
-                      <span className={`ml-2 text-xs ${v.daysUntilLpReporting < 0 ? 'text-destructive' : 'text-muted-foreground'}`}>
+                      <span className={`ml-2 text-sm ${v.daysUntilLpReporting < 0 ? 'text-destructive' : 'text-muted-foreground'}`}>
                         {v.daysUntilLpReporting < 0 ? `${-v.daysUntilLpReporting} days late` : `in ${v.daysUntilLpReporting} days`}
                       </span>
                     )}

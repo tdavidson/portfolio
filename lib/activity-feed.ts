@@ -160,6 +160,7 @@ const ACTION_LABELS: Record<string, string> = {
   'distribution.void': 'Void Distribution',
   'distribution.sign_off': 'Sign Off Distribution',
   'distribution.sign_off_cleared': 'Withdraw Distribution Sign-off',
+  'distribution.admin_check': 'Check Administrator Distribution File',
   'distribution.payout_sheet': 'Export Distribution Payout Sheet',
   'lp_wire.save': 'Change Wire Instructions',
   'lp_wire.verify': 'Verify Wire Instructions',

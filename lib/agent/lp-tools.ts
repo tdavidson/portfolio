@@ -34,6 +34,7 @@ import { unwrap } from '@/lib/service-outcome'
 import { investorGroups, type InvestorRecord } from '@/lib/lps/investor-groups'
 import { listDistributions, signOffDistribution } from '@/lib/accounting/distributions'
 import { previewWithChecks } from '@/lib/accounting/distribution-review'
+import { runDistributionAdminCheck } from '@/lib/accounting/distribution-admin-check-run'
 import { recordAudit } from '@/lib/audit/events'
 import { loadWireSummaries } from '@/lib/lps/wire-instructions'
 import { normalizeNoticeEmail, reviewDistributionNotices } from '@/lib/accounting/distribution-notice-review'
@@ -459,6 +460,9 @@ export const LP_HANDLERS: Record<string, AgentToolHandler> = {
         paid: d.settled,
         unpaid: d.outstanding,
         signed_off: d.signOff ? { by: d.signOff.by, at: d.signOff.at, note: d.signOff.note } : null,
+        administrator_check: d.adminCheck
+          ? { checked_at: d.adminCheck.checkedAt, ties_out: d.adminCheck.tiesOut, counts: d.adminCheck.counts, admin_total: d.adminCheck.adminTotal }
+          : null,
         lines: d.lines.map(l => ({
           partner: l.name,
           line: l.role === 'carry' ? 'carried interest' : 'distribution on capital',
@@ -548,6 +552,33 @@ export const LP_HANDLERS: Record<string, AgentToolHandler> = {
       url: reportLinkUrl(origin ?? siteOrigin(), token),
       expires_at: expiresAt,
       note: linkNote('It opens the workbook for an hour, and only for this member.'),
+    }
+  },
+
+  // The administrator's distribution file against the books, before payment. The Capital accounts
+  // page runs the same check (POST /api/accounting/distributions, action admin_check).
+  distribution_admin_check: async ({ admin, fundId, access, userId }: AgentToolContext, input: any) => {
+    const vehicle = await resolveVehicle(admin, fundId, String(input?.vehicle ?? ''), access)
+    const out = await runDistributionAdminCheck(admin, fundId, vehicle, userId ?? null, {
+      csv: input?.csv, rows: input?.rows, fileName: input?.file_name,
+      distributionId: input?.distributionId, total: input?.total, asOf: input?.asOf, method: input?.method,
+    })
+    if ('error' in out) throw new Error(out.error)
+    if (out.saved) {
+      await recordAudit(admin, {
+        fundId, vehicleId: await vehicleIdByName(admin, fundId, vehicle), actorId: userId ?? null,
+        action: 'distribution.admin_check', subjectType: 'distribution', subjectId: String(input?.distributionId),
+        details: { counts: out.check.counts, adminTotal: out.check.adminTotal, expectedTotal: out.check.expectedTotal },
+      })
+    }
+    return {
+      vehicle,
+      ...out.check,
+      saved: out.saved,
+      ...(out.note ? { note: out.note } : {}),
+      next: out.check.tiesOut
+        ? 'The file agrees with the books partner by partner. Say so, and that the distribution can be signed off (distribution_sign_off) when the person has reviewed it.'
+        : 'Show the person each error and warning with its likely causes. Each is a question for the administrator before anyone is paid; nothing has been changed.',
     }
   },
 
