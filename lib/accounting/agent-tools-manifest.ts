@@ -507,7 +507,9 @@ export const AGENT_TOOL_MANIFEST: AgentToolMeta[] = [
   },
   {
     name: 'reconcile',
-    description: "Reconcile the ledger's capital accounts against admin figures. `admin` is { lpEntityId: { ending, ... } }.",
+    description: "Quick check of the ledger's capital accounts against admin figures, as of today. `admin` is { lpEntityId: { ending, ... } }. " +
+      'Nothing is saved. To keep the tie-out for a quarter, with likely causes for each break and a place in reconciliation_status, ' +
+      "run statement_review_run with input 'package' and the partners' figures instead.",
     scope: 'read',
     // Returns per-LP capital figures, so it sits with the capital accounts it reconciles.
     accessDomain: 'lp_capital',

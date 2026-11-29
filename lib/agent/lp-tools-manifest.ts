@@ -65,7 +65,8 @@ export const LP_TOOL_MANIFEST: AgentToolMeta[] = [
     name: 'lp_reconcile_snapshot',
     description:
       'Diff a stored snapshot against what the ledger says live, as of the snapshot date. Surfaces every LP whose figures differ, ' +
-      'plus rows present in one and not the other. This is the tool for "do our books agree with what the administrator reported".',
+      'plus rows present in one and not the other. A quick look; to check a quarter\'s administrator package and keep the result, ' +
+      'use statement_review_run (and reconciliation_status for every vehicle at once).',
     scope: 'read',
     domain: 'lp',
     inputSchema: {
