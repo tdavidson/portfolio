@@ -33,7 +33,7 @@ export const managementFee: Check = ({ pkg, shadow }, ctx) => {
       push(findings, compare(ctx, {
         check: 'management_fee', subject: partnerSubject(p), stated: p.allocations!.managementFee!, expected: -fee,
         message: (s, e, d) => `${p.name}'s management fee is ${s}, but the fee schedule charges ${e} for the period (${d} apart).`,
-        cites: citesFor(p, ['allocations.managementFee']),
+        cites: citesFor(p, ['allocations.managementFee']), line: 'allocations.managementFee',
       }))
     }
     // A partner the schedule charges who the package shows no fee for.
