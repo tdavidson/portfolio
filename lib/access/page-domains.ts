@@ -75,6 +75,7 @@ export const PAGE_DOMAINS: Record<string, PageDomain> = {
 
   // ── LP reporting ───────────────────────────────────────────────────────────
   'lps/capital': { domain: 'lp_capital', feature: 'lp_tracking' },
+  'lps/reconciliation': { domain: 'lp_capital', feature: 'lp_tracking' },
   'lp-portal': { domain: 'lp_relations', feature: 'lp_portal' },
   'lp-activity': { domain: 'lp_relations', feature: 'lp_activity' },
 

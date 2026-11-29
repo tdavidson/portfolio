@@ -9,6 +9,7 @@ import { loadCloseGrid, recentQuarterEnds, type CloseCell } from './close-grid'
 import type { FirmEntityScope } from './firm-entities'
 import { quarterLabel } from './attention'
 import { EMPTY_PROFILE, loadVehicleProfiles, lpReportingDueDate, type VehicleProfile } from '@/lib/vehicle-profile'
+import { loadReconciliationStatus, type ReconState } from '@/lib/statement-review/status'
 
 export type ReviewStatus = 'prepared' | 'approved' | 'reopened' | 'none'
 
@@ -34,6 +35,11 @@ export interface EntityCloseStatus {
   profile: VehicleProfile
   lpReportingDue: string | null
   daysUntilLpReporting: number | null
+  /**
+   * Checking the outside administrator for the quarter (Reconciliation, statement review): null
+   * where the entity has no administrator to check or the review can't be read.
+   */
+  administratorReview: { state: ReconState; openErrors: number; openWarnings: number } | null
 }
 
 export interface CloseStatus {
@@ -115,6 +121,19 @@ export async function loadCloseStatus(
     loadVehicleProfiles(admin, fundId, ids),
     memberNames(admin, ((reviews as any[]) ?? []).flatMap(r => [r.prepared_by, r.approved_by]).filter(Boolean)),
   ])
+  // Where checking the administrator stands, per entity. Optional: a database without statement
+  // review still answers the close.
+  const adminReview = new Map<string, EntityCloseStatus['administratorReview']>()
+  try {
+    const recon = await loadReconciliationStatus(admin, fundId, { visible: opts.visible, quarterEnd }, today)
+    if (!('error' in recon)) {
+      for (const v of recon.vehicles) {
+        if (v.state === 'not_expected') continue
+        adminReview.set(v.vehicleId, { state: v.state, openErrors: v.review?.openErrors ?? 0, openWarnings: v.review?.openWarnings ?? 0 })
+      }
+    }
+  } catch { /* left out */ }
+
   const todayIso = today.toISOString().slice(0, 10)
   const name = (id: string | null | undefined) => (id ? names.get(id) ?? id : null)
 
@@ -137,6 +156,7 @@ export async function loadCloseStatus(
       profile,
       lpReportingDue: due,
       daysUntilLpReporting: due ? daysBetween(todayIso, due) : null,
+      administratorReview: adminReview.get(row.id) ?? null,
     }
   })
   return { quarterEnd, label: quarterLabel(quarterEnd), available, entities }

@@ -236,6 +236,8 @@ export const ROUTE_DOMAINS: Record<string, RouteAccess> = {
   // Returns each partner's ledger capital account WITH their name, to diff against the
   // administrator's figures. The `reconcile` tool is gated the same way.
   'api/accounting/reconciliation': { domain: 'lp_capital' },
+  // Where each vehicle's administrator review stands for a quarter; reads only.
+  'api/accounting/reconciliation/status': { domain: 'lp_capital', feature: 'lp_tracking', level: 'read' },
   'api/accounting/positions': { domain: 'lp_capital', feature: 'lp_tracking' },
   'api/accounting/positions/import': { domain: 'lp_capital', feature: 'lp_tracking' },
   'api/accounting/admin-figures': { domain: 'lp_capital', feature: 'lp_tracking' },

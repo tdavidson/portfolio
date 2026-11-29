@@ -112,10 +112,30 @@ export const OPERATIONS_TOOL_MANIFEST: AgentToolMeta[] = [
     description:
       'Where each entity stands for a quarter-end: whether the quarter is closed (closed, late, due, reopened, or none ' +
       'when the books do not reach it), whether the close review is prepared or approved and by whom, the review ' +
-      'checks still open, and when LP reporting is due from the entity profile (with days remaining).',
+      'checks still open, when LP reporting is due from the entity profile (with days remaining), and where checking the ' +
+      'outside administrator stands (administratorReview; reconciliation_status has the detail).',
     scope: 'read',
     domain: 'portfolio',
     accessDomain: 'accounting',
+    inputSchema: {
+      type: 'object',
+      properties: { quarter_end: QUARTER_END, vehicle: ENTITY_FILTER },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'reconciliation_status',
+    description:
+      "Where checking each vehicle's administrator stands for a quarter-end, across every vehicle you can see: whether the " +
+      "administrator's figures are saved, whether the statement package was reviewed, how many errors and warnings are " +
+      'still open, whether the review is signed off, and when LP reporting is due. A vehicle counts as having an ' +
+      "administrator when its profile names one, it reports the administrator's figures, or it has been reviewed before. " +
+      'Use it for "have we checked every administrator for Q3?"; statement_review_run and statement_review_findings work ' +
+      'one vehicle. Writes nothing.',
+    scope: 'read',
+    domain: 'portfolio',
+    accessDomain: 'lp_capital',
+    accessFeature: 'lp_tracking',
     inputSchema: {
       type: 'object',
       properties: { quarter_end: QUARTER_END, vehicle: ENTITY_FILTER },
