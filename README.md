@@ -22,9 +22,9 @@
 > [!TIP]
 > **Don't want to run it yourself?** Taylor offers paid **setup and support**: Portfolio deployed on your own infrastructure and accounts, with onboarding and ongoing help. Your data still lives in your database. [Get in touch →](https://www.hemrock.com/contact)
 
-Free, open source software for small venture funds: portfolio monitoring built from founder updates, LP letters and capital statements, deal flow and fund accounting. It runs on your own infrastructure with your own AI provider.
+Free, open source software for venture funds: portfolio reporting built from founder updates, the investment workflow from deal flow to memo, LP letters and capital statements, and fund operations with real books. It runs on your own infrastructure with your own AI provider.
 
-Portfolio is an open-source operating platform for small and emerging venture funds, from solo GPs and SPVs to micro funds. Take a company from inbound screening and diligence through investment, portfolio monitoring, fund accounting, and LP reporting—all in one system. Turn on only the workflows you need, deploy on your own infrastructure, and use your own AI providers. Product site and documentation: [hemrock.com/portfolio](https://www.hemrock.com/portfolio).
+Portfolio is open-source portfolio management, LP reporting and fund operations for venture funds, from solo GPs and SPVs to multi-vehicle firms. Take a company from inbound screening and diligence through investment, portfolio monitoring, fund accounting, and LP reporting—all in one system. Turn on only the workflows you need, deploy on your own infrastructure, and use your own AI providers. Product site and documentation: [hemrock.com/portfolio](https://www.hemrock.com/portfolio).
 
 ![Portfolio dashboard](public/screenshots/dashboard.png)
 
@@ -38,7 +38,7 @@ Fund operations run on real double-entry books that keep themselves: every entit
 
 ## Who it's for
 
-Portfolio is built for small funds that carry the same reporting obligations as large ones without the headcount. It's free, with no per-seat fees, and your data stays in your own database. It works alongside your fund administrator, not in place of one.
+Portfolio is built for funds that carry real reporting obligations without a back-office team to match. It's free, with no per-seat fees, and your data stays in your own database. It works alongside your fund administrator, not in place of one.
 
 - **[Solo GPs](https://www.hemrock.com/portfolio/solo-gps)** — the quarterly LP pack (statements, report cards, the letter) built from your own books instead of a week of spreadsheets.
 - **[Micro VCs](https://www.hemrock.com/portfolio/micro-vc)** — capital calls, distributions and notices, partner capital accounts, management fees and carry, with a close you can re-run and verify.
