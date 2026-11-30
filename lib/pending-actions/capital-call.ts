@@ -183,7 +183,8 @@ export async function executeIssueCapitalCall(deps: ActionDeps, input: IssueCapi
     Object.assign(extras, 'error' in c ? { chargesError: c.error } : { chargesPosted: c.posted })
   }
   const adv = await applyAdvancesToCall(deps.admin, deps.fundId, group, deps.userId, { callId: result.callId, callDate: input.callDate, lines: byLp })
-  Object.assign(extras, 'error' in adv ? { advancesError: adv.error } : { advancesApplied: Object.fromEntries(adv.applied) })
+  if ('error' in adv) extras.advancesError = adv.error
+  else if (adv.applied.size) extras.advancesApplied = Object.fromEntries(adv.applied)
   if (payments.length > 0) {
     const paid = await recordRegisterPayments(deps.admin, deps.fundId, group, deps.userId, {
       kind: 'call', registerId: result.callId, registerDate: input.callDate, lines: byLp, payments,

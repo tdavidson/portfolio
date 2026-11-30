@@ -124,14 +124,16 @@ describe('electronic K-1 consent', () => {
     expect(sql).toMatch(/source\s*=\s*'lp_portal'\s+or\s+\(consent_ip is null and consent_user_agent is null\)/)
   })
 
-  it('does not let the GP-side route write a consent trail at all', () => {
-    const route = readFileSync(
-      join(process.cwd(), 'app', 'api', 'accounting', 'k1-deliveries', 'route.ts'),
-      'utf8',
-    )
+  it('does not let the GP-side route (or the MCP tool sharing its write) write a consent trail at all', () => {
+    // The route and record_k_one_consent both write through lib/tax/k1-delivery-writes.ts.
+    const read = (...p: string[]) => readFileSync(join(process.cwd(), ...p), 'utf8')
+    const route = read('app', 'api', 'accounting', 'k1-deliveries', 'route.ts')
+    const writes = read('lib', 'tax', 'k1-delivery-writes.ts')
     // The constraint above would reject it, but the fix belongs where the mistake was made.
-    expect(route).not.toMatch(/consent_ip\s*:/)
-    expect(route).not.toMatch(/consent_user_agent\s*:/)
-    expect(route).toContain("source: 'gp_recorded'")
+    for (const src of [route, writes]) {
+      expect(src).not.toMatch(/consent_ip\s*:/)
+      expect(src).not.toMatch(/consent_user_agent\s*:/)
+    }
+    expect(writes).toContain("source: 'gp_recorded'")
   })
 })
