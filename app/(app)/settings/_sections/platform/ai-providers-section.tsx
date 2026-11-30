@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label'
 import { AlertCircle, Check, ChevronDown, ChevronRight, Loader2 } from 'lucide-react'
 import { Section } from '@/components/settings/section'
 import { AICapabilitiesList } from '@/components/ai-capabilities-list'
+import { modelProblem, type ModelProvider } from '@/lib/ai/model-choice'
 
 export function AIProvidersSection({
   hasClaudeKey, claudeModel, hasOpenAIKey, openaiModel, hasOpenRouterKey, openrouterModel, openrouterBaseUrl, defaultAIProvider, aiMode, onSaved,
@@ -192,6 +193,7 @@ function OpenRouterContent({ hasKey, currentModel, currentBaseUrl, onSaved }: { 
       <div>
         <Label className="text-xs">Model</Label>
         <Input value={model} onChange={e => setModel(e.target.value)} placeholder="e.g. deepseek/deepseek-chat or z-ai/glm-4.6" className="h-9 font-mono text-xs" />
+        {hasKey && <ModelNotice provider="openrouter" model={currentModel} offered={null} />}
       </div>
       {error && <p className="text-sm text-destructive">{error}</p>}
       <Button size="sm" onClick={save} disabled={saving}>
@@ -354,12 +356,13 @@ function ClaudeKeyContent({ hasKey, currentModel, onSaved }: { hasKey: boolean; 
           ) : (
             <div className="flex items-center gap-2">
               <select className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring" value={selectedModel} onChange={(e) => saveModel(e.target.value)} disabled={modelSaving}>
-                {models.length === 0 && <option value={selectedModel}>{selectedModel}</option>}
+                {!models.some(m => m.id === selectedModel) && <option value={selectedModel} disabled={!selectedModel}>{selectedModel || 'Choose a model'}</option>}
                 {models.map((m) => <option key={m.id} value={m.id}>{m.name} ({m.id})</option>)}
               </select>
               {modelSaving && <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />}
             </div>
           )}
+          {!modelsLoading && <ModelNotice provider="anthropic" model={selectedModel} offered={modelsError ? null : models.map(m => m.id)} />}
         </div>
       )}
     </>
@@ -475,14 +478,29 @@ function OpenAIKeyContent({ hasKey, currentModel, onSaved }: { hasKey: boolean; 
           ) : (
             <div className="flex items-center gap-2">
               <select className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring" value={selectedModel} onChange={(e) => saveModel(e.target.value)} disabled={modelSaving}>
-                {models.length === 0 && <option value={selectedModel}>{selectedModel}</option>}
+                {!models.some(m => m.id === selectedModel) && <option value={selectedModel} disabled={!selectedModel}>{selectedModel || 'Choose a model'}</option>}
                 {models.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
               </select>
               {modelSaving && <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />}
             </div>
           )}
+          {!modelsLoading && <ModelNotice provider="openai" model={selectedModel} offered={modelsError ? null : models.map(m => m.id)} />}
         </div>
       )}
     </>
+  )
+}
+
+/**
+ * What is wrong with the saved model, if anything: none chosen (there is no default, so AI stops),
+ * not in the provider's list for this key, or retired or retiring (lib/ai/model-choice.ts).
+ */
+function ModelNotice({ provider, model, offered }: { provider: ModelProvider; model: string; offered: string[] | null }) {
+  const problem = modelProblem(provider, model, offered, new Date().toISOString().slice(0, 10))
+  if (!problem) return null
+  return (
+    <p className={`text-sm mt-1.5 flex items-start gap-1 ${problem.kind === 'retiring' ? 'text-warning' : 'text-destructive'}`}>
+      <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" /> {problem.message}
+    </p>
   )
 }

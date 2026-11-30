@@ -1,4 +1,5 @@
 import { createFundAIProviderWithOverride } from '@/lib/ai'
+import { ModelNotChosenError } from '@/lib/ai/model-choice'
 import { withTopicalGuardrail } from '@/lib/ai/topical-guard'
 import type { AIProvider, ChatMessage } from '@/lib/ai/types'
 import { logAIUsage } from '@/lib/ai/usage'
@@ -421,10 +422,11 @@ export async function runAnalyst(
       deps.admin,
       principal.fundId,
       request.model?.provider,
+      request.model?.id,
     )
-  } catch {
+  } catch (err) {
     throw new AnalystRequestError(
-      'AI API key not configured. Add one in Settings.',
+      err instanceof ModelNotChosenError ? err.message : 'AI API key not configured. Add one in Settings.',
       400,
       'AI_NOT_CONFIGURED',
     )

@@ -1,12 +1,11 @@
-// Recommended per-stage / per-feature model tiers. These are the built-in
-// defaults used when a stage/feature has no explicit override: structured
-// high-volume work runs on a fast model, judgement/prose on the balanced
-// (fund-default) model, and the final quality pass on the strongest model.
+// Per-stage / per-feature model tiers: structured high-volume work is "fast",
+// judgement and prose "balanced", the final quality pass "strong".
 //
-// "balanced" always resolves to the fund's chosen default model, so changing
-// the fund default still moves the bulk of the work. "fast" / "strong" map to
-// concrete models per provider (Anthropic today); other providers fall back to
-// the fund default so we never inject a model id that provider can't serve.
+// Every tier resolves to the fund's chosen model. There are no built-in model
+// ids: a hard-coded id goes stale when the provider retires it, and every fund
+// still on it breaks the same day (lib/ai/model-choice.ts). A fund that wants a
+// cheaper model for ingestion or a stronger one for draft review picks it per
+// stage in Settings → Memo agent, which overrides the tier.
 
 export type ModelTier = 'fast' | 'balanced' | 'strong'
 
@@ -27,21 +26,9 @@ export const RECOMMENDED_TIER: Record<string, ModelTier> = {
   portfolio: 'balanced',
 }
 
-// Concrete fast/strong models per provider. A provider left out (OpenRouter's
-// models vary by account) falls back to the fund default model for every tier — no risky hardcoded ids.
-const TIER_MODELS: Record<string, { fast?: string; strong?: string }> = {
-  anthropic: { fast: 'claude-haiku-4-5-20251001', strong: 'claude-opus-4-8' },
-  openai: { fast: 'gpt-4o-mini', strong: 'gpt-4.1' },
-}
-
-/**
- * Resolve the recommended model for a tier, given the fund's default provider
- * type and default model. Balanced (and any unmapped tier/provider) = the fund
- * default model.
- */
-export function modelForTier(tier: ModelTier, providerType: string, fundDefaultModel: string): string {
-  if (tier === 'balanced') return fundDefaultModel
-  return TIER_MODELS[providerType]?.[tier] ?? fundDefaultModel
+/** The model for a tier: always the fund's chosen model (see above). */
+export function modelForTier(_tier: ModelTier, _providerType: string, fundDefaultModel: string): string {
+  return fundDefaultModel
 }
 
 /** Recommended model for a specific stage/feature key. */

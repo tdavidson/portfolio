@@ -41,8 +41,6 @@ const SECRET_HINT = /key|token|secret|password/i
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-const DEFAULTS: Partial<Record<ConnectionField, string>> = { claudeModel: 'claude-sonnet-4-6', openaiModel: 'gpt-4o' }
-
 /**
  * Check an update and turn it into column writes, or say what is wrong. Pure, apart from the
  * OpenRouter base URL, whose resolution check is passed in (it does DNS).
@@ -82,7 +80,8 @@ export async function parseConnectionUpdate(
       const check = await checkBaseUrl(v)
       if (!check.ok) return { error: check.error }
     }
-    updates[FIELDS[field]] = v ?? DEFAULTS[field] ?? null
+    // A model cleared to null is "none chosen": AI calls on that provider stop until one is picked.
+    updates[FIELDS[field]] = v
   }
   if (Object.keys(updates).length === 0) return { error: `Nothing to change. Settable: ${CONNECTION_FIELDS.join(', ')}.` }
   return { updates }

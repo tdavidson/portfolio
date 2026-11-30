@@ -93,9 +93,9 @@ export async function GET() {
     postmarkInboundAddress: settings?.postmark_inbound_address ?? '',
     postmarkWebhookToken: webhookToken,
     hasClaudeKey: hasCredential(settings, 'anthropic'),
-    claudeModel: settings?.claude_model ?? 'claude-sonnet-4-6',
+    claudeModel: settings?.claude_model ?? '',
     hasOpenAIKey: hasCredential(settings, 'openai'),
-    openaiModel: settings?.openai_model ?? 'gpt-4o',
+    openaiModel: settings?.openai_model ?? '',
     defaultAIProvider: settings?.default_ai_provider ?? 'anthropic',
     // Ships in 20261013170000_fund_settings_ai_mode.sql; absent, it reads as not chosen.
     aiMode: settings?.ai_mode ?? null,
@@ -275,7 +275,7 @@ export async function PATCH(req: NextRequest) {
   }
 
   if (claudeModel !== undefined) {
-    settingsUpdates.claude_model = claudeModel.trim() || 'claude-sonnet-4-6'
+    settingsUpdates.claude_model = claudeModel.trim() || null
   }
 
   if (aiSummaryPrompt !== undefined) {
@@ -400,7 +400,7 @@ export async function PATCH(req: NextRequest) {
 
   // Update OpenAI model
   if (openaiModel !== undefined) {
-    settingsUpdates.openai_model = openaiModel.trim() || 'gpt-4o'
+    settingsUpdates.openai_model = openaiModel.trim() || null
   }
 
   // Update OpenRouter (OpenAI-compatible) settings — key uses envelope encryption.

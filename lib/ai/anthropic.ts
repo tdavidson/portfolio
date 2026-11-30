@@ -349,11 +349,10 @@ export class AnthropicProvider implements AIProvider {
   }
 
   async testConnection(): Promise<void> {
-    await this.client.messages.create({
-      model: 'claude-haiku-4-5-20251001',
-      max_tokens: 10,
-      messages: [{ role: 'user', content: 'Hi' }],
-    })
+    // Listing models proves the key works without naming a model, which would go stale when
+    // Anthropic retires it.
+    const list = await this.client.models.list({ limit: 1 })
+    if (list.data.length === 0) throw new Error('No models available')
   }
 
   async listModels(): Promise<AIModel[]> {

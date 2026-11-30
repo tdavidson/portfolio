@@ -131,7 +131,9 @@ export const SETUP_TOOL_MANIFEST: AgentToolMeta[] = [
       'Choose the AI provider and model, the outbound and inbound email providers, and their non-secret details (sender name and ' +
       'address, Postmark inbound address, Resend inbound domain, Google client id). Keys and secrets are refused here: they go in the ' +
       'deployment\'s environment (environment_status lists the variable names) or in Settings. ' +
-      'An empty string clears a field. The same checks as the Settings page.',
+      'An empty string clears a field. The same checks as the Settings page. There is no default model: AI features stop until the ' +
+      'provider in use has a model chosen, so set the model with the provider (setup_status ai.model says what is chosen and flags a ' +
+      'retired or retiring model).',
     scope: 'write',
     domain: 'portfolio',
     accessDomain: 'admin',
@@ -139,9 +141,9 @@ export const SETUP_TOOL_MANIFEST: AgentToolMeta[] = [
       type: 'object',
       properties: {
         defaultAIProvider: { type: 'string', enum: ['anthropic', 'openai', 'openrouter'] },
-        claudeModel: { type: 'string', description: 'e.g. claude-sonnet-4-6' },
-        openaiModel: { type: 'string', description: 'e.g. gpt-4o' },
-        openrouterModel: { type: 'string' },
+        claudeModel: { type: 'string', description: 'A model id from Anthropic\'s current model list. Required before Claude runs.' },
+        openaiModel: { type: 'string', description: 'A model id from OpenAI\'s current model list. Required before OpenAI runs.' },
+        openrouterModel: { type: 'string', description: 'An OpenRouter model id. Required before OpenRouter runs.' },
         openrouterBaseUrl: { type: 'string', description: 'Default https://openrouter.ai/api/v1' },
         outboundEmailProvider: { type: 'string', description: 'resend, postmark or gmail; "" for none. Sends system email (invites, approvals, LP notices).' },
         asksEmailProvider: { type: 'string', description: 'resend, postmark or gmail; "" for none. Sends the quarterly data requests to companies.' },

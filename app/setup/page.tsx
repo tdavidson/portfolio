@@ -28,7 +28,11 @@ interface SetupStatus {
   } | null
   authentication: { hasUser: boolean } | null
   fund: { hasFund: boolean } | null
-  ai: { hasProvider: boolean; mode?: 'server_key' | 'assistant' | null } | null
+  ai: {
+    hasProvider: boolean
+    mode?: 'server_key' | 'assistant' | null
+    model?: { provider: string; model: string | null; problem: { kind: string; message: string } | null } | null
+  } | null
   inboundEmail: { providerConfigured: boolean; keyConfigured: boolean } | null
   outboundEmail: { providerConfigured: boolean; keyConfigured: boolean } | null
   fileStorage: { connected: boolean } | null
@@ -127,6 +131,14 @@ export default function SetupPage() {
           s.ai.mode === 'assistant'
             ? { label: 'No server key: your own assistant does the AI work over MCP', passed: true, required: false }
             : { label: 'AI provider key configured, or "Use my own assistant" chosen', passed: s.ai.hasProvider, required: false, helpLabel: 'Settings', helpUrl: '/settings' },
+          // There is no default model, so a provider with a key still needs one chosen.
+          ...(s.ai.model ? [{
+            label: s.ai.model.problem?.message ?? `Model chosen: ${s.ai.model.model}`,
+            passed: !s.ai.model.problem,
+            required: false,
+            helpLabel: 'Settings',
+            helpUrl: '/settings',
+          }] : []),
         ],
       })
     }

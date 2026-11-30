@@ -3,6 +3,7 @@ import { hasCredential } from '@/lib/credentials/env'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { effectiveAIMode, hasAnyAIKey, type AIMode } from '@/lib/ai/capabilities'
+import { fundModelStatus, type FundModelStatus } from '@/lib/ai/model-status'
 
 export async function GET() {
   if (process.env.ENABLE_SETUP_PAGE !== 'true') {
@@ -108,7 +109,7 @@ export async function GET() {
   }
 
   // AI, email, storage, senders — only check if fund exists
-  let ai: { hasProvider: boolean; mode: AIMode | null } | null = null
+  let ai: { hasProvider: boolean; mode: AIMode | null; model: FundModelStatus | null } | null = null
   let inboundEmail = null
   let outboundEmail = null
   let fileStorage = null
@@ -143,6 +144,8 @@ export async function GET() {
         hasProvider,
         // 'assistant' when the fund runs with no server key, through the admin's own assistant.
         mode: effectiveAIMode(hasProvider, (s as Record<string, unknown> | null)?.ai_mode),
+        // The provider in use, its chosen model and what is wrong with it (none chosen, retired...).
+        model: s?.fund_id ? await fundModelStatus(supabase, s.fund_id, s as Record<string, unknown>, { live: true }) : null,
       }
 
       const hasInboundProvider = !!s?.inbound_email_provider

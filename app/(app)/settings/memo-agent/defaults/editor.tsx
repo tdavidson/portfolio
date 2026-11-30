@@ -87,9 +87,8 @@ const EXPORT_FONT_OPTIONS = [
 
 interface AIModel { id: string; name: string }
 
-// One provider+model row, prefilled with the recommended choice for the fund's
-// provider. The model dropdown defaults to the recommended model for the tier
-// (Claude/OpenAI have fast/strong models; OpenRouter uses the fund default).
+// One provider+model row, prefilled with the fund's chosen model for the
+// provider. Empty when the fund has not chosen one: there is no built-in model.
 function ModelRow({ label, hint, recommendedKey, current, onChange, defaultProvider, defaultModels, modelsByProvider, loadingProviders }: {
   label: string
   hint: string
@@ -125,7 +124,7 @@ function ModelRow({ label, hint, recommendedKey, current, onChange, defaultProvi
             onChange={e => onChange(effProvider, e.target.value || undefined)}
             className="h-9 px-2 rounded-md border border-input bg-background text-sm font-mono"
           >
-            {!models.some(m => m.id === effModel) && <option value={effModel}>{effModel}</option>}
+            {!models.some(m => m.id === effModel) && <option value={effModel}>{effModel || 'Choose a model'}</option>}
             {models.map(m => <option key={m.id} value={m.id}>{m.name || m.id}</option>)}
           </select>
         ) : (

@@ -1395,7 +1395,7 @@ export type Database = {
           approval_email_subject: string | null
           asks_email_provider: string | null
           claude_api_key_encrypted: string | null
-          claude_model: string
+          claude_model: string | null
           created_at: string | null
           currency: string
           deal_intake_enabled: boolean
@@ -1420,7 +1420,7 @@ export type Database = {
           id: string
           inbound_email_provider: string | null
           openai_api_key_encrypted: string | null
-          openai_model: string
+          openai_model: string | null
           outbound_email_provider: string | null
           postmark_inbound_address: string | null
           postmark_server_token_encrypted: string | null
@@ -1446,7 +1446,7 @@ export type Database = {
           approval_email_subject?: string | null
           asks_email_provider?: string | null
           claude_api_key_encrypted?: string | null
-          claude_model?: string
+          claude_model?: string | null
           created_at?: string | null
           currency?: string
           deal_intake_enabled?: boolean
@@ -1471,7 +1471,7 @@ export type Database = {
           id?: string
           inbound_email_provider?: string | null
           openai_api_key_encrypted?: string | null
-          openai_model?: string
+          openai_model?: string | null
           outbound_email_provider?: string | null
           postmark_inbound_address?: string | null
           postmark_server_token_encrypted?: string | null
@@ -1497,7 +1497,7 @@ export type Database = {
           approval_email_subject?: string | null
           asks_email_provider?: string | null
           claude_api_key_encrypted?: string | null
-          claude_model?: string
+          claude_model?: string | null
           created_at?: string | null
           currency?: string
           deal_intake_enabled?: boolean
@@ -1522,7 +1522,7 @@ export type Database = {
           id?: string
           inbound_email_provider?: string | null
           openai_api_key_encrypted?: string | null
-          openai_model?: string
+          openai_model?: string | null
           outbound_email_provider?: string | null
           postmark_inbound_address?: string | null
           postmark_server_token_encrypted?: string | null

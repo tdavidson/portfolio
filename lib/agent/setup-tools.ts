@@ -8,6 +8,7 @@ import { productsFromVisibility, parseOnboardingRecord } from '@/lib/onboarding/
 import { ACCESS_PRESETS } from '@/lib/access/presets'
 import { siteOrigin } from '@/lib/site-links'
 import { aiStatus, hasAnyAIKey } from '@/lib/ai/capabilities'
+import { fundModelStatus } from '@/lib/ai/model-status'
 import { credentialSources } from '@/lib/credentials/env'
 import { applyConnectionUpdate, connectionSettingsOf, parseConnectionUpdate } from '@/lib/onboarding/connection-settings'
 import { validateBaseUrlResolved } from '@/lib/validate-url'
@@ -43,6 +44,9 @@ export const SETUP_HANDLERS: Record<string, AgentToolHandler> = {
       db.from('fund_members').select('user_id, role, all_entities, access_expires_at').eq('fund_id', fundId),
     ])
     const progress = computeSetupProgress(facts)
+    // The provider in use, its chosen model and anything wrong with it. There is no default model,
+    // so `problem.kind: 'not_chosen'` means AI features stop until update_fund_connections sets one.
+    const model = await fundModelStatus(admin, fundId, settings, { live: true })
     const memberRows = (members ?? []) as { role: string; access_expires_at?: string | null }[]
     return {
       fund: fund?.name ?? null,
@@ -51,7 +55,7 @@ export const SETUP_HANDLERS: Record<string, AgentToolHandler> = {
       // or off. setup_fund's featureAccess moves one between everyone and admin.
       featureAccess: visibilityOf(settings?.feature_visibility ?? null),
       agentAccess: !!settings?.agent_api_enabled,
-      ai: aiStatus(hasAnyAIKey(settings), settings?.ai_mode),
+      ai: { ...aiStatus(hasAnyAIKey(settings), settings?.ai_mode), model },
       finished: !!parseOnboardingRecord(settings?.onboarding)?.completed_at,
       team: {
         admins: memberRows.filter(m => m.role === 'admin').length,
@@ -96,7 +100,11 @@ export const SETUP_HANDLERS: Record<string, AgentToolHandler> = {
   update_fund_connections: async ({ admin, fundId, userId }, input) => {
     const parsed = await parseConnectionUpdate(input, validateBaseUrlResolved)
     if ('error' in parsed) throw new Error(parsed.error)
-    return applyConnectionUpdate(admin, { fundId, userId: userId ?? null }, parsed.updates)
+    const result = await applyConnectionUpdate(admin, { fundId, userId: userId ?? null }, parsed.updates)
+    // Say so when the provider in use is left with no model (there is no default to fall back on).
+    const { data: settings } = await (admin as any).from('fund_settings').select('*').eq('fund_id', fundId).maybeSingle()
+    const model = await fundModelStatus(admin, fundId, settings)
+    return model?.problem ? { ...(result as object), modelWarning: model.problem.message } : result
   },
 
   setup_fund: async ({ admin, fundId, userId }, input) => {
