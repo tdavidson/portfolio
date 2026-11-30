@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fund connection pairs over MCP
+- **Pair LPs across connected funds from chat.** New admin-only tools: `fund_connection_pairs` lists each connection's pairs, the suggested ones and our unpaired investors; `pair_connected_investors` proposes pairs or approves the other fund's, taking our investor by name, alternate name or id and theirs by a suggested id or exact name; `unpair_connected_investors` removes one. Writes are staged for approval from a chat. They call the same functions as Settings → Fund connections and share its hourly limit. Requesting and accepting a connection stay in Settings.
+- No migration.
+
 ### Who am I connected as, and a fund-ops skill for any agent
 - **`help` says who you are signed in as.** Its overview opens with the member, their role and whether the connection may change anything, and the new `access` topic gives the rest: which fund and deployment a connection reaches, the member's role, their access in each area (read, propose or edit), the entities they can see, and whether the credential is a chat assistant or an API key and may change anything. Every member may call it. Tools now receive the credential type on direct calls (`credential` on the tool context).
 - **`fund-ops` skill** in `plugin/skills`: capital calls and distributions with the waterfall, management fees and offsets, TVPI, DPI, RVPI and IRR, capital account roll-forwards, the quarter-end close, LP reporting and the yearly calendar. It works without a Portfolio install, from figures the person gives, and reads the fund's books through the connector when one is connected. Ships in the Claude and ChatGPT plugins and installs with `npx skills add tdavidson/portfolio --skill fund-ops`.

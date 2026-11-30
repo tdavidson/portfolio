@@ -73,6 +73,8 @@ import { FORECAST_TOOL_MANIFEST } from '@/lib/agent/forecast-tools-manifest'
 import { FORECAST_HANDLERS } from '@/lib/agent/forecast-tools'
 import { SETUP_TOOL_MANIFEST } from '@/lib/agent/setup-tools-manifest'
 import { SETUP_HANDLERS } from '@/lib/agent/setup-tools'
+import { FUND_CONNECTION_TOOL_MANIFEST } from '@/lib/agent/fund-connection-tools-manifest'
+import { FUND_CONNECTION_HANDLERS } from '@/lib/agent/fund-connection-tools'
 import { LP_PORTAL_TOOL_MANIFEST } from '@/lib/agent/lp-portal-tools-manifest'
 import { LP_PORTAL_HANDLERS } from '@/lib/agent/lp-portal-tools'
 import { REPORT_TOOL_MANIFEST } from '@/lib/agent/report-tools-manifest'
@@ -845,6 +847,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   ...bind(CONSTRUCTION_TOOL_MANIFEST, CONSTRUCTION_HANDLERS),
   ...bind(FORECAST_TOOL_MANIFEST, FORECAST_HANDLERS),
   ...bind(SETUP_TOOL_MANIFEST, SETUP_HANDLERS),
+  ...bind(FUND_CONNECTION_TOOL_MANIFEST, FUND_CONNECTION_HANDLERS),
   ...bind(REPORT_TOOL_MANIFEST, REPORT_HANDLERS),
   ...bind(LETTER_TOOL_MANIFEST, LETTER_HANDLERS),
   ...bind(MEMO_TOOL_MANIFEST, MEMO_HANDLERS),
