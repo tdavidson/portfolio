@@ -18,7 +18,7 @@ import { BASIS_LABELS, STATEMENT_BASES, type StatementBasis } from '@/lib/accoun
 import { PeriodPicker } from '@/components/accounting/period-picker'
 import { NoticeAction } from '@/components/accounting/notice-action'
 import { IlpaDownload } from '@/components/accounting/ilpa-download'
-import { DistributionWorkbookLink, DistributionSignOff, DistributionVoid, type SignOff } from '@/components/accounting/distribution-review'
+import { DistributionWorkbookLink, DistributionSignOff, DistributionVoid, DistributionAdminCheck, type AdminCheck, type SignOff } from '@/components/accounting/distribution-review'
 import { PartnerBankDetails, DistributionPayoutLink } from '@/components/accounting/partner-bank-details'
 import { ReceiptAction } from '@/components/accounting/receipt-action'
 import { CallActivity } from '@/components/accounting/call-activity'
@@ -41,6 +41,7 @@ interface DistRow extends RegisterStatus {
   distributionId: string; date: string; description: string | null; total: number; lpTotal: number; carryTotal: number
   splitMethod: 'waterfall' | 'pro_rata' | 'manual'; tiers: Tiers | null; lines: DistLine[]
   signOff?: SignOff | null
+  adminCheck?: AdminCheck | null
 }
 interface DistPreview {
   method: 'waterfall' | 'pro_rata' | 'manual'
@@ -883,6 +884,7 @@ export function CapitalAccountsView() {
                   ))}
                 </div>
                 {d.lines.map(line => <SettlementReviewAction key={line.id} kind="distribution" line={line} onChanged={load} />)}
+                <DistributionAdminCheck id={d.distributionId} check={d.adminCheck} onChanged={load} />
                 <DistributionSignOff id={d.distributionId} signOff={d.signOff} onChanged={load} />
                 <NoticeAction kind="distribution" id={d.distributionId} lines={d.lines} fmt={fmt} />
                 <div className="mt-2 flex flex-wrap gap-2">

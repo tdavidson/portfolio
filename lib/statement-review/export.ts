@@ -54,7 +54,7 @@ export function reviewMarkdown(r: StoredReview): string {
   else {
     out.push('| Severity | Status | Check | Subject | Finding | Note |', '| --- | --- | --- | --- | --- | --- |')
     for (const f of r.findings) {
-      out.push(`| ${SEVERITY_LABEL[f.severity]} | ${STATUS_LABEL[f.status]} | ${CHECK_LABELS[f.check]} | ${md(f.subject.label)} | ${md(f.message)}${citeText(f) ? ` (${md(citeText(f))})` : ''} | ${md(f.note ?? '')} |`)
+      out.push(`| ${SEVERITY_LABEL[f.severity]} | ${STATUS_LABEL[f.status]} | ${CHECK_LABELS[f.check]} | ${md(f.subject.label)} | ${md(f.message)}${citeText(f) ? ` (${md(citeText(f))})` : ''}${(f.causes ?? []).map(c => ` Likely cause: ${md(c.text)} (${md(c.source)})`).join('')} | ${md(f.note ?? '')} |`)
     }
   }
   return out.join('\n')

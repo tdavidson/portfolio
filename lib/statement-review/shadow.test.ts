@@ -22,7 +22,8 @@ const period = { start: '2026-07-01', end: '2026-09-30' }
 describe('shadowFromLedger', () => {
   it("takes each partner's flows for the period only", () => {
     const s = shadowFromLedger(data, period, null, null)
-    expect(s.partners).toEqual([{ lpEntityId: 'lp-acme', name: 'Acme Partners LP', contributions: 50_000, distributions: 0, carry: 0 }])
+    expect(s.partners).toEqual([{ lpEntityId: 'lp-acme', name: 'Acme Partners LP', contributions: 50_000, distributions: 0, carry: 0,
+      account: { beginning: 100_000, ending: 150_000, managementFee: 0, expenses: 0, income: 0, realized: 0, unrealized: 0, other: 0 } }])
   })
 
   it('takes account balances at the period end and movement within it, on the normal side', () => {

@@ -153,6 +153,8 @@ export interface Finding {
   cites: Citation[]
   status: FindingStatus
   note?: string
+  /** The capital-account line it is about (`ending`, `allocations.income`), where it is about one. */
+  line?: string
   /** Set when a known adjustment explained the finding: its severity before the adjustment. */
   adjustedFrom?: Severity
   /**
@@ -166,6 +168,18 @@ export interface Finding {
   statusAt?: string
   /** The question for the administrator, in the reviewer's words, in place of the drafted one. */
   question?: string
+  /**
+   * What could explain the difference, from the vehicle's terms, its fee schedule and the last
+   * review: each a sentence and the record it comes from. Suggestions to look at, never a verdict.
+   */
+  causes?: Cause[]
+}
+
+/** One possible explanation for a finding, and where it was read. */
+export interface Cause {
+  text: string
+  /** The record it comes from: "Allocation terms", "Fee schedule", "Review signed off 2026-06-30". */
+  source: string
 }
 
 /** A period's sign-off: who, when, and what they signed off, so the review can be audited later. */
@@ -185,7 +199,7 @@ export interface SignOff {
 
 export type CheckId =
   | 'sources' | 'foots' | 'partners_sum' | 'roll_forward' | 'continuity' | 'completeness'
-  | 'ledger_flows' | 'management_fee' | 'carry' | 'allocation' | 'cash' | 'soi' | 'watched_accounts'
+  | 'ledger_flows' | 'capital_accounts' | 'management_fee' | 'carry' | 'allocation' | 'cash' | 'soi' | 'watched_accounts'
 
 export const CHECK_LABELS: Record<CheckId, string> = {
   sources: 'Figures found in the documents',
@@ -195,6 +209,7 @@ export const CHECK_LABELS: Record<CheckId, string> = {
   continuity: 'Continuity',
   completeness: 'Completeness',
   ledger_flows: 'Contributions and distributions',
+  capital_accounts: 'Capital accounts vs books',
   management_fee: 'Management fee',
   carry: 'Carried interest',
   allocation: 'Allocations',
@@ -240,6 +255,24 @@ export interface ShadowPartner {
   distributions: number
   /** Carried interest posted to the partner in the period, signed as it changes the account. */
   carry: number
+  /**
+   * The partner's whole capital account for the period in the books, each line signed as it
+   * changes the account (fees and expenses negative), so it compares field for field with a
+   * package's figures. Absent where only the flows were built.
+   */
+  account?: ShadowCapitalAccount
+}
+
+export interface ShadowCapitalAccount {
+  beginning: number
+  ending: number
+  managementFee: number
+  expenses: number
+  income: number
+  realized: number
+  unrealized: number
+  /** Lines the package has no field for (transfers, FX translation, unclassified), summed. */
+  other: number
 }
 
 /** One ledger account: its balance at the period end and how much it moved in the period. */

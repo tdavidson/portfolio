@@ -32,6 +32,7 @@ import { loadCapitalPostings } from './capital-source'
 import { computeCapitalAccounts } from './capital-account'
 import { vehicleIdByName } from './vehicle-id'
 import { loadCarryTerms } from './carry'
+import type { DistributionAdminCheck } from './distribution-admin-check'
 import { loadRealizedCapital } from './realized-capital'
 import type { RealizedCapital } from '@portfolio/fund-engine'
 import { carryFreeIds, distributionSplitInputs, runsPerLp } from '@portfolio/fund-engine'
@@ -431,6 +432,8 @@ export interface DeclaredDistribution extends RegisterStatus {
   lines: DeclaredDistributionLine[]
   /** The reviewer's sign-off on the calculation, when someone has given it. */
   signOff?: DistributionSignOff | null
+  /** The last check of the administrator's distribution file against this distribution, if any. */
+  adminCheck?: DistributionAdminCheck | null
 }
 
 /**
@@ -528,6 +531,7 @@ export async function listDistributions(
       characterised: !isUncharacterised(character),
       lines: rawLines.map((l: any) => ({ ...l, character: characterForLine(character, l.amount, total) })),
       signOff: extras.signOff.get(d.id) ?? null,
+      adminCheck: extras.adminCheck.get(d.id) ?? null,
       ...registerStatus(rawLines, null, today),
     }
   })
@@ -542,14 +546,20 @@ async function loadDistributionExtras(admin: SupabaseClient, fundId: string, dis
   lines: Map<string, { returnOfCapital: number; preferred: number; profit: number }>
   carryFree: Map<string, { carryFree: number; carryFreeCapital: number }>
   signOff: Map<string, DistributionSignOff>
+  adminCheck: Map<string, DistributionAdminCheck>
 }> {
-  const out = { lines: new Map(), carryFree: new Map(), signOff: new Map() } as Awaited<ReturnType<typeof loadDistributionExtras>>
+  const out = { lines: new Map(), carryFree: new Map(), signOff: new Map(), adminCheck: new Map() } as Awaited<ReturnType<typeof loadDistributionExtras>>
   if (distributionIds.length === 0) return out
-  const [lineRes, regRes, reviewRes] = await Promise.all([
+  const [lineRes, regRes, reviewRes, checkRes] = await Promise.all([
     (admin as any).from('distribution_lines').select('id, return_of_capital, preferred, profit').eq('fund_id', fundId).in('distribution_id', distributionIds),
     (admin as any).from('distributions').select('id, wf_carry_free, wf_carry_free_capital').eq('fund_id', fundId).in('id', distributionIds),
     (admin as any).from('distributions').select('id, reviewed_by, reviewed_at, review_note').eq('fund_id', fundId).in('id', distributionIds),
+    // Its own read, so a database without the column (migration 20261129120000) still lists distributions.
+    (admin as any).from('distributions').select('id, admin_check').eq('fund_id', fundId).in('id', distributionIds),
   ])
+  if (!checkRes.error) {
+    for (const r of (checkRes.data as any[]) ?? []) if (r.admin_check && typeof r.admin_check === 'object') out.adminCheck.set(r.id, r.admin_check)
+  }
   if (!lineRes.error) {
     for (const r of (lineRes.data as any[]) ?? []) {
       if (r.return_of_capital == null || r.preferred == null || r.profit == null) continue

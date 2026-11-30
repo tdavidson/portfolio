@@ -36,7 +36,7 @@ export const ledgerFlows: Check = ({ pkg, shadow }, ctx) => {
       push(findings, compare(ctx, {
         check: 'ledger_flows', subject: partnerSubject(p), stated, expected: b[field],
         message: (s, e, d) => `${p.name}'s ${label} for the period are ${s}, but the books record ${e} (${d} apart).`,
-        cites: citesFor(p, [field]),
+        cites: citesFor(p, [field]), line: field,
       }))
     }
   }

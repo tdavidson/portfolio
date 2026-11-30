@@ -5,6 +5,7 @@ import { callsDueReminders, type CallsData } from './sources/calls'
 import { onboardingReminders, type OnboardingData } from './sources/onboarding'
 import { feeDueReminders, type FeesData } from './sources/fees'
 import { recurringDueReminders, type RecurringData } from './sources/recurring'
+import { adminReviewReminders, type AdminReviewData } from './sources/admin-review'
 import type { ReminderItem } from './types'
 
 export interface FundReminderData {
@@ -15,6 +16,8 @@ export interface FundReminderData {
   fees?: FeesData
   /** Absent when no recurring journal entry is due or drafted. */
   recurring?: RecurringData
+  /** Absent when every vehicle with an administrator is signed off for the last quarter-end. */
+  adminReviews?: AdminReviewData
   /** Absent on a fund with the LP portal off. */
   onboarding?: OnboardingData
 }
@@ -28,6 +31,7 @@ export function collectReminders(data: FundReminderData, today: string): Reminde
     ...callsDueReminders(data.calls, today),
     ...(data.fees ? feeDueReminders(data.fees, today) : []),
     ...(data.recurring ? recurringDueReminders(data.recurring, today) : []),
+    ...(data.adminReviews ? adminReviewReminders(data.adminReviews, today) : []),
     ...(data.onboarding ? onboardingReminders(data.onboarding, today) : []),
   ].sort((a, b) => a.dueDate.localeCompare(b.dueDate))
 }

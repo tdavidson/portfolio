@@ -86,7 +86,7 @@ export const carry: Check = ({ pkg, shadow }, ctx) => {
         message: (s, e, d) => stated == null
           ? `The package shows no carried interest for ${p.name}, but the books accrue ${e} for the period.`
           : `${p.name}'s carried interest is ${s}, but the books accrue ${e} for the period (${d} apart).`,
-        cites: citesFor(p, ['allocations.carry']),
+        cites: citesFor(p, ['allocations.carry']), line: 'allocations.carry',
       }))
     }
     if (unmatched) notes.push(`${unmatched} partner${unmatched === 1 ? ' is' : 's are'} not matched to a partner in the app, so their carry wasn't compared with the books.`)

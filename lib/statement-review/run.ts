@@ -9,6 +9,7 @@ import { sources } from './checks/sources'
 import { partnersSum } from './checks/partners-sum'
 import { rollForward } from './checks/roll-forward'
 import { ledgerFlows } from './checks/ledger-flows'
+import { capitalAccounts } from './checks/capital-accounts'
 import { managementFee } from './checks/management-fee'
 import { carry } from './checks/carry'
 import { allocation } from './checks/allocation'
@@ -16,6 +17,7 @@ import { cash } from './checks/cash'
 import { soi } from './checks/soi'
 import { watchedAccounts } from './checks/watched-accounts'
 import type { Check, CheckInput } from './checks/shared'
+import { withCauses } from './causes'
 import { DEFAULT_MATERIALITY, ROUNDING_TOLERANCE, type CheckOutcome, type Finding, type KnownAdjustment, type Materiality, type Severity, type StatementPackage } from './types'
 
 /**
@@ -23,7 +25,7 @@ import { DEFAULT_MATERIALITY, ROUNDING_TOLERANCE, type CheckOutcome, type Findin
  * there; then does it agree with the books and the terms, the bank and the portfolio; then the
  * accounts the reviewer asked to watch.
  */
-export const CHECKS: Check[] = [sources, foots, partnersSum, rollForward, continuity, completeness, ledgerFlows, managementFee, carry, allocation, cash, soi, watchedAccounts]
+export const CHECKS: Check[] = [sources, foots, partnersSum, rollForward, continuity, completeness, ledgerFlows, capitalAccounts, managementFee, carry, allocation, cash, soi, watchedAccounts]
 
 /**
  * The known adjustment that explains a finding, if any. An adjustment matches on every part it
@@ -87,7 +89,7 @@ export function runChecks(input: CheckInput, materiality: Materiality = DEFAULT_
     checks.push(r.outcome)
     findings.push(...r.findings)
   }
-  const adjusted = applyAdjustments(findings, input.settings?.adjustments ?? [])
+  const adjusted = applyAdjustments(withCauses(findings, input), input.settings?.adjustments ?? [])
   // Worst first, keeping each check's own order within a severity.
   const sorted = adjusted.map((f, i) => ({ f, i })).sort((a, b) => ORDER[a.f.severity] - ORDER[b.f.severity] || a.i - b.i).map(x => x.f)
   const counts: Record<Severity, number> = { error: 0, warning: 0, info: 0 }

@@ -41,6 +41,8 @@ export function compare(ctx: CheckContext, args: {
   /** One sentence, given the stated and expected figures already formatted. */
   message: (stated: string, expected: string, difference: string) => string
   cites?: Citation[]
+  /** The capital-account line compared, so the finding can say which (`ending`, `allocations.income`). */
+  line?: string
 }): Finding | null {
   const difference = round2(args.stated - args.expected)
   if (Math.abs(difference) <= tolerance(args.terms)) return null
@@ -54,6 +56,7 @@ export function compare(ctx: CheckContext, args: {
     message: args.message(fmt(args.stated), fmt(args.expected), fmt(difference)),
     cites: args.cites ?? [],
     status: 'open',
+    ...(args.line ? { line: args.line } : {}),
   }
 }
 

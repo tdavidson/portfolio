@@ -316,6 +316,13 @@ function VehicleReview({ vehicleId }: { vehicleId: string | null }) {
                           <td className="py-2 pr-3">
                             <span className="block text-xs text-muted-foreground">{CHECK_LABELS[f.check]} · {f.subject.label}</span>
                             {f.message}
+                            {f.causes && f.causes.length > 0 && (
+                              <ul className="mt-1 space-y-0.5 text-xs text-muted-foreground">
+                                {f.causes.map((c, j) => (
+                                  <li key={j}><span className="font-medium text-foreground">Likely cause:</span> {c.text} <span className="whitespace-nowrap">({c.source})</span></li>
+                                ))}
+                              </ul>
+                            )}
                             {f.note && <span className="block text-xs text-muted-foreground mt-0.5">{f.note}</span>}
                           </td>
                           <td className="py-2 text-right tabular-nums whitespace-nowrap">{money(f.stated)}</td>

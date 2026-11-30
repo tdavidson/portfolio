@@ -14,6 +14,7 @@ import { loadLpScope, lpVisible, visibleLpItems } from '@/lib/access/lp-scope'
 import { vehicleIdByName } from '@/lib/accounting/vehicle-id'
 import { approveCloses } from '@/lib/accounting/close-approval'
 import { loadCloseStatus } from '@/lib/accounting/close-status'
+import { loadReconciliationStatus } from '@/lib/statement-review/status'
 import { complianceCalendar, loadComplianceData } from '@/lib/compliance/calendar'
 import { loadQuarterRequestStatus } from '@/lib/requests/quarter-status'
 import { listRecentDeliveries, type DeliveryKind } from '@/lib/lp-deliveries'
@@ -60,6 +61,7 @@ const SOURCE_ACCESS: Record<ReminderSource, (ctx: AgentToolContext) => boolean> 
   calls_due: ctx => hasAccess(ctx.access, 'lp_capital', 'read'),
   fees_due: ctx => hasAccess(ctx.access, 'accounting', 'read'),
   recurring_due: ctx => hasAccess(ctx.access, 'accounting', 'read'),
+  admin_review: ctx => hasAccess(ctx.access, 'lp_capital', 'read', 'lp_tracking'),
   onboarding: ctx => hasAccess(ctx.access, 'lp_relations', 'read', 'lp_portal'),
 }
 
@@ -180,6 +182,19 @@ export const OPERATIONS_HANDLERS: Record<string, AgentToolHandler> = {
     })
     if ('error' in result) throw new Error(result.error)
     return result
+  },
+
+  reconciliation_status: async (ctx, input) => {
+    const result = await loadReconciliationStatus(ctx.admin, ctx.fundId, {
+      visible: id => canSeeVehicle(ctx.access, id),
+      quarterEnd: isoArg(input, 'quarter_end'),
+      vehicle: typeof input?.vehicle === 'string' ? input.vehicle : undefined,
+    })
+    if ('error' in result) throw new Error(result.error)
+    return {
+      ...result,
+      vehicles: result.vehicles.map(({ link, ...v }) => ({ ...v, link: `${ctx.origin ?? siteOrigin()}${link}` })),
+    }
   },
 
   data_request_status: async (ctx, input) => {
