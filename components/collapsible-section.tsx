@@ -23,6 +23,8 @@ export function CollapsibleSection({
     <div className="border rounded-lg">
       <button
         onClick={() => setOpen(o => !o)}
+        aria-expanded={open}
+        data-collapsible-section=""
         className="flex w-full items-center gap-2 px-3 py-2.5 text-left"
       >
         <ChevronRight className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-90' : ''}`} />

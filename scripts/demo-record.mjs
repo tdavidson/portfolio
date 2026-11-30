@@ -158,7 +158,7 @@ async function settle() {
   await new Promise(r => setTimeout(r, 300))
 }
 
-// 3. The walk: every page, then every tab on it ------------------------------------------------
+// 3. The walk: every page, then every tab and folded section on it ------------------------------------------------
 const routes = (await page.evaluate('window.__routes')).filter(h => !only || h.startsWith(only))
 for (const href of routes) {
   const before = requests
@@ -168,7 +168,13 @@ for (const href of routes) {
   for (const tab of tabs) {
     try { await tab.click(); await settle() } catch { /* a tab that unmounted */ }
   }
-  console.log(`${href}  ${requests - before} requests${tabs.length ? `, ${tabs.length} tabs` : ''}`)
+  // Folded sections (components/collapsible-section.tsx) fetch only when opened: the Admin page's
+  // fee schedule and its periods, carry terms, the audit trail. Open each once.
+  const folds = await page.$$('.oa-demo button[data-collapsible-section][aria-expanded="false"]')
+  for (const fold of folds) {
+    try { await fold.click(); await settle() } catch { /* a section that unmounted */ }
+  }
+  console.log(`${href}  ${requests - before} requests${tabs.length ? `, ${tabs.length} tabs` : ''}${folds.length ? `, ${folds.length} sections` : ''}`)
 }
 
 // 4. LP capital statements open on YTD; record ITD too, the other window a visitor picks.
