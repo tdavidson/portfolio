@@ -88,9 +88,23 @@ Fund software is only as good as the trust you can put in its figures, so every 
 2. **Closes you can verify without the app.** Each period close keeps a reproducibility bundle: the ledger snapshot, the fund's terms, the statements and a manifest of SHA-256 hashes. The open fund engine in [`packages/fund-engine`](./packages/fund-engine) recomputes the statements from the ledger and checks they match exactly: `node packages/fund-engine/bin/fund-engine.mjs verify --bundle <dir>`.
 3. **A hash-chained audit trail.** Every change records who made it and where it came from (web, API or MCP), chained so that an edit to history shows up as a break.
 4. **People approve what assistants change.** A change proposed from Claude or ChatGPT waits for a person, and anything sent to LPs or moving money needs an admin.
-5. **Your administrator's figures, side by side.** A vehicle can report the administrator's figures as stated, and the app reconciles its own books against them.
+5. **Your administrator, checked.** Your own books sit beside the administrator's figures, and every partner's capital account is compared line by line before anything reaches LPs. See [Shadow books](#shadow-books-check-your-administrator).
 
 The full reference is in [ACCOUNTING](./ACCOUNTING.md), including [Verifying a close independently](./ACCOUNTING.md#verifying-a-close-independently).
+
+## Shadow books: check your administrator
+
+Most funds keep an outside administrator, and most GPs still check its work by hand in a spreadsheet. Portfolio does that check for you. It keeps your own books as you work, holds the administrator's figures beside them exactly as stated, and shows where the two disagree, partner by partner and line by line, before anything goes to your LPs.
+
+- **Your own books, already kept.** Every vehicle has a double-entry ledger from day one. Calls, distributions, investments, marks, fees and carry post as you record them, so your partner capital accounts exist before the administrator's package arrives.
+- **Their figures, kept as stated.** Bring in the administrator's quarter from its MCP server (one administrator platform is built in), a CSV, or a pasted statement that AI maps into columns. Each import is a dated position, never a journal entry, so you keep a history of what you were told and nothing in your books moves.
+- **Every partner, every line, to the cent.** Each partner's capital account is compared on beginning balance, contributions, distributions, management fees, expenses, income, realized and unrealized gains, transfers, carried interest and ending balance. Partners who appear on only one side are listed.
+- **The package itself, read and checked.** Statement review reads the administrator's PDFs or spreadsheets and confirms each figure is printed on the page it cites. It checks that totals foot, partners add up to the fund, each capital account rolls forward from the last signed-off quarter, and contributions, distributions, cash and the schedule of investments agree with your books, bank feed and portfolio. It also checks the management fee, carried interest and allocations against the vehicle's terms.
+- **Breaks become questions.** Each finding is marked open, explained, asked or accepted, with a note, and those decisions carry to the next run. Open findings turn into a list of questions for the administrator, grouped by document. Materiality, watched accounts and known adjustments are set per vehicle.
+- **Sign off, then report.** A review with nothing open can be signed off. That freezes it with the documents' hashes, and it exports as PDF or Markdown. Each vehicle then reports from your own books or from the administrator's figures as stated, and the fund's net IRR, TVPI and DPI are recorded with their source and date.
+- **The same from chat.** Ask Claude or ChatGPT "do our books agree with the administrator for Q3?" and it runs the same checks with `reconcile`, `lp_reconcile_snapshot`, `pull_admin_figures`, `statement_review_run` and `statement_review_findings`. Anything it would save, such as a quarter of administrator figures, waits for a person to approve it.
+
+In the app: **Statement review** on each vehicle, the reconciliation panel on **Capital accounts**, and administrator figures on **LPs → Capital**. Details in [FEATURES](./FEATURES.md#shadow-books-checking-your-administrator).
 
 ## Use it from Claude, ChatGPT and coding agents
 
