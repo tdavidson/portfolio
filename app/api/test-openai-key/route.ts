@@ -19,8 +19,11 @@ export async function POST(req: NextRequest) {
 
   try {
     const provider = createProviderFromKey(apiKey, 'openai')
-    await provider.testConnection()
-    return NextResponse.json({ ok: true })
+    // Listing the models both proves the key and lets the caller offer them to choose from:
+    // there is no default model (lib/ai/model-choice.ts).
+    const models = await provider.listModels()
+    if (models.length === 0) throw new Error('No models available for this key')
+    return NextResponse.json({ ok: true, models })
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Invalid API key'
     return NextResponse.json({ error: message }, { status: 400 })

@@ -133,7 +133,7 @@ export const SETUP_TOOL_MANIFEST: AgentToolMeta[] = [
       'deployment\'s environment (environment_status lists the variable names) or in Settings. ' +
       'An empty string clears a field. The same checks as the Settings page. There is no default model: AI features stop until the ' +
       'provider in use has a model chosen, so set the model with the provider (setup_status ai.model says what is chosen and flags a ' +
-      'retired or retiring model).',
+      'retired or retiring model, and ai.model.choices lists the key\'s newest models to offer the person).',
     scope: 'write',
     domain: 'portfolio',
     accessDomain: 'admin',

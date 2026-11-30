@@ -8,6 +8,7 @@ import { AlertCircle, Check, ChevronDown, ChevronRight, Loader2 } from 'lucide-r
 import { Section } from '@/components/settings/section'
 import { AICapabilitiesList } from '@/components/ai-capabilities-list'
 import { modelProblem, type ModelProvider } from '@/lib/ai/model-choice'
+import { ModelPicker } from '@/components/ai/model-picker'
 
 export function AIProvidersSection({
   hasClaudeKey, claudeModel, hasOpenAIKey, openaiModel, hasOpenRouterKey, openrouterModel, openrouterBaseUrl, defaultAIProvider, aiMode, onSaved,
@@ -348,17 +349,14 @@ function ClaudeKeyContent({ hasKey, currentModel, onSaved }: { hasKey: boolean; 
       {hasKey && (
         <div className="mt-4 pt-4 border-t">
           <Label>Model</Label>
-          <p className="text-xs text-muted-foreground mb-2">Choose which Claude model to use.</p>
+          <p className="text-xs text-muted-foreground mb-2">Choose which Claude model to use. There is no default: AI features wait until one is picked. The newest of each family is listed first.</p>
           {modelsLoading ? (
             <div className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading models…</div>
           ) : modelsError ? (
             <p className="text-sm text-destructive">{modelsError}</p>
           ) : (
             <div className="flex items-center gap-2">
-              <select className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring" value={selectedModel} onChange={(e) => saveModel(e.target.value)} disabled={modelSaving}>
-                {!models.some(m => m.id === selectedModel) && <option value={selectedModel} disabled={!selectedModel}>{selectedModel || 'Choose a model'}</option>}
-                {models.map((m) => <option key={m.id} value={m.id}>{m.name} ({m.id})</option>)}
-              </select>
+              <ModelPicker provider="anthropic" models={models} value={selectedModel} onChange={saveModel} disabled={modelSaving} />
               {modelSaving && <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />}
             </div>
           )}
@@ -470,17 +468,14 @@ function OpenAIKeyContent({ hasKey, currentModel, onSaved }: { hasKey: boolean; 
       {hasKey && (
         <div className="mt-4 pt-4 border-t">
           <Label>Model</Label>
-          <p className="text-xs text-muted-foreground mb-2">Choose which OpenAI model to use.</p>
+          <p className="text-xs text-muted-foreground mb-2">Choose which OpenAI model to use. There is no default: AI features wait until one is picked. The newest of each family is listed first.</p>
           {modelsLoading ? (
             <div className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading models…</div>
           ) : modelsError ? (
             <p className="text-sm text-destructive">{modelsError}</p>
           ) : (
             <div className="flex items-center gap-2">
-              <select className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring" value={selectedModel} onChange={(e) => saveModel(e.target.value)} disabled={modelSaving}>
-                {!models.some(m => m.id === selectedModel) && <option value={selectedModel} disabled={!selectedModel}>{selectedModel || 'Choose a model'}</option>}
-                {models.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-              </select>
+              <ModelPicker provider="openai" models={models} value={selectedModel} onChange={saveModel} disabled={modelSaving} />
               {modelSaving && <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />}
             </div>
           )}

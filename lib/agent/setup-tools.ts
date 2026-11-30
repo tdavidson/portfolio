@@ -45,7 +45,8 @@ export const SETUP_HANDLERS: Record<string, AgentToolHandler> = {
     ])
     const progress = computeSetupProgress(facts)
     // The provider in use, its chosen model and anything wrong with it. There is no default model,
-    // so `problem.kind: 'not_chosen'` means AI features stop until update_fund_connections sets one.
+    // so `problem.kind: 'not_chosen'` means AI features stop until update_fund_connections sets one;
+    // `choices` lists the key's newest models to offer the person.
     const model = await fundModelStatus(admin, fundId, settings, { live: true })
     const memberRows = (members ?? []) as { role: string; access_expires_at?: string | null }[]
     return {

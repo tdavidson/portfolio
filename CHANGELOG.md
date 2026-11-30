@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Choosing an AI model in one step
+- **One picker everywhere.** Settings and onboarding share a model dropdown: the newest model of each family first under "Latest", everything else under "All models", retiring models marked with their date and listed after current ones, and "Choose a model" until one is picked. Non-chat models (embeddings, speech, images) are left out.
+- **Onboarding asks for the model with the key.** Testing a key now lists its models, and Next tests the key itself if needed, so a new fund leaves onboarding with a model chosen. OpenRouter takes the model id as text.
+- **`setup_status` offers choices.** When the model needs fixing, `ai.model.choices` lists the key's newest models, so an assistant can offer them and set one with `update_fund_connections`.
+- No migration.
+
 ### Each fund chooses its AI model
 - **No built-in default model.** Claude and OpenAI had hard-coded defaults that go stale when the provider retires them, and every fund still on one would break the same day. A new fund now starts with no model. Until one is chosen for the provider in use, AI features stop with "Choose a model in Settings → AI providers" instead of quietly calling a model nobody picked. Models already saved are kept.
 - **Every memo-agent stage and feature uses the fund's model** unless one is picked for that stage in Settings → Memo agent. The hard-coded fast and strong models per provider are gone.
