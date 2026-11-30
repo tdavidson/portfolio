@@ -517,6 +517,9 @@ describe('the same access rules as the web', () => {
     // The server's model, as the web buttons.
     ['company_generate_summary', 'api/companies/[id]/summary'],
     ['portfolio_import_preview', 'api/import'],
+    // Pairs on a fund connection, as Settings → Fund connections.
+    ['pair_connected_investors', 'api/settings/fund-connections/[id]/pairs'],
+    ['unpair_connected_investors', 'api/settings/fund-connections/[id]/pairs'],
   ]
 
   it.each(PAIRS)('%s is gated like %s', async (toolName, route) => {

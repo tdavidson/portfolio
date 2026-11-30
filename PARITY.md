@@ -209,7 +209,7 @@ Ranked by how often each blocks a chat- or script-driven workflow, not by count.
 | Engagements (outside firms): list, create, edit, assign, end; activity | `settings/engagements` | gap | `audit_log` (what they did) | |
 | Signup allow-list: list, add a pattern, remove | `settings/whitelist` | partial | `setup_fund` (exact emails) | Patterns, list, remove |
 | Remove an authorized sender | `settings/senders/[id] (DELETE)` | gap | `setup_fund` (adds) | |
-| Fund connections (another fund's data): request, list, approve pairs, remove | `settings/fund-connections` | gap | - | Admin |
+| Fund connections (another fund's data): request, list, approve pairs, remove | `settings/fund-connections` | partial | `fund_connection_pairs`, `pair_connected_investors`, `unpair_connected_investors` | Admin. Requesting, accepting and ending a connection stay in Settings: they name another fund's admin by email |
 | Turn a deal connector (Specter, Affinity) on or off for the fund | `settings/connectors/[server]/fund (PATCH)` | gap | - | The OAuth sign-in itself stays in the browser |
 | AI usage and cost | `usage (GET)` | gap | - | |
 | Setup health (env vars, DB tables, auth) | `setup (GET)` | partial | `setup_status`, `environment_status` | DB and auth checks |
