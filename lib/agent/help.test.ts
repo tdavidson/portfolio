@@ -5,8 +5,19 @@ import { startersFor, STARTER_VIEWS } from '@/lib/custom-views/starters'
 import { MCP_TOOLS } from '@/lib/mcp-apps/server'
 import { GATEWAY_TOOLS } from '@/lib/mcp-apps/gateway'
 import { LIST_FUNDS, USE_FUND } from './master-admin'
+import type { ConnectionAnswer } from './connection'
 
 const only = (...domains: string[]): CanRead => d => domains.includes(d)
+
+const connection: ConnectionAnswer = {
+  fund: 'Example Fund',
+  deployment: { origin: 'https://app.fund.example', version: '1.0.0' },
+  member: { email: 'jane@fund.example', role: 'member', admin: false },
+  credential: { kind: 'chat assistant (OAuth)', canChange: false, note: 'Approved as read only.' },
+  access: [{ area: 'Portfolio', level: 'read' }],
+  noAccess: ['LP capital'],
+  entities: ['Example Fund I'],
+}
 
 const input = (over: Partial<HelpInput> = {}): HelpInput => ({
   fundName: 'Example Fund',
@@ -28,6 +39,9 @@ describe('help topics', () => {
     expect(helpTopic('PDF')).toBe('exports')
     expect(helpTopic('LP capital')).toBe('lps')
     expect(helpTopic('something else')).toBe('overview')
+    expect(helpTopic('who am I signed in as')).toBe('access')
+    expect(helpTopic('whoami')).toBe('access')
+    expect(helpTopic('why was my call refused')).toBe('access')
   })
 
   it('covers every area of the getting-started catalog', () => {
@@ -48,6 +62,19 @@ describe('buildHelp', () => {
     // Areas the member cannot read are not offered as topics.
     expect(h.more_topics.map(t => t.topic)).not.toContain('lps')
     expect(h.more_topics.map(t => t.topic)).toContain('views')
+  })
+
+  it('says who is signed in on the overview and in full on the access topic', () => {
+    expect(buildHelp(input({ connection })).text).toContain('Signed in to Example Fund as jane@fund.example (member), through a chat assistant (OAuth), read only.')
+    expect(buildHelp(input()).text).not.toContain('Signed in to')
+    const h = buildHelp(input({ topic: 'access', connection }))
+    expect(h.topic).toBe('access')
+    expect(h.text).toContain('Portfolio: read')
+    expect(h.text).toContain('No access: LP capital.')
+    expect(h.text).toContain('Example Fund I')
+    expect(h.text).toContain('Approved as read only.')
+    expect(h.connection).toEqual(connection)
+    expect(buildHelp(input({ topic: 'access' })).text).toContain('could not be described')
   })
 
   it('returns each starter with a spec ready to preview, only on the starters topic', () => {

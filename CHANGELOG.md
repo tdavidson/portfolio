@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Who am I connected as, and a fund-ops skill for any agent
+- **`help` says who you are signed in as.** Its overview opens with the member, their role and whether the connection may change anything, and the new `access` topic gives the rest: which fund and deployment a connection reaches, the member's role, their access in each area (read, propose or edit), the entities they can see, and whether the credential is a chat assistant or an API key and may change anything. Every member may call it. Tools now receive the credential type on direct calls (`credential` on the tool context).
+- **`fund-ops` skill** in `plugin/skills`: capital calls and distributions with the waterfall, management fees and offsets, TVPI, DPI, RVPI and IRR, capital account roll-forwards, the quarter-end close, LP reporting and the yearly calendar. It works without a Portfolio install, from figures the person gives, and reads the fund's books through the connector when one is connected. Ships in the Claude and ChatGPT plugins and installs with `npx skills add tdavidson/portfolio --skill fund-ops`.
+- No migration.
+
+### Upgrades and release notes for self-hosted installs
+- **`npm run upgrade`** shows what the latest release brings to your checkout: the commits and the database migrations it adds, in order. `--apply` merges it and writes those migrations to one `upgrade-<version>.sql` to paste into the SQL Editor. It never pushes or touches the database. `--to main` follows the main branch instead.
+- **Releases are created from the changelog.** Pushing a `v*` tag creates the GitHub release, which the in-app Updates page reads. Its notes list the migrations added since the previous tag first, then that version's CHANGELOG section. `npm run release:notes` prints the same notes locally.
+- No migration.
+
+### Evals for the letter and memo skills
+- **`npm run evals`** runs the letter and memo skills on invented cases (`evals/`) and grades each reply with the same review a saved draft gets, plus each case's own expectations. Use it before changing a skill or moving the skills to another model. `--grade` grades a reply written elsewhere without calling a model. See `evals/README.md`.
+- Four cases to start: a quarter with a write-off, a down round and a confidential update; a year-end letter with an exit and a new investment; a memo where the data room and research disagree; and a memo with a thin data room.
+- CI checks that each case's good reply passes and its bad reply fails. It calls no model.
+- **Memo review fixes found by the evals.** A year followed by a comma ("by the end of 2027, …") was read as a figure missing from the sources. A writer that left `[Partner to complete]` in the recommendation, as the skill says to, was told it had written a recommendation.
+- No migration.
+
 ### Shadow books: checking the administrator
 - **Capital accounts vs books.** A new Statement review check compares each partner's beginning, fee, expenses, income, realized and unrealized gains and ending with the books. The management fee is left to the fee schedule check when the vehicle has one.
 - **Likely causes.** Each break lists what could explain it, from the allocation terms, fee schedule, carry terms, the last review or the other breaks, with the source named. Shown on the review page, in the Markdown export and as `likelyCauses` over MCP.
