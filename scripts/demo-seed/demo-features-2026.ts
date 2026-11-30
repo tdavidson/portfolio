@@ -27,6 +27,7 @@
  * is skipped when one already exists for its period end. Undo with demo-features-2026-remove.sql.
  */
 import { createAdminClient } from '@/lib/supabase/admin'
+import { ACTUAL_BOOK } from '@/lib/accounting/books'
 import { saveFeeSchedule } from '@/lib/accounting/fee-schedule'
 import { generateFeePeriods, listFeePeriods } from '@/lib/accounting/fee-periods'
 import { runRecurringAction } from '@/lib/accounting/recurring-entries'
@@ -88,9 +89,9 @@ async function main() {
     // Link each past period to the fee entry already booked on its last day.
     const view = ok(`${group} fee period list`, await listFeePeriods(admin, FUND, group))
     const { data: feeLines } = await admin.from('journal_postings')
-      .select('amount, journal_entry_id, journal_entries!inner(id, entry_date, status, book), chart_of_accounts!inner(code)')
+      .select('amount, journal_entry_id, journal_entries!inner(id, entry_date, status), chart_of_accounts!inner(code)')
       .eq('fund_id', FUND).eq('vehicle_id', VEHICLES[group]).eq('chart_of_accounts.code', '5000')
-      .eq('journal_entries.status', 'posted').eq('journal_entries.book', 'actual')
+      .eq('book', ACTUAL_BOOK).eq('journal_entries.status', 'posted')
     const byDate = new Map<string, { entryId: string; amount: number }>()
     for (const l of feeLines ?? []) {
       const date = l.journal_entries.entry_date as string
