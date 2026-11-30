@@ -15,9 +15,9 @@ describe('connection settings from chat', () => {
     } })
   })
 
-  it('clears a provider with an empty string, and restores a model default', async () => {
+  it('clears a provider or a model with an empty string (no model default)', async () => {
     expect(await parseConnectionUpdate({ inboundEmailProvider: '', claudeModel: '' }, ok))
-      .toEqual({ updates: { inbound_email_provider: null, claude_model: 'claude-sonnet-4-6' } })
+      .toEqual({ updates: { inbound_email_provider: null, claude_model: null } })
   })
 
   it('refuses secrets, naming where they go instead', async () => {

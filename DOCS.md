@@ -25,8 +25,8 @@ Designed as a single-tenant deployment per fund. You control your own data, your
 | [Supabase](https://supabase.com) | Database (PostgreSQL), authentication, file storage, row-level security | Yes — 500 MB database, 1 GB storage |
 | Inbound email provider | Receives portfolio company emails — choose **Postmark** or **Resend** | Postmark: 100 emails/mo. Resend: 3,000/mo (sent and received count together) |
 | AI provider — optional | AI for the web app's AI buttons, email processing and background jobs. Without one, your own assistant does the AI work over MCP: see [AI without a server key](#ai-without-a-server-key) | See below |
-| ↳ [Anthropic](https://console.anthropic.com) | Claude API (default model: `claude-sonnet-4-5`) | Pay-as-you-go |
-| ↳ [OpenAI](https://platform.openai.com) | OpenAI API (default model: `gpt-4o`) | Pay-as-you-go |
+| ↳ [Anthropic](https://console.anthropic.com) | Claude API (you choose the model) | Pay-as-you-go |
+| ↳ [OpenAI](https://platform.openai.com) | OpenAI API (you choose the model) | Pay-as-you-go |
 | ↳ [OpenRouter](https://openrouter.ai) | Unified API for many model providers | Pay-as-you-go |
 
 ### Optional services
@@ -750,13 +750,13 @@ Then set the tunnel URL as your inbound webhook (e.g. `https://your-tunnel.ngrok
 
 The platform supports three AI providers, all optional (see [AI without a server key](#ai-without-a-server-key)). Configure one or more in Settings, then select the default provider used for email processing, metric extraction, summaries, and imports.
 
-| Provider | Default Model | Key Required | Notes |
-|----------|--------------|-------------|-------|
-| **Anthropic** | `claude-sonnet-4-5` | API key from [console.anthropic.com](https://console.anthropic.com) | Best overall quality for analysis and extraction |
-| **OpenAI** | `gpt-4o` | API key from [platform.openai.com](https://platform.openai.com) | Strong alternative with broad model selection |
-| **OpenRouter** | Configurable | API key from [openrouter.ai](https://openrouter.ai) | Unified access to many model providers through one key |
+| Provider | Key Required | Notes |
+|----------|-------------|-------|
+| **Anthropic** | API key from [console.anthropic.com](https://console.anthropic.com) | Best overall quality for analysis and extraction |
+| **OpenAI** | API key from [platform.openai.com](https://platform.openai.com) | Strong alternative with broad model selection |
+| **OpenRouter** | API key from [openrouter.ai](https://openrouter.ai) | Unified access to many model providers through one key |
 
-Each provider has a model selector in Settings — after saving your API key, you can fetch the available models and choose which one to use. The **Analyst** panel also has a model dropdown that shows models from all configured providers, with an "Auto" option that uses the fund's default.
+Each provider has a model selector in Settings: after saving your API key, choose a model from the provider's current list. **There is no default model.** Providers retire models on their own schedule, so a built-in default would break every fund on it the same day. Until a model is chosen for the provider in use, AI features stop with "Choose a model in Settings → AI providers". Settings, `setup_status` over MCP and the `/setup` page also flag a chosen model that the provider has retired, is retiring, or no longer lists for your key. Every memo-agent stage uses the fund's model unless you pick a different one for that stage in Settings → Memo agent (for example, a cheaper model for ingestion). The **Analyst** panel also has a model dropdown that shows models from all configured providers, with an "Auto" option that uses the fund's default.
 
 ### AI without a server key
 

@@ -10,13 +10,6 @@ const VALID_STAGES = ['ingest', 'ingest_synthesis', 'checklist_assessment', 'res
 // Standalone (non-memo-agent) features with their own model selector.
 const VALID_FEATURES = ['deal_classify', 'deal_analysis', 'portfolio'] as const
 
-// Hardcoded model fallbacks, mirroring lib/pipeline/processEmail.ts, so the UI
-// can show the effective model when a fund hasn't set one explicitly.
-const DEFAULT_MODELS: Record<string, string> = {
-  anthropic: 'claude-sonnet-4-6',
-  openai: 'gpt-4o',
-}
-
 export async function GET() {
   const guard = await ensureAdmin()
   if ('error' in guard) return guard.error
@@ -40,10 +33,11 @@ export async function GET() {
     // Fund default provider — fall back to the same default the pipeline uses,
     // so the UI never shows a blank for "what's actually running".
     default_ai_provider: s?.default_ai_provider ?? 'anthropic',
-    // Effective model per provider (fund value or the hardcoded fallback).
+    // The fund's chosen model per provider. Empty when none is chosen: there is no built-in
+    // default (lib/ai/model-choice.ts), and a stage left on it stops with "choose a model".
     default_models: {
-      anthropic: s?.claude_model ?? DEFAULT_MODELS.anthropic,
-      openai: s?.openai_model ?? DEFAULT_MODELS.openai,
+      anthropic: s?.claude_model ?? '',
+      openai: s?.openai_model ?? '',
     },
     export_font_family: s?.memo_export_font_family ?? 'DM Sans',
     export_font_size: s?.memo_export_font_size ?? 11,

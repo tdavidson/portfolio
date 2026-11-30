@@ -44,15 +44,16 @@ export async function getFeatureProvider(admin: Admin, fundId: string, feature: 
   }
 
   if (override?.provider) {
-    const result = await createFundAIProviderWithOverride(admin, fundId, override.provider)
+    const result = await createFundAIProviderWithOverride(admin, fundId, override.provider, override.model)
     return { provider: result.provider, model: override.model || result.model, providerType: result.providerType }
   }
 
-  const def = await createFundAIProvider(admin, fundId)
   if (override?.model) {
     // Model-only override on the fund default provider.
-    return { provider: def.provider, model: override.model, providerType: def.providerType }
+    const result = await createFundAIProviderWithOverride(admin, fundId, undefined, override.model)
+    return { provider: result.provider, model: result.model, providerType: result.providerType }
   }
+  const def = await createFundAIProvider(admin, fundId)
   // No override — recommended tier for this feature on the fund default provider.
   return { provider: def.provider, model: recommendedModel(feature, def.providerType, def.model), providerType: def.providerType }
 }

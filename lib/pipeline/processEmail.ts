@@ -30,6 +30,7 @@ import type { Json, IssueType, ProcessingStatus } from '@/lib/types/database'
 import { loadEntityScopeForUser } from '@/lib/access/entity-scope'
 import { scopeCompanyRows, visibleVehicleIds } from '@/lib/access/scope'
 import { DEFAULT_FEATURE_VISIBILITY, type FeatureVisibilityMap } from '@/lib/types/features'
+import { requireModel } from '@/lib/ai/model-choice'
 
 type Supabase = ReturnType<typeof createAdminClient>
 
@@ -585,7 +586,7 @@ export async function getClaudeModel(supabase: Supabase, fundId: string): Promis
     .eq('fund_id', fundId)
     .single()
 
-  return data?.claude_model || 'claude-sonnet-4-6'
+  return requireModel('anthropic', data?.claude_model)
 }
 
 export async function getOpenAIApiKey(supabase: Supabase, fundId: string): Promise<string> {
@@ -612,7 +613,7 @@ export async function getOpenAIModel(supabase: Supabase, fundId: string): Promis
     .eq('fund_id', fundId)
     .single()
 
-  return data?.openai_model || 'gpt-4o'
+  return requireModel('openai', data?.openai_model)
 }
 
 export async function getDefaultAIProvider(supabase: Supabase, fundId: string): Promise<'anthropic' | 'openai' | 'openrouter'> {
@@ -622,6 +623,11 @@ export async function getDefaultAIProvider(supabase: Supabase, fundId: string): 
     .eq('fund_id', fundId)
     .single()
 
+  return defaultAIProviderFrom(data)
+}
+
+/** The provider a fund's settings row resolves to. Pure, so status checks can share it. */
+export function defaultAIProviderFrom(data: Record<string, any> | null | undefined): 'anthropic' | 'openai' | 'openrouter' {
   const provider = data?.default_ai_provider
   // A fund still set to the removed 'gemini' provider falls through to the Claude default.
   if (provider === 'openai' || provider === 'openrouter') return provider
@@ -629,7 +635,7 @@ export async function getDefaultAIProvider(supabase: Supabase, fundId: string): 
   // Nobody chose: the first provider with a key, saved or from the environment, so a deployment
   // that sets only OPENAI_API_KEY in its .env works without a visit to Settings.
   for (const p of ['anthropic', 'openai', 'openrouter'] as const) {
-    if (hasCredential(data, p)) return p
+    if (hasCredential(data as any, p)) return p
   }
   return 'anthropic'
 }
@@ -657,7 +663,7 @@ export async function getOpenRouterApiKey(supabase: Supabase, fundId: string): P
   return decryptApiKey(data.openrouter_api_key_encrypted, data.encryption_key_encrypted)
 }
 
-export async function getOpenRouterConfig(supabase: Supabase, fundId: string): Promise<{ baseUrl: string; model: string }> {
+export async function getOpenRouterConfig(supabase: Supabase, fundId: string, modelOverride?: string): Promise<{ baseUrl: string; model: string }> {
   const { data } = await (supabase as any)
     .from('fund_settings')
     .select('openrouter_base_url, openrouter_model')
@@ -666,7 +672,7 @@ export async function getOpenRouterConfig(supabase: Supabase, fundId: string): P
 
   return {
     baseUrl: data?.openrouter_base_url || DEFAULT_OPENROUTER_BASE_URL,
-    model: data?.openrouter_model || 'openai/gpt-4o-mini',
+    model: modelOverride || requireModel('openrouter', data?.openrouter_model),
   }
 }
 

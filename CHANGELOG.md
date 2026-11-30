@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Each fund chooses its AI model
+- **No built-in default model.** Claude and OpenAI had hard-coded defaults that go stale when the provider retires them, and every fund still on one would break the same day. A new fund now starts with no model. Until one is chosen for the provider in use, AI features stop with "Choose a model in Settings → AI providers" instead of quietly calling a model nobody picked. Models already saved are kept.
+- **Every memo-agent stage and feature uses the fund's model** unless one is picked for that stage in Settings → Memo agent. The hard-coded fast and strong models per provider are gone.
+- **Retired and retiring models are flagged** in Settings, `setup_status` over MCP and the `/setup` page: none chosen, not in the provider's list for the key, or past or near an announced retirement date. `update_fund_connections` warns when it leaves the provider in use with no model.
+- **OpenAI calls send `max_completion_tokens`,** which OpenAI's reasoning models require (they reject `max_tokens`). OpenRouter and other compatible endpoints keep `max_tokens`. Key tests list models instead of calling a pinned model.
+- Migration `20261130210000_ai_model_no_default.sql` drops the column defaults on `claude_model` and `openai_model`.
+
 ### Fund connection pairs over MCP
 - **Pair LPs across connected funds from chat.** New admin-only tools: `fund_connection_pairs` lists each connection's pairs, the suggested ones and our unpaired investors; `pair_connected_investors` proposes pairs or approves the other fund's, taking our investor by name, alternate name or id and theirs by a suggested id or exact name; `unpair_connected_investors` removes one. Writes are staged for approval from a chat. They call the same functions as Settings → Fund connections and share its hourly limit. Requesting and accepting a connection stay in Settings.
 - No migration.

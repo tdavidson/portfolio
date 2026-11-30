@@ -27,7 +27,7 @@ export class OpenAIProvider implements AIProvider {
     const response = await this.client.chat.completions.create(
       {
         model: params.model,
-        max_tokens: params.maxTokens,
+        ...this.tokenLimit(params.maxTokens),
         ...reasoningEffort(params.model, params.effort),
         messages,
       },
@@ -58,7 +58,7 @@ export class OpenAIProvider implements AIProvider {
     const response = await this.client.chat.completions.create(
       {
         model: params.model,
-        max_tokens: params.maxTokens,
+        ...this.tokenLimit(params.maxTokens),
         ...reasoningEffort(params.model, params.effort),
         messages,
       },
@@ -87,11 +87,19 @@ export class OpenAIProvider implements AIProvider {
       if (models.length === 0) throw new Error('No models available')
       return
     }
-    await this.client.chat.completions.create({
-      model: 'gpt-4o-mini',
-      max_tokens: 10,
-      messages: [{ role: 'user', content: 'Hi' }],
-    })
+    // Listing models proves the key works without naming a model, which would go stale when
+    // OpenAI retires it.
+    const page = await this.client.models.list()
+    if (page.data.length === 0) throw new Error('No models available')
+  }
+
+  /**
+   * OpenAI's own API takes `max_completion_tokens`: its reasoning models (o-series, gpt-5 and
+   * later) reject `max_tokens` outright, and the older chat models accept either. A custom base
+   * URL (OpenRouter and other OpenAI-compatible endpoints) keeps `max_tokens`, which they all take.
+   */
+  private tokenLimit(maxTokens: number): { max_completion_tokens: number } | { max_tokens: number } {
+    return this.customBaseURL ? { max_tokens: maxTokens } : { max_completion_tokens: maxTokens }
   }
 
   async listModels(): Promise<AIModel[]> {

@@ -68,7 +68,7 @@ export async function getStageProvider(admin: Admin, fundId: string, stage: Agen
 
   let resolved: { provider: AIProvider; model: string; providerType: string }
   if (override?.provider) {
-    const result = await createFundAIProviderWithOverride(admin, fundId, override.provider)
+    const result = await createFundAIProviderWithOverride(admin, fundId, override.provider, override.model)
     resolved = {
       provider: result.provider,
       // Per-stage model override is rarer than provider override; honor it when set.
