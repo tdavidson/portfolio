@@ -97,6 +97,11 @@ const PAIRS: Pair[] = [
   { what: 'give an advisor portal access', route: 'api/lps/authorized-users', method: 'POST', tool: 'lp_authorized_user_add', handlerAdminOnly: true },
   { what: 'issue a capital call', route: 'api/accounting/capital-calls', method: 'POST', body: { action: 'issue' }, tool: 'issue_capital_call' },
   { what: 'declare a distribution', route: 'api/accounting/distributions', method: 'POST', body: { action: 'declare' }, tool: 'declare_distribution' },
+  { what: 'publish and email call notices', route: 'api/accounting/notices/publish', method: 'POST', body: { kind: 'capital_call', email: { delivery: 'attachment' } }, tool: 'publish_call_notices' },
+  // Not paired: preview_call_receipts is a read (lp_relations read), while the web's receipt preview
+  // rides the write route's POST. It shows what lp_capital_calls and the delivery log already do.
+  { what: 'send call receipts', route: 'api/accounting/notices/receipt', method: 'POST', tool: 'send_call_receipts' },
+  { what: 'publish capital account statements', route: 'api/accounting/lp-statement/publish', method: 'POST', tool: 'publish_lp_statements' },
   { what: 'sign off a distribution', route: 'api/accounting/distributions', method: 'POST', body: { action: 'sign_off' }, tool: 'distribution_sign_off' },
   { what: 'check the administrator\'s distribution file', route: 'api/accounting/distributions', method: 'POST', body: { action: 'admin_check' }, tool: 'distribution_admin_check' },
   { what: 'void a distribution', route: 'api/accounting/distributions', method: 'POST', body: { action: 'void' }, tool: 'void_distribution' },

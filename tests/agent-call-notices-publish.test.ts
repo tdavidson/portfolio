@@ -21,6 +21,8 @@ let agentOn = true
 
 const m = vi.hoisted(() => ({
   executePublish: vi.fn(),
+  sendReceipts: vi.fn(),
+  publishStatements: vi.fn(),
   publishCallNotices: vi.fn(),
   approveProposedCall: vi.fn(),
   getProposedCall: vi.fn(),
@@ -39,6 +41,8 @@ vi.mock('@/lib/pending-actions/call-notices-publish', async () => {
     executePublishCallNotices: async (...a: unknown[]) => { m.source(currentChangeSource()); return m.executePublish(...a) },
   }
 })
+vi.mock('@/lib/pending-actions/call-receipts-send', () => ({ executeSendCallReceipts: (...a: unknown[]) => m.sendReceipts(...a) }))
+vi.mock('@/lib/pending-actions/lp-statements-publish', () => ({ executePublishLpStatements: (...a: unknown[]) => m.publishStatements(...a) }))
 vi.mock('@/lib/accounting/proposed-call-publish', () => ({ publishCallNotices: (...a: unknown[]) => m.publishCallNotices(...a) }))
 vi.mock('@/lib/accounting/proposed-calls', async importOriginal => ({
   ...(await importOriginal<typeof import('@/lib/accounting/proposed-calls')>()),
@@ -65,6 +69,14 @@ const ctxAccess = (role: 'admin' | 'member', features: Partial<FeatureVisibility
 const staged: NoticePublishRequest = {
   mode: 'staged', fundId: FUND, userId: 'u1', vehicle: 'Fund I', callId: 'call-1', lpEntityIds: ['ent-1'], previewToken: 'pt-1',
 }
+const receipts: NoticePublishRequest = {
+  mode: 'staged_receipts', fundId: FUND, userId: 'u1', vehicle: 'Fund I', callId: 'call-1', lineIds: null, previewToken: 'pt-r',
+  email: { delivery: 'attachment', subject: null, message: null },
+}
+const statements: NoticePublishRequest = {
+  mode: 'staged_statements', fundId: FUND, userId: 'u1', vehicle: 'Fund I', lpEntityIds: null, previewToken: 'pt-s',
+  statement: { preset: null, start: '2026-01-01', end: '2026-09-30', basis: null, force: false },
+}
 const proposed: NoticePublishRequest = {
   mode: 'proposed_call', fundId: FUND, userId: 'u1', vehicle: 'Fund I', callId: 'call-1', proposedCallId: 'prop-1',
 }
@@ -86,6 +98,8 @@ beforeEach(() => {
   agentOn = true
   vi.clearAllMocks()
   m.executePublish.mockResolvedValue({ callId: 'call-1', published: 2, reused: 1, errors: [] })
+  m.sendReceipts.mockResolvedValue({ callId: 'call-1', receipts: 2, errors: [], sent: 2, failures: [], skipped: [] })
+  m.publishStatements.mockResolvedValue({ period: 'Q3 2026', basis: 'fair_value', published: 3, documents: [], errors: [] })
   m.publishCallNotices.mockResolvedValue({ published: 3, reused: 1, errors: [] })
   m.getProposedCall.mockResolvedValue({ ok: true, value: { id: 'prop-1', status: 'approved', capitalCallId: 'call-1' } })
   m.approveProposedCall.mockResolvedValue({ ok: true, value: { id: 'prop-1', capitalCallId: 'call-1', issued: true, advancesApplied: {} } })
@@ -108,6 +122,17 @@ describe('the publish token', () => {
     expect(verifyNoticePublish(signNoticePublish({ ...staged, previewToken: '' } as any))).toBeNull()
     expect(verifyNoticePublish(signNoticePublish({ ...proposed, proposedCallId: '' } as any))).toBeNull()
     expect(verifyNoticePublish(signNoticePublish({ ...staged, mode: 'everything' } as any))).toBeNull()
+    expect(verifyNoticePublish(signNoticePublish({ ...staged, email: { delivery: 'fax' } } as any))).toBeNull()
+    expect(verifyNoticePublish(signNoticePublish({ ...receipts, lineIds: 'all' } as any))).toBeNull()
+    expect(verifyNoticePublish(signNoticePublish({ ...statements, statement: { ...(statements as any).statement, force: 'yes' } } as any))).toBeNull()
+  })
+
+  it('carries a call notice email, a receipt send and a statement publish whole', () => {
+    const withEmail = { ...staged, email: { delivery: 'both' as const, subject: 'Call', message: null } }
+    expect(verifyNoticePublish(signNoticePublish(withEmail))).toMatchObject(withEmail)
+    expect(verifyNoticePublish(signNoticePublish(receipts))).toMatchObject(receipts)
+    // A statement publish names a period, not a call.
+    expect(verifyNoticePublish(signNoticePublish(statements))).toMatchObject(statements)
   })
 })
 
@@ -131,7 +156,7 @@ describe('POST /api/agent/call-notices/publish', () => {
     expect(await res.json()).toEqual({ ok: true, result: { callId: 'call-1', published: 2, reused: 1, errors: [] } })
     expect(m.executePublish).toHaveBeenCalledWith(
       { admin: store.admin, fundId: FUND, userId: 'u1', access },
-      { vehicle: 'Fund I', callId: 'call-1', lpEntityIds: ['ent-1'], previewToken: 'pt-1' },
+      { vehicle: 'Fund I', callId: 'call-1', lpEntityIds: ['ent-1'], previewToken: 'pt-1', email: null },
     )
     // The audit trail says it came through MCP, not the web.
     expect(m.source).toHaveBeenCalledWith('mcp')
@@ -159,6 +184,34 @@ describe('POST /api/agent/call-notices/publish', () => {
     const res = await post(signNoticePublish(staged))
     expect(res.status).toBe(422)
     expect((await res.json()).error).toBe('These notices have changed since they were previewed.')
+  })
+
+  it('sends staged receipts for a member with the access (the receipt route is not admin-only), with exactly what was approved', async () => {
+    store.tables.fund_members = [{ fund_id: FUND, user_id: 'u1', role: 'member' }]
+    access = ctxAccess('member')
+    access.grants = { lp_relations: 'write' }
+    const res = await post(signNoticePublish(receipts))
+    expect(res.status).toBe(200)
+    expect(m.sendReceipts).toHaveBeenCalledWith(
+      { admin: store.admin, fundId: FUND, userId: 'u1', access },
+      { vehicle: 'Fund I', callId: 'call-1', lineIds: null, previewToken: 'pt-r', email: { delivery: 'attachment', subject: null, message: null } },
+    )
+    access = ctxAccess('member', { lp_portal: 'off' })
+    expect((await post(signNoticePublish(receipts))).status).toBe(403)
+  })
+
+  it('publishes staged statements for an admin only, as the Statements page does', async () => {
+    const res = await post(signNoticePublish(statements))
+    expect(res.status).toBe(200)
+    expect(m.publishStatements).toHaveBeenCalledWith(
+      { admin: store.admin, fundId: FUND, userId: 'u1', access },
+      { vehicle: 'Fund I', preset: null, start: '2026-01-01', end: '2026-09-30', basis: null, force: false, lpEntityIds: null, previewToken: 'pt-s' },
+    )
+    store.tables.fund_members = [{ fund_id: FUND, user_id: 'u1', role: 'member' }]
+    const refused = await post(signNoticePublish(statements))
+    expect(refused.status).toBe(403)
+    expect((await refused.json()).error).toBe('Only an admin can publish LP statements.')
+    expect(m.publishStatements).toHaveBeenCalledTimes(1)
   })
 
   it("publishes a proposed call's notices only for the call that proposal issued", async () => {

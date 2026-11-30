@@ -16,6 +16,14 @@ export const CHARGE_SCHEMA = (label: string, what: string) => ({
   },
 })
 
+export const CHARACTER_SCHEMA = {
+  type: 'object',
+  description: 'The K-1 character of the whole distribution, as the Capital accounts page takes it. The three parts must add up to total. ' +
+    'Default: the waterfall\'s suggested character; none for hand-typed lines or pro-rata.',
+  required: ['returnOfCapital', 'realizedGain', 'income'],
+  properties: { returnOfCapital: { type: 'number' }, realizedGain: { type: 'number' }, income: { type: 'number' } },
+}
+
 export const PAYMENT_SCHEMA = {
   type: 'array',
   description: 'Payments already made against the lines (an imported register), posted once the register is recorded. Each is capped at its partner\'s line.',

@@ -41,6 +41,8 @@ import { normalizeNoticeEmail, reviewDistributionNotices } from '@/lib/accountin
 import { adminOnlyDenial, HANDLER_CHECKED } from '@/lib/access/admin-only'
 import { vehicleIdByName } from '@/lib/accounting/vehicle-id'
 import { testNoticeEmailRemotely } from '@/lib/agent/notice-publish-link'
+import { reviewCallReceipts } from '@/lib/accounting/receipt-review'
+import { reviewStatementPublish } from '@/lib/accounting/lp-statement-publish-review'
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 const STATEMENT_PRESETS: PeriodPreset[] = ['this_quarter', 'last_quarter', 'ytd', 'prior_year', 'itd']
@@ -701,7 +703,7 @@ export const LP_HANDLERS: Record<string, AgentToolHandler> = {
     const vehicle = await resolveVehicle(admin, fundId, String(input?.vehicle ?? ''), access)
     const callId = String(input?.callId ?? '')
     const lpEntityIds = Array.isArray(input?.lpEntityIds) ? input.lpEntityIds.map(String) : null
-    const review = unwrap(await reviewCallNotices(admin, { fundId, group: vehicle }, callId, { lpEntityIds }))
+    const review = unwrap(await reviewCallNotices(admin, { fundId, group: vehicle }, callId, { lpEntityIds, email: normalizeNoticeEmail(input?.email) }))
     if (!userId) throw new Error('A preview link names the member who asked; this credential has none.')
     const base = origin ?? siteOrigin()
     const blocked = review.flags.some(f => f.severity === 'blocker')
@@ -713,12 +715,60 @@ export const LP_HANDLERS: Record<string, AgentToolHandler> = {
       }),
       next: blocked
         ? 'Nothing can be published until the blockers in flags are resolved. Tell the user what they are.'
-        : 'Nothing has been published. Show the user every partner, amount and draftPdf link above, and every missing item and flag, ' +
-          'in plain words. Ask them to confirm. Only if they do, call publish_call_notices with this vehicle, callId, the same ' +
-          'lpEntityIds and this previewToken. That stages the request; an admin then approves it (approve_action from their chat, ' +
+        : 'Nothing has been published or emailed. Show the user every partner, amount, recipient (with email) and draftPdf link ' +
+          'above, and every missing item and flag, in plain words. Ask them to confirm. Only if they do, call publish_call_notices ' +
+          'with this vehicle, callId, the same lpEntityIds and email, and this previewToken. That stages the request; an admin then approves it (approve_action from their chat, ' +
           'on their explicit yes, or in the app, confirming twice). ' +
           'The draftPdf links open for an hour.',
     }
+  },
+
+  // What sending receipts for a call's funded lines would do. The chat then stages send_call_receipts
+  // with its token (lib/pending-actions/call-receipts.ts).
+  preview_call_receipts: async ({ admin, fundId, access }: AgentToolContext, input: any) => {
+    const vehicle = await resolveVehicle(admin, fundId, String(input?.vehicle ?? ''), access)
+    const callId = String(input?.callId ?? '')
+    const lineIds = Array.isArray(input?.lineIds) ? input.lineIds.map(String) : null
+    const review = unwrap(await reviewCallReceipts(admin, { fundId, group: vehicle }, callId, { lineIds, email: normalizeNoticeEmail(input?.email) }))
+    const blocked = review.flags.some(f => f.severity === 'blocker')
+    return {
+      ...review,
+      next: blocked
+        ? 'Nothing can be sent until the blockers in flags are resolved. Tell the user what they are.'
+        : 'Nothing has been filed or emailed. Show the user each receipt line (received, when, outstanding), the recipient with ' +
+          'email, and every flag, in plain words. Ask them to confirm. Only if they do, call send_call_receipts with this vehicle, ' +
+          'callId, the same lineIds and email, and this previewToken. That stages it; a person then approves it.',
+    }
+  },
+
+  // Always staged as the send_call_receipts pending action (its manifest's `stagesAs`).
+  send_call_receipts: async () => {
+    throw new Error('send_call_receipts is always staged for approval; it cannot run directly.')
+  },
+
+  // What publishing capital account statements would do. The chat then stages publish_lp_statements
+  // with its token (lib/pending-actions/lp-statements.ts).
+  preview_lp_statements_publish: async ({ admin, fundId, access }: AgentToolContext, input: any) => {
+    const vehicle = await resolveVehicle(admin, fundId, String(input?.vehicle ?? ''), access)
+    const str = (v: unknown) => (typeof v === 'string' && v ? v : null)
+    const review = unwrap(await reviewStatementPublish(admin, { fundId, group: vehicle }, {
+      preset: str(input?.preset), start: str(input?.start), end: str(input?.end), basis: str(input?.basis) ?? undefined,
+      lpEntityIds: Array.isArray(input?.lpEntityIds) ? input.lpEntityIds.map(String) : null, force: input?.force === true,
+    }))
+    const blocked = review.flags.some(f => f.severity === 'blocker')
+    return {
+      ...review,
+      next: blocked
+        ? 'Nothing can be published until the blockers in flags are resolved. Tell the user what they are.'
+        : 'Nothing has been published. Show the user the period, basis, every partner and every flag, in plain words; ' +
+          'lp_statement_pdf shows any one partner\'s statement. Ask them to confirm. Only if they do, call publish_lp_statements ' +
+          'with this vehicle, the same period, basis, lpEntityIds and force, and this previewToken. An admin then approves it.',
+    }
+  },
+
+  // Always staged as the publish_lp_statements pending action (its manifest's `stagesAs`).
+  publish_lp_statements: async () => {
+    throw new Error('publish_lp_statements is always staged for an admin to approve; it cannot run directly.')
   },
 
   // Always staged as the issue_capital_call pending action (its manifest's `stagesAs`): an admin

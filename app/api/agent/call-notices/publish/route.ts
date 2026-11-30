@@ -12,19 +12,21 @@ import { executePublishCallNotices } from '@/lib/pending-actions/call-notices-pu
 import { executePublishDistributionNotices } from '@/lib/pending-actions/distribution-notices-publish'
 import { publishCallNotices } from '@/lib/accounting/proposed-call-publish'
 import { loadNoticeRegister, testNoticeEmail } from '@/lib/accounting/notices'
+import { executeSendCallReceipts } from '@/lib/pending-actions/call-receipts-send'
+import { executePublishLpStatements } from '@/lib/pending-actions/lp-statements-publish'
 
 export const runtime = 'nodejs'
 export const maxDuration = 300
 
 /**
- * POST /api/agent/call-notices/publish — publish a capital call's notices for a chat
- * (lib/agent/notice-publish-link.ts). Called by this deployment's own agent functions, which do not
+ * POST /api/agent/call-notices/publish — publish a capital call's or distribution's notices, send
+ * call receipts, or publish capital account statements, for a chat (lib/agent/notice-publish-link.ts). Called by this deployment's own agent functions, which do not
  * ship Chromium, never by a browser.
  *
  * Authenticated by a signed, five-minute token in the Authorization header naming the fund, the
  * member and exactly what to publish. The token only says who asked for what: everything else is
- * checked again here, live — still a member, still an admin (publishing to LPs is admin-only
- * everywhere), agent access still on, the access the publish needs, the vehicle within their
+ * checked again here, live — still a member, still an admin where the app's own door is admin-only
+ * (notices and statements; receipts are not), agent access still on, the access the publish needs, the vehicle within their
  * entities. Then it runs exactly what the app runs: the Approvals page's executor for a staged
  * publish_call_notices, or the Approve button's publish for a proposed call.
  *
@@ -45,21 +47,38 @@ async function publish(claims: NoticePublishClaims) {
   if (!membership) return refuse('You are no longer a member of this fund.')
   if (!(await agentApiEnabled(admin, fundId))) return refuse('Agent access is off for this fund.')
   const role = (membership as { role: string }).role
-  const label = claims.mode === 'staged' ? ADMIN_ONLY_ACTIONS.publish_call_notices
+  // Receipts are not admin-only in the app (api/accounting/notices/receipt), so not here either.
+  const label = claims.mode === 'staged_receipts' ? null
+    : claims.mode === 'staged' ? ADMIN_ONLY_ACTIONS.publish_call_notices
+    : claims.mode === 'staged_statements' ? ADMIN_ONLY_ACTIONS.publish_lp_statements
     : claims.mode === 'staged_distribution' || claims.mode === 'test_email' ? ADMIN_ONLY_ACTIONS.publish_distribution_notices
     : ADMIN_ONLY_TOOLS.lp_proposed_call_approve.label
-  if (role !== 'admin') return refuse(adminOnlyMessage(label))
+  if (label && role !== 'admin') return refuse(adminOnlyMessage(label))
 
   const access = await loadAccessContext(admin, fundId, userId, role)
   // The gate each door answers to in the app: the staged action's (lp_relations, lp_portal), and
   // the proposed-calls route's (lp_capital).
-  const allowed = claims.mode === 'staged' || claims.mode === 'staged_distribution' || claims.mode === 'test_email'
+  const allowed = claims.mode !== 'proposed_call'
     ? hasAccess(access, 'lp_relations', 'write', 'lp_portal')
     : hasAccess(access, 'lp_capital', 'write')
   if (!allowed) return refuse('You no longer have the access publishing these notices needs.')
 
   try {
     let result: NoticePublishResult
+    if (claims.mode === 'staged_receipts') {
+      const out = await executeSendCallReceipts({ admin, fundId, userId, access }, {
+        vehicle: claims.vehicle, callId: claims.callId, lineIds: claims.lineIds, previewToken: claims.previewToken, email: claims.email,
+      })
+      return NextResponse.json({ ok: true, result: out })
+    }
+    if (claims.mode === 'staged_statements') {
+      const st = claims.statement
+      const out = await executePublishLpStatements({ admin, fundId, userId, access }, {
+        vehicle: claims.vehicle, preset: st.preset, start: st.start, end: st.end, basis: st.basis, force: st.force,
+        lpEntityIds: claims.lpEntityIds, previewToken: claims.previewToken,
+      })
+      return NextResponse.json({ ok: true, result: out })
+    }
     if (claims.mode === 'test_email') {
       // A test: one partner's DRAFT notice to the member only. Publishes, shares and logs nothing.
       const group = await resolveVehicle(admin, fundId, claims.vehicle, { access })
@@ -79,7 +98,7 @@ async function publish(claims: NoticePublishClaims) {
       // Resolves the vehicle through the member's access, re-reads the review, refuses a stale
       // previewToken or any blocker: what goes out is what was approved.
       result = await executePublishCallNotices({ admin, fundId, userId, access }, {
-        vehicle: claims.vehicle, callId: claims.callId, lpEntityIds: claims.lpEntityIds, previewToken: claims.previewToken,
+        vehicle: claims.vehicle, callId: claims.callId, lpEntityIds: claims.lpEntityIds, previewToken: claims.previewToken, email: claims.email ?? null,
       }) as unknown as NoticePublishResult
     } else {
       const group = await resolveVehicle(admin, fundId, claims.vehicle, { access })

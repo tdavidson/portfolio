@@ -1,4 +1,4 @@
-import { CHARGE_SCHEMA, PAYMENT_SCHEMA } from '@/lib/pending-actions/register-extras-schema'
+import { CHARACTER_SCHEMA, CHARGE_SCHEMA, PAYMENT_SCHEMA } from '@/lib/pending-actions/register-extras-schema'
 import { FORECASTING_PRINCIPLES } from '@/lib/forecast/principles'
 import type { Domain } from '@/lib/access/domains'
 import type { FeatureKey } from '@/lib/types/features'
@@ -13,6 +13,8 @@ import { previewDeclareDistribution, executeDeclareDistribution, previewVoidDist
 import { previewRequestBankDetails, executeRequestBankDetails } from './bank-details-request'
 import { previewPublishCallNotices, executePublishCallNoticesElsewhere } from './call-notices'
 import { previewPublishDistributionNotices, executePublishDistributionNoticesElsewhere } from './distribution-notices'
+import { previewSendCallReceipts, executeSendCallReceiptsElsewhere } from './call-receipts'
+import { previewPublishLpStatements, executePublishLpStatementsElsewhere } from './lp-statements'
 import {
   previewUpdatePortfolioConstruction,
   executeUpdatePortfolioConstruction,
@@ -228,6 +230,7 @@ export const WRITE_ACTIONS: Record<ActionType, WriteAction> = {
         },
         deductions: CHARGE_SCHEMA('deduction', 'Fees, tax withheld or an unpaid call netted off what partners are owed (posted to the account given).'),
         payments: PAYMENT_SCHEMA,
+        character: CHARACTER_SCHEMA,
       },
     },
     preview: previewDeclareDistribution,
@@ -277,9 +280,10 @@ export const WRITE_ACTIONS: Record<ActionType, WriteAction> = {
     stageAccess: 'write',
     personConfirms: true,
     description:
-      "Publish an issued capital call's notices to the partners' LP portals. Call preview_call_notices first, show the user " +
-      'every partner and figure it lists, and stage this only once they confirm, passing its previewToken. An admin then ' +
-      'approves it: in the app, confirming twice, or from their chat on an explicit yes. It does not email anyone.',
+      "Publish an issued capital call's notices to the partners' LP portals and, with email, email them: to the portal " +
+      'account, or the contact or notice email with the PDF attached when there is none. Call preview_call_notices first, show ' +
+      'the user every partner, figure and recipient it lists, and stage this only once they confirm, passing its previewToken. ' +
+      'An admin then approves it: in the app, confirming twice, or from their chat on an explicit yes.',
     inputSchema: {
       type: 'object',
       required: ['callId', 'previewToken'],
@@ -287,11 +291,79 @@ export const WRITE_ACTIONS: Record<ActionType, WriteAction> = {
         vehicle: { type: 'string', description: 'The vehicle (portfolio_group).' },
         callId: { type: 'string', description: 'The issued capital call (lp_capital_calls lists them).' },
         lpEntityIds: { type: 'array', items: { type: 'string' }, description: 'Only these partners. Omit for every partner on the call.' },
-        previewToken: { type: 'string', description: 'The previewToken preview_call_notices returned for exactly these notices.' },
+        email: {
+          type: 'object',
+          description: 'Also email each partner their notice. Omit to publish to the portal only.',
+          properties: {
+            delivery: { type: 'string', enum: ['link', 'attachment', 'both'], description: 'Default attachment. Partners with no portal account always get the PDF.' },
+            subject: { type: 'string' },
+            message: { type: 'string' },
+          },
+        },
+        previewToken: { type: 'string', description: 'The previewToken preview_call_notices returned for exactly these notices and this email.' },
       },
     },
     preview: previewPublishCallNotices,
     execute: executePublishCallNoticesElsewhere,
+  },
+  send_call_receipts: {
+    entity: 'required',
+    domain: 'lp_relations',
+    accessFeature: 'lp_portal',
+    stageAccess: 'write',
+    personConfirms: true,
+    description:
+      "File a receipt in each partner's LP portal for money received against a capital call and, with email, email it. Call " +
+      'preview_call_receipts first, show the user every line, figure and recipient, and stage this only once they confirm, ' +
+      'passing its previewToken. A person then approves it: in the app, or from their chat on an explicit yes.',
+    inputSchema: {
+      type: 'object',
+      required: ['callId', 'previewToken'],
+      properties: {
+        vehicle: { type: 'string', description: 'The vehicle (portfolio_group).' },
+        callId: { type: 'string', description: 'The issued capital call (lp_capital_calls lists them).' },
+        lineIds: { type: 'array', items: { type: 'string' }, description: 'Only these funded lines. Omit for every line due a receipt.' },
+        email: {
+          type: 'object',
+          description: 'Also email each partner their receipt. Omit to file it in the portal only.',
+          properties: {
+            delivery: { type: 'string', enum: ['link', 'attachment', 'both'], description: 'Default attachment. Partners with no portal account always get the PDF.' },
+            subject: { type: 'string' },
+            message: { type: 'string' },
+          },
+        },
+        previewToken: { type: 'string', description: 'The previewToken preview_call_receipts returned for exactly these receipts and this email.' },
+      },
+    },
+    preview: previewSendCallReceipts,
+    execute: executeSendCallReceiptsElsewhere,
+  },
+  publish_lp_statements: {
+    entity: 'required',
+    domain: 'lp_relations',
+    accessFeature: 'lp_portal',
+    stageAccess: 'write',
+    personConfirms: true,
+    description:
+      "Publish a capital account statement per partner to their LP portal: rendered once, stored and shared, so it never " +
+      'changes after. Call preview_lp_statements_publish first, show the user the period, basis, partners and flags, and stage ' +
+      'this only once they confirm, passing its previewToken. An admin then approves it: in the app, or from their chat on an explicit yes.',
+    inputSchema: {
+      type: 'object',
+      required: ['previewToken'],
+      properties: {
+        vehicle: { type: 'string', description: 'The vehicle (portfolio_group).' },
+        preset: { type: 'string', enum: ['this_quarter', 'last_quarter', 'ytd', 'prior_year', 'itd'], description: 'A period relative to today. Or give start and end.' },
+        start: { type: 'string', description: 'YYYY-MM-DD; omit for inception.' },
+        end: { type: 'string', description: 'YYYY-MM-DD.' },
+        basis: { type: 'string', enum: ['fair_value', 'cost', 'cash_only'], description: "Default: the vehicle's statement basis." },
+        lpEntityIds: { type: 'array', items: { type: 'string' }, description: 'Only these partners. Omit for every partner in the vehicle.' },
+        force: { type: 'boolean', description: 'Publish an interim statement for a period not closed and approved. Recorded in the audit trail.' },
+        previewToken: { type: 'string', description: 'The previewToken preview_lp_statements_publish returned for exactly this request.' },
+      },
+    },
+    preview: previewPublishLpStatements,
+    execute: executePublishLpStatementsElsewhere,
   },
   publish_distribution_notices: {
     entity: 'required',

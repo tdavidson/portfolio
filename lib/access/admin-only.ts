@@ -208,6 +208,8 @@ export const ADMIN_ONLY_ACTIONS: Record<string, string> = {
   request_bank_details: 'ask LPs for bank details',
   publish_call_notices: 'publish notices to LPs',
   publish_distribution_notices: 'publish notices to LPs',
+  // As api/accounting/lp-statement/publish (ADMIN_ONLY_ROUTES above). Receipts are not admin-only there, nor here.
+  publish_lp_statements: 'publish LP statements',
   set_waterfall_terms: 'change waterfall terms',
 }
 

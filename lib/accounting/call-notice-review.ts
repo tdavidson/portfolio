@@ -1,4 +1,5 @@
-// What publishing an ISSUED capital call's notices would do, before anything goes out.
+// What publishing (and optionally emailing) an ISSUED capital call's notices would do, before
+// anything goes out.
 //
 // Publishing files one notice per partner in their LP portal, and a partner reads it as a demand
 // for money. So a chat may ask for it, but only after this review has been shown, and a person
@@ -19,6 +20,9 @@ import { loadNoticeRegister, previewNoticeRecipients, type NoticeLine } from './
 import { roundCents } from './ledger'
 import type { DraftFlag, MissingItem } from '@/lib/drafting/checks'
 import { done, fail, type Outcome } from '@/lib/service-outcome'
+import type { DistributionNoticeEmail as NoticeEmail } from './distribution-notice-review'
+
+export type { NoticeEmail }
 
 export interface CallNoticePartner {
   lpEntityId: string
@@ -31,6 +35,9 @@ export interface CallNoticePartner {
   /** Who can open it in the portal, or why nobody can yet. */
   portalAccount: string | null
   notShared: string | null
+  /** Who the email would go to, when emailing: the portal account, or the contact or notice email. */
+  cc: string[]
+  via: 'portal' | 'contact' | null
 }
 
 export interface CallNoticeReview {
@@ -47,6 +54,8 @@ export interface CallNoticeReview {
   partners: CallNoticePartner[]
   /** Partners who would get a NEW notice (the rest already have it). */
   newNotices: number
+  /** The email that would go with the notices; null = portal only. */
+  email: NoticeEmail | null
   portalEnabled: boolean
   earliestDueDate: string | null
   missing: MissingItem[]
@@ -63,11 +72,19 @@ export function callNoticeFingerprint(parts: {
   purposes: unknown
   wireInstructions: string | null
   lines: Pick<NoticeLine, 'id' | 'lpEntityId' | 'amount' | 'noticeDocumentId'>[]
+  /** With email, who it would go to is part of what was approved. */
+  email?: NoticeEmail | null
+  recipients?: { lpEntityId: string; to: string | null; cc: string[] }[]
 }): string {
   const lines = [...parts.lines]
     .sort((a, b) => a.id.localeCompare(b.id))
     .map(l => [l.id, l.lpEntityId, roundCents(l.amount), l.noticeDocumentId ?? null])
-  const canonical = JSON.stringify([parts.callId, parts.noticeDate, parts.dueDate, parts.description, parts.purposes ?? null, parts.wireInstructions, lines])
+  const base: unknown[] = [parts.callId, parts.noticeDate, parts.dueDate, parts.description, parts.purposes ?? null, parts.wireInstructions, lines]
+  // Portal-only tokens hash exactly what they always did.
+  if (parts.email) {
+    base.push(parts.email, [...(parts.recipients ?? [])].sort((a, b) => a.lpEntityId.localeCompare(b.lpEntityId)).map(r => [r.lpEntityId, r.to, [...r.cc].sort()]))
+  }
+  const canonical = JSON.stringify(base)
   return createHash('sha256').update(canonical).digest('hex').slice(0, 32)
 }
 
@@ -75,7 +92,7 @@ export async function reviewCallNotices(
   admin: SupabaseClient,
   ctx: { fundId: string; group: string },
   callId: string,
-  opts: { lpEntityIds?: string[] | null; today?: string } = {},
+  opts: { lpEntityIds?: string[] | null; today?: string; email?: NoticeEmail | null } = {},
 ): Promise<Outcome<CallNoticeReview>> {
   const reg = await loadNoticeRegister(admin, ctx.fundId, ctx.group, 'capital_call', callId)
   if ('error' in reg) return fail(reg.status, reg.error)
@@ -84,6 +101,7 @@ export async function reviewCallNotices(
   const unknown = requested.filter(id => !reg.lines.some(l => l.lpEntityId === id))
   if (unknown.length) return fail(400, `Not partners on this call: ${unknown.join(', ')}.`)
   const targets = requested.length ? reg.lines.filter(l => requested.includes(l.lpEntityId)) : reg.lines
+  const email = opts.email ?? null
 
   const [facts, recipients] = await Promise.all([
     loadCallFacts(admin, ctx.fundId, ctx.group, opts.today),
@@ -102,6 +120,8 @@ export async function reviewCallNotices(
       alreadyPublished: !!l.noticeDocumentId,
       portalAccount: r?.to ?? null,
       notShared: r?.skipped ?? null,
+      cc: r?.cc ?? [],
+      via: r?.via ?? null,
     }
   })
 
@@ -146,15 +166,26 @@ export async function reviewCallNotices(
       message: `The notice is dated ${reg.noticeDate}, the call date, which is before today. Partners will receive it later than it says.`,
     })
   }
-  if (!recipients.portalEnabled) {
-    flags.push({ code: 'portal_off', severity: 'warning', message: 'The LP portal is off, so no partner can open a published notice until it is turned on.' })
-  }
-  for (const p of partners.filter(p => p.notShared)) {
-    flags.push({ code: 'not_shared', severity: 'warning', subject: p.lpEntityId, message: `${p.name}: ${p.notShared}. The notice will be filed but nobody can open it yet.` })
-  }
   const newNotices = partners.filter(p => !p.alreadyPublished).length
-  if (newNotices === 0) {
-    flags.push({ code: 'nothing_to_publish', severity: 'blocker', message: 'Every selected partner already has this notice in their portal.' })
+  if (email) {
+    // As the distribution notices: the email goes to the portal account, or the contact or notice email with the PDF.
+    if (!recipients.hasProvider) flags.push({ code: 'no_email_provider', severity: 'blocker', message: 'No outbound email provider is configured for this fund, so nothing can be emailed.' })
+    if (!recipients.portalEnabled && email.delivery !== 'attachment') {
+      flags.push({ code: 'portal_off_link', severity: 'blocker', message: 'The LP portal is off, so a portal link would not work. Send the notices as PDF attachments instead.' })
+    }
+    for (const p of partners.filter(p => p.notShared)) {
+      flags.push({ code: 'not_emailed', severity: 'warning', subject: p.lpEntityId, message: `${p.name}: ${p.notShared} The notice is filed but not emailed.` })
+    }
+  } else {
+    if (!recipients.portalEnabled) {
+      flags.push({ code: 'portal_off', severity: 'warning', message: 'The LP portal is off, so no partner can open a published notice until it is turned on.' })
+    }
+    for (const p of partners.filter(p => p.notShared)) {
+      flags.push({ code: 'not_shared', severity: 'warning', subject: p.lpEntityId, message: `${p.name}: ${p.notShared}. The notice will be filed but nobody can open it yet.` })
+    }
+    if (newNotices === 0) {
+      flags.push({ code: 'nothing_to_publish', severity: 'blocker', message: 'Every selected partner already has this notice in their portal. Pass email to send it to them.' })
+    }
   }
 
   return done({
@@ -170,13 +201,15 @@ export async function reviewCallNotices(
     },
     partners,
     newNotices,
+    email,
     portalEnabled: recipients.portalEnabled,
     earliestDueDate,
     missing,
     flags,
     previewToken: callNoticeFingerprint({
       callId: reg.id, noticeDate: reg.noticeDate, dueDate: reg.dueDate, description: reg.description,
-      purposes, wireInstructions: facts.wireInstructions, lines: targets,
+      purposes, wireInstructions: facts.wireInstructions, lines: targets, email,
+      recipients: partners.map(p => ({ lpEntityId: p.lpEntityId, to: p.portalAccount, cc: p.cc })),
     }),
   })
 }
@@ -186,6 +219,9 @@ export function describeCallNotices(r: CallNoticeReview): string {
   const call = `capital call${r.call.number ? ` No. ${r.call.number}` : ''} of ${r.call.noticeDate}`
   const due = r.call.dueDate ? `, due ${r.call.dueDate}` : ''
   const reused = r.partners.length - r.newNotices
+  const send = r.email
+    ? `, and email ${r.partners.filter(p => !p.notShared).length} of them (${r.email.delivery === 'attachment' ? 'PDF attached' : r.email.delivery === 'link' ? 'portal link' : 'link and PDF'})`
+    : ''
   return `Publish ${r.newNotices} notice${r.newNotices === 1 ? '' : 's'} for ${call} on ${r.vehicle}${due} to the partners' LP portals` +
-    (reused ? ` (${reused} already published, reused)` : '') + '.'
+    (reused ? ` (${reused} already published, reused)` : '') + send + '.'
 }

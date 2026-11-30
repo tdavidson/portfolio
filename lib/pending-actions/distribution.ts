@@ -26,6 +26,19 @@ export interface DeclareDistributionActionInput {
   deductions?: ChargeRef[] | null
   /** What has already been paid out to each partner (an imported register). */
   payments?: PaymentRef[] | null
+  /** The K-1 character, as the Capital accounts page takes it; default the waterfall's suggestion. */
+  character?: { returnOfCapital: number; realizedGain: number; income: number } | null
+}
+
+/** The character asked for, checked against the total; undefined when none was given. */
+export function characterOf(input: Pick<DeclareDistributionActionInput, 'character'>, total: number) {
+  const c = input.character
+  if (!c) return undefined
+  const out = { returnOfCapital: Number(c.returnOfCapital ?? 0), realizedGain: Number(c.realizedGain ?? 0), income: Number(c.income ?? 0) }
+  if (Object.values(out).some(v => !Number.isFinite(v) || v < 0)) throw new Error('character parts must be amounts of zero or more.')
+  const sum = Math.round((out.returnOfCapital + out.realizedGain + out.income) * 100) / 100
+  if (Math.abs(sum - total) >= 0.005) throw new Error(`The character adds up to ${sum}, not the total ${total}.`)
+  return out
 }
 
 async function extrasOf(deps: ActionDeps, group: string, input: DeclareDistributionActionInput) {
@@ -93,8 +106,9 @@ export async function previewDeclareDistribution(deps: ActionDeps, input: Declar
   const { total, method } = validate(input)
   const group = await resolveVehicle(deps.admin, deps.fundId, input.vehicle, { access: deps.access })
   const manual = await manualLines(deps, group, input, total)
+  const character = characterOf(input, total)
   const x = await extrasOf(deps, group, input)
-  const extraDetails = { deductions: describeCharges(x.deductions, x.partners), payments: describePayments(x.payments, x.partners) }
+  const extraDetails = { deductions: describeCharges(x.deductions, x.partners), payments: describePayments(x.payments, x.partners), ...(character ? { character } : {}) }
   if (manual) {
     return {
       summary: `Declare a ${total} distribution in ${group} on ${input.distributionDate}, with hand-typed per-LP amounts`,
@@ -144,6 +158,7 @@ export async function executeDeclareDistribution(deps: ActionDeps, input: Declar
   const { total, method } = validate(input)
   const group = await resolveVehicle(deps.admin, deps.fundId, input.vehicle, { access: deps.access })
   const manual = await manualLines(deps, group, input, total)
+  const character = characterOf(input, total)
   const x = await extrasOf(deps, group, input)
   if (manual) {
     const result = await declareDistribution(deps.admin, deps.fundId, group, deps.userId, {
@@ -153,6 +168,7 @@ export async function executeDeclareDistribution(deps: ActionDeps, input: Declar
       scope: 'per_lp',
       lines: manual.lines,
       splitMethod: 'manual',
+      character,
     })
     if ('error' in result) throw new Error(result.error)
     return { distributionId: result.distributionId, ...(await postExtras(deps, group, result.distributionId, input.distributionDate, manual.lines, x)) }
@@ -173,7 +189,7 @@ export async function executeDeclareDistribution(deps: ActionDeps, input: Declar
     splitMethod: p.method,
     tiers: waterfall ? p.tiers : null,
     lineBreakdown: waterfall ? p.lineBreakdown : null,
-    character: waterfall ? p.suggestedCharacter : undefined,
+    character: character ?? (waterfall ? p.suggestedCharacter : undefined),
   })
   if ('error' in result) throw new Error(result.error)
   return { distributionId: result.distributionId, ...(await postExtras(deps, group, result.distributionId, input.distributionDate, p.lines, x)) }
