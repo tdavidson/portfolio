@@ -10,11 +10,11 @@
 //   tax_year_status     → api/accounting/tax-year (GET)
 //   close_tax_year      → api/accounting/tax-year (POST action=close)
 //   reopen_tax_year     → api/accounting/tax-year (POST action=reopen); admin-only
-//   k1_packages         → api/accounting/k1-packages (GET)
-//   generate_k1_package → api/accounting/k1-packages (POST action=generate)
-//   finalize_k1_package → api/accounting/k1-packages (POST action=finalize); admin-only
-//   amend_k1_package    → api/accounting/k1-packages (POST action=amend); admin-only
-//   k1_delivery_plan    → api/accounting/k1-deliveries (GET)
+//   k_one_packages      → api/accounting/k1-packages (GET)
+//   generate_k_one_package → api/accounting/k1-packages (POST action=generate)
+//   finalize_k_one_package → api/accounting/k1-packages (POST action=finalize); admin-only
+//   amend_k_one_package    → api/accounting/k1-packages (POST action=amend); admin-only
+//   k_one_delivery_plan    → api/accounting/k1-deliveries (GET)
 //   state_tax_worklist  → api/accounting/state-worklist (GET)
 //   tax_forms           → api/accounting/tax-forms (GET)
 //   realized_gains      → api/accounting/realized-gains (GET)
@@ -24,7 +24,7 @@ import type { AgentToolMeta } from '@/lib/accounting/agent-tools-manifest'
 const TAX_YEAR = { type: 'integer', description: 'The tax year, e.g. 2026.' }
 const PACKAGE = {
   type: 'string',
-  description: "A K-1 package id from k1_packages. Leave it out to use this vehicle's latest package for taxYear.",
+  description: "A K-1 package id from k_one_packages. Leave it out to use this vehicle's latest package for taxYear.",
 }
 
 export const TAX_TOOL_MANIFEST: AgentToolMeta[] = [
@@ -53,7 +53,7 @@ export const TAX_TOOL_MANIFEST: AgentToolMeta[] = [
     name: 'reopen_tax_year',
     description:
       'Reopen a closed tax year with a reason, so its tax book can change again. Says how many issued K-1 packages depend ' +
-      'on the year; they stay as issued, and amend_k1_package starts a corrected version. Admin only, as on the Tax page.',
+      'on the year; they stay as issued, and amend_k_one_package starts a corrected version. Admin only, as on the Tax page.',
     scope: 'write',
     accessDomain: 'tax',
     accessFeature: 'tax_reporting',
@@ -65,7 +65,7 @@ export const TAX_TOOL_MANIFEST: AgentToolMeta[] = [
     },
   },
   {
-    name: 'k1_packages',
+    name: 'k_one_packages',
     description:
       "This vehicle's K-1 packages: each year and version, its status (draft or final), when it was finalized, and its " +
       'warnings, with the blockers that stop it being finalized. Pass packageId (or taxYear) for one package with every ' +
@@ -76,18 +76,18 @@ export const TAX_TOOL_MANIFEST: AgentToolMeta[] = [
     inputSchema: { type: 'object', properties: { taxYear: TAX_YEAR, packageId: PACKAGE }, additionalProperties: false },
   },
   {
-    name: 'generate_k1_package',
+    name: 'generate_k_one_package',
     description:
       "Generate a draft K-1 package for this vehicle and tax year from its tax book (the Tax page's Generate). Returns the " +
       'version, how many partners it covers and its blockers. A draft can be regenerated; finalizing it is a separate, ' +
-      'admin-only step (finalize_k1_package). Needs GP economics access. From a chat it waits for approval.',
+      'admin-only step (finalize_k_one_package). Needs GP economics access. From a chat it waits for approval.',
     scope: 'write',
     accessDomain: 'tax',
     accessFeature: 'tax_reporting',
     inputSchema: { type: 'object', required: ['taxYear'], properties: { taxYear: TAX_YEAR }, additionalProperties: false },
   },
   {
-    name: 'finalize_k1_package',
+    name: 'finalize_k_one_package',
     description:
       'Issue (finalize) a draft K-1 package, so its K-1s can be furnished to the partners. Refused, listing them, while it ' +
       'has blockers. Admin only, as on the Tax page. Needs GP economics access.',
@@ -97,7 +97,7 @@ export const TAX_TOOL_MANIFEST: AgentToolMeta[] = [
     inputSchema: { type: 'object', properties: { packageId: PACKAGE, taxYear: TAX_YEAR }, additionalProperties: false },
   },
   {
-    name: 'amend_k1_package',
+    name: 'amend_k_one_package',
     description:
       'Start an amended K-1 package for a year whose package was already issued: a new version from the tax book as it now ' +
       'stands, to finalize in turn. Admin only, as on the Tax page. Needs GP economics access.',
@@ -107,7 +107,7 @@ export const TAX_TOOL_MANIFEST: AgentToolMeta[] = [
     inputSchema: { type: 'object', required: ['taxYear'], properties: { taxYear: TAX_YEAR }, additionalProperties: false },
   },
   {
-    name: 'k1_delivery_plan',
+    name: 'k_one_delivery_plan',
     description:
       "How a package's K-1s will be furnished: who gets them electronically (with consent), who is on paper and why, and " +
       'who already has theirs, with the consent disclosure. The paper list is the envelopes to post. Writes nothing.',

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { done, fail, dbFail, type Outcome } from '@/lib/service-outcome'
 
 // Vendors — the payee dimension. See migration 20260904000005_vendors.sql.
 
@@ -71,4 +72,52 @@ export async function vendorInFund(admin: SupabaseClient, fundId: string, vendor
   if (typeof vendorId !== 'string' || !vendorId) return null
   const { data } = await admin.from('vendors' as any).select('id').eq('fund_id', fundId).eq('id', vendorId).maybeSingle()
   return data ? (data as any).id as string : null
+}
+
+// ── Create and edit, shared by api/accounting/vendors and the save_vendor / update_vendor tools ──
+
+function vendorPatch(body: any): Record<string, unknown> {
+  const patch: Record<string, unknown> = {}
+  if (typeof body?.is1099Eligible === 'boolean') patch.is_1099_eligible = body.is1099Eligible
+  if (typeof body?.tinOnFile === 'boolean') patch.tin_on_file = body.tinOnFile
+  if (typeof body?.notes === 'string') patch.notes = body.notes.trim() || null
+  return patch
+}
+
+/** Create (or find by name) a vendor. Body: { name, is1099Eligible?, tinOnFile?, notes? } */
+export async function saveVendor(admin: SupabaseClient, fundId: string, body: any): Promise<Outcome<{ vendor: Vendor }>> {
+  const name = normalizeVendorName(String(body?.name ?? ''))
+  if (!name || name.length > 120) return fail(400, 'A vendor name (up to 120 characters) is required')
+  const vendor = await ensureVendor(admin, fundId, name)
+  if (!vendor) return fail(400, 'Could not create the vendor')
+  const patch = vendorPatch(body)
+  if (Object.keys(patch).length > 0) {
+    const { error } = await admin.from('vendors' as any).update(patch).eq('id', vendor.id).eq('fund_id', fundId)
+    if (error) return dbFail(error, 'vendors')
+  }
+  return done({
+    vendor: {
+      ...vendor,
+      ...(patch.is_1099_eligible !== undefined ? { is1099Eligible: patch.is_1099_eligible as boolean } : {}),
+      ...(patch.tin_on_file !== undefined ? { tinOnFile: patch.tin_on_file as boolean } : {}),
+      ...(patch.notes !== undefined ? { notes: patch.notes as string | null } : {}),
+    },
+  })
+}
+
+/** Update a vendor. Body: { id, name?, is1099Eligible?, tinOnFile?, notes? } */
+export async function updateVendor(admin: SupabaseClient, fundId: string, body: any): Promise<Outcome<{ vendor: Vendor }>> {
+  const id = String(body?.id ?? '')
+  if (!id) return fail(400, 'id is required')
+  const patch = vendorPatch(body)
+  if (typeof body?.name === 'string') {
+    const name = normalizeVendorName(body.name)
+    if (!name || name.length > 120) return fail(400, 'A vendor name (up to 120 characters) is required')
+    patch.name = name
+  }
+  if (Object.keys(patch).length === 0) return fail(400, 'Nothing to update')
+  const { data, error } = await admin.from('vendors' as any).update(patch).eq('id', id).eq('fund_id', fundId).select('id, name, is_1099_eligible, tin_on_file, notes').maybeSingle()
+  if (error) return dbFail(error, 'vendors')
+  if (!data) return fail(404, 'Vendor not found')
+  return done({ vendor: toVendor(data) })
 }

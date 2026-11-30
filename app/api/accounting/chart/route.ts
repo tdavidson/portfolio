@@ -10,7 +10,8 @@ import { dbError } from '@/lib/api-error'
 import { chartForVehicleKind } from '@/lib/accounting/chart'
 import { ensureVehicleAccounts } from '@/lib/accounting/provision-accounts'
 import { addChartAccount } from '@/lib/accounting/chart-add'
-import { categoriesForType, isAccountCategory, accountCategoryName } from '@/lib/lp-templates/taxonomy'
+import { updateChartAccount } from '@/lib/accounting/chart-edit'
+import { outcomeResponse } from '@/lib/service-outcome'
 
 
 // GET — list the vehicle's chart of accounts.
@@ -116,46 +117,5 @@ export async function PATCH(req: NextRequest) {
   if (group instanceof NextResponse) return group
   const vehicleId = await vehicleIdByName(admin, gate.fundId, group)
 
-  const id = String(body?.id ?? '')
-  if (!id) return NextResponse.json({ error: 'id is required' }, { status: 400 })
-
-  const { data: acct } = await admin
-    .from('chart_of_accounts' as any)
-    .select('id, lp_entity_id, type')
-    .eq('id', id).eq('fund_id', gate.fundId).eq('vehicle_id', vehicleId)
-    .maybeSingle()
-  if (!acct) return NextResponse.json({ error: 'Account not found on this vehicle' }, { status: 404 })
-  // Per-partner capital accounts are DERIVED — created and named by ensureCapitalAccounts from
-  // the partner. Renaming one would drift from the partner's name; hiding one would remove that
-  // partner from the entry modal, which is how a posting is attributed to them.
-  if ((acct as any).lp_entity_id) {
-    return NextResponse.json({ error: "A partner's capital account follows the partner — edit the partner instead." }, { status: 400 })
-  }
-
-  const patch: Record<string, unknown> = {}
-  if (typeof body?.name === 'string') {
-    const name = body.name.trim()
-    if (!name) return NextResponse.json({ error: 'A name is required' }, { status: 400 })
-    patch.name = name
-  }
-  if (typeof body?.isActive === 'boolean') patch.is_active = body.isActive
-  // The ILPA Reporting Template line the account's postings land on (lib/lp-templates/taxonomy.ts).
-  if (body && 'reportingCategory' in body) {
-    const category = body.reportingCategory
-    if (category === null || category === '') patch.reporting_category = null
-    else if (!isAccountCategory(category) || !categoriesForType((acct as any).type).includes(category)) {
-      const allowed = categoriesForType((acct as any).type)
-      return NextResponse.json({
-        error: allowed.length
-          ? `A ${(acct as any).type} account files under one of: ${allowed.map(accountCategoryName).join(', ')}.`
-          : 'Only income and expense accounts have an ILPA category.',
-      }, { status: 400 })
-    } else patch.reporting_category = category
-  }
-  if (Object.keys(patch).length === 0) return NextResponse.json({ error: 'Nothing to change' }, { status: 400 })
-
-  const { data, error } = await admin.from('chart_of_accounts' as any)
-    .update(patch).eq('id', id).eq('fund_id', gate.fundId).select('*').single()
-  if (error) return dbError(error, 'accounting-chart-update')
-  return NextResponse.json(data)
+  return outcomeResponse(await updateChartAccount(admin, gate.fundId, vehicleId, body))
 }

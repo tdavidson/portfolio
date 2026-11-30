@@ -112,11 +112,11 @@ const PAIRS: Pair[] = [
   { what: "read a tax year's state", route: 'api/accounting/tax-year', method: 'GET', tool: 'tax_year_status' },
   { what: 'close a tax year', route: 'api/accounting/tax-year', method: 'POST', body: { action: 'close' }, tool: 'close_tax_year' },
   { what: 'reopen a tax year', route: 'api/accounting/tax-year', method: 'POST', body: { action: 'reopen' }, tool: 'reopen_tax_year' },
-  { what: 'read K-1 packages', route: 'api/accounting/k1-packages', method: 'GET', tool: 'k1_packages' },
-  { what: 'generate a K-1 package', route: 'api/accounting/k1-packages', method: 'POST', body: { action: 'generate' }, tool: 'generate_k1_package' },
-  { what: 'finalize a K-1 package', route: 'api/accounting/k1-packages', method: 'POST', body: { action: 'finalize' }, tool: 'finalize_k1_package' },
-  { what: 'amend a K-1 package', route: 'api/accounting/k1-packages', method: 'POST', body: { action: 'amend' }, tool: 'amend_k1_package' },
-  { what: 'read a K-1 delivery plan', route: 'api/accounting/k1-deliveries', method: 'GET', tool: 'k1_delivery_plan' },
+  { what: 'read K-1 packages', route: 'api/accounting/k1-packages', method: 'GET', tool: 'k_one_packages' },
+  { what: 'generate a K-1 package', route: 'api/accounting/k1-packages', method: 'POST', body: { action: 'generate' }, tool: 'generate_k_one_package' },
+  { what: 'finalize a K-1 package', route: 'api/accounting/k1-packages', method: 'POST', body: { action: 'finalize' }, tool: 'finalize_k_one_package' },
+  { what: 'amend a K-1 package', route: 'api/accounting/k1-packages', method: 'POST', body: { action: 'amend' }, tool: 'amend_k_one_package' },
+  { what: 'read a K-1 delivery plan', route: 'api/accounting/k1-deliveries', method: 'GET', tool: 'k_one_delivery_plan' },
   { what: 'read the state tax worklist', route: 'api/accounting/state-worklist', method: 'GET', tool: 'state_tax_worklist' },
   { what: "read partners' tax forms", route: 'api/accounting/tax-forms', method: 'GET', tool: 'tax_forms' },
   { what: 'read realized gains', route: 'api/accounting/realized-gains', method: 'GET', tool: 'realized_gains' },
@@ -143,6 +143,11 @@ const PAIRS: Pair[] = [
   { what: 'read portfolio-company fees', route: 'api/accounting/portfolio-fees', method: 'GET', tool: 'portfolio_fees' },
   { what: 'record a portfolio-company fee', route: 'api/accounting/portfolio-fees', method: 'POST', tool: 'record_portfolio_fee' },
   { what: 'delete a portfolio-company fee', route: 'api/accounting/portfolio-fees', method: 'DELETE', tool: 'delete_portfolio_fee' },
+  { what: 'read vendors', route: 'api/accounting/vendors', method: 'GET', tool: 'vendors' },
+  { what: 'add a vendor', route: 'api/accounting/vendors', method: 'POST', tool: 'save_vendor' },
+  { what: 'edit a vendor', route: 'api/accounting/vendors', method: 'PATCH', tool: 'update_vendor' },
+  { what: 'read the 1099 worksheet', route: 'api/accounting/vendor-payments', method: 'GET', tool: 'vendor_payments' },
+  { what: 'rename or hide an account', route: 'api/accounting/chart', method: 'PATCH', tool: 'update_account' },
 ]
 
 /** The web door: the proxy's gate (ROUTE_DOMAINS, then ADMIN_ONLY_ROUTES), then the handler's own checks. */

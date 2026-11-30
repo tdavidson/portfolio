@@ -59,7 +59,7 @@ async function resolvePackage(ctx: AgentToolContext, input: any) {
     .order('version', { ascending: false })
     .limit(1)
     .maybeSingle()
-  if (!data) throw new Error(`${ctx.portfolioGroup} has no K-1 package for ${year}. generate_k1_package makes one.`)
+  if (!data) throw new Error(`${ctx.portfolioGroup} has no K-1 package for ${year}. generate_k_one_package makes one.`)
   return data as { id: string; vehicle_id: string | null; tax_year: number; version: number; status: string }
 }
 
@@ -84,7 +84,7 @@ export const TAX_HANDLERS: Record<string, AgentToolHandler> = {
     return { vehicle: portfolioGroup, taxYear, reopened: true, issuedPackages: result.issuedPackages }
   },
 
-  k1_packages: async (ctx, input) => {
+  k_one_packages: async (ctx, input) => {
     requireCarryAccess(ctx)
     if (input?.packageId || input?.taxYear !== undefined) {
       const pkg = await resolvePackage(ctx, input)
@@ -95,7 +95,7 @@ export const TAX_HANDLERS: Record<string, AgentToolHandler> = {
     return { vehicle: ctx.portfolioGroup, packages }
   },
 
-  generate_k1_package: async (ctx, input) => {
+  generate_k_one_package: async (ctx, input) => {
     requireCarryAccess(ctx)
     const taxYear = taxYearOf(input?.taxYear)
     const result = await generateK1Package(ctx.admin, ctx.fundId, ctx.portfolioGroup, ctx.userId, taxYear)
@@ -107,7 +107,7 @@ export const TAX_HANDLERS: Record<string, AgentToolHandler> = {
     return { vehicle: ctx.portfolioGroup, ...result, taxYear }
   },
 
-  finalize_k1_package: async (ctx, input) => {
+  finalize_k_one_package: async (ctx, input) => {
     requireCarryAccess(ctx)
     const pkg = await resolvePackage(ctx, input)
     const result = await finalizeK1Package(ctx.admin, ctx.fundId, pkg.id, ctx.userId)
@@ -116,7 +116,7 @@ export const TAX_HANDLERS: Record<string, AgentToolHandler> = {
     return { vehicle: ctx.portfolioGroup, packageId: pkg.id, taxYear: pkg.tax_year, version: pkg.version, finalized: true }
   },
 
-  amend_k1_package: async (ctx, input) => {
+  amend_k_one_package: async (ctx, input) => {
     requireCarryAccess(ctx)
     const taxYear = taxYearOf(input?.taxYear)
     const result = await amendK1Package(ctx.admin, ctx.fundId, ctx.portfolioGroup, ctx.userId, taxYear)
@@ -128,7 +128,7 @@ export const TAX_HANDLERS: Record<string, AgentToolHandler> = {
     return { vehicle: ctx.portfolioGroup, ...result, taxYear }
   },
 
-  k1_delivery_plan: async (ctx, input) => {
+  k_one_delivery_plan: async (ctx, input) => {
     const pkg = await resolvePackage(ctx, input)
     return { vehicle: ctx.portfolioGroup, ...(await loadK1DeliveryPlan(ctx.admin, ctx.fundId, pkg)) }
   },
