@@ -14,19 +14,19 @@ This file lists only what is still missing. What was closed since the last audit
 
 ## Access rules
 
-The same answer from all three doors (web route, MCP, REST) is pinned by `tests/three-door-parity.test.ts`, which runs every access preset, an admin, the demo viewer and a member with nothing through 70 route/tool pairs. Each tool also carries its route's domain in its manifest (`domain`, `accessDomain`). This audit is about missing capability: it did not re-derive every tool's access by hand beyond what that test pins. A tool that mirrors a route should add its pair there.
+The same answer from all three doors (web route, MCP, REST) is pinned by `tests/three-door-parity.test.ts`, which runs every access preset, an admin, the demo viewer and a member with nothing through 84 route/tool pairs. Each tool also carries its route's domain in its manifest (`domain`, `accessDomain`). This audit is about missing capability: it did not re-derive every tool's access by hand beyond what that test pins. A tool that mirrors a route should add its pair there.
 
 ## Summary
 
 | Area | Gap | Partial | Rows |
 |---|---:|---:|---:|
-| Accounting: ledger, bank, close, statements | 16 | 11 | 27 |
-| LP capital, carry, tax, LP relations, management company | 12 | 13 | 25 |
+| Accounting: ledger, bank, close, statements | 15 | 11 | 26 |
+| LP capital, carry, tax, LP relations, management company | 7 | 9 | 16 |
 | Portfolio: companies, updates, metrics, emails, compliance | 26 | 15 | 41 |
 | Deal flow and diligence | 22 | 10 | 32 |
 | Settings, team, approvals, AI usage | 21 | 10 | 31 |
 | Investor portal (portal MCP) | 1 | 1 | 2 |
-| **Total** | **98** | **60** | **158** |
+| **Total** | **92** | **56** | **148** |
 
 A row can group related actions on one screen (view, add, edit and delete a metric definition, say), so these counts are not directly comparable with the earlier audit's 297 gaps and partials. Most of the drop comes from tools added since; a dozen rows are features added after that audit (carry escrow, portfolio-company fee offsets, engagements, fund connections, letter sync from Word or Google Docs, and others).
 
@@ -34,10 +34,10 @@ A row can group related actions on one screen (view, add, edit and delete a metr
 
 Ranked by how often each blocks a chat- or script-driven workflow, not by count.
 
-1. **Tax season.** The tax-year lock, K-1 packages, the delivery plan, tax forms, realized gains and the state worklist now have tools. Still app-only: recording e-K-1 consent and delivering K-1s, a draft K-1 workbook, and recording a tax form outside onboarding.
-2. **LP relations and notices.** The inbox, onboarding, live report sharing and settings and LP documents now have tools. Still app-only: publishing capital account statements to the portal, emailing call notices, call receipts, onboarding facts and history, and the portal activity log.
-3. **The management company.** GP economics, carry escrow and portfolio-company fees now have tools. Intercompany charges and their settlement, the management company overview and deal-by-deal carry do not.
-4. **Books upkeep.** Vendors, the 1099 worksheet, journal filters and account edits now have tools. Still app-only: firm-wide drafts and bank, LP closings, the entity's wire instructions and notice period, the statement workpaper, and posted bank rows (unpost, ignore).
+1. **Tax season.** The tax-year lock, K-1 packages and their delivery (e-K-1 consent included), tax forms, realized gains and the state worklist now have tools. Still app-only: a draft K-1 workbook, and recording a tax form outside onboarding.
+2. **LP relations and notices.** The inbox, onboarding, live report sharing, LP documents, emailed call notices, call receipts and publishing capital account statements now have tools. Still app-only: onboarding facts and history, previewing the portal as an investor, and the portal activity log.
+3. **The management company.** GP economics, carry escrow, portfolio-company fees, intercompany charges, the management company overview and deal-by-deal carry now have tools. Still app-only: the entity family's intercompany balances across the firm.
+4. **Books upkeep.** Vendors, the 1099 worksheet, journal filters, account edits and LP closings now have tools. Still app-only: firm-wide drafts and bank, the entity's wire instructions and notice period, the statement workpaper, and posted bank rows (unpost, ignore).
 5. **Company upkeep.** Metric definitions and fund default metrics, notes (read, edit, delete, general notes), price feeds, crypto wallets, deleting documents and data points, and the compliance profile and filing status are app-only.
 6. **Inbound email.** There is no general inbox: an email that was not waiting for a keyless fund cannot be opened, assigned, rerouted, reprocessed or reviewed.
 7. **Team and access.** Per-member grants, fund default access, join requests, revoking an entity grant, removing a sender, the signup allow-list, engagements and turning a product off are app-only.
@@ -73,7 +73,6 @@ Ranked by how often each blocks a chat- or script-driven workflow, not by count.
 | QuickBooks: import history | `accounting/quickbooks/import (GET)` | gap | - | List past imports |
 | QuickBooks: tie out the trial balance | `accounting/quickbooks/tie-out (POST)` | gap | - | TB vs QuickBooks TB |
 | Wire instructions and call-notice period for an entity | `accounting/vehicle-settings (GET/PATCH)` | gap | - | Read and set the entity's wire instructions and notice period |
-| LP closings: list, add, rename, redate, set members, delete | `accounting/closings (GET/POST/PATCH/DELETE)` | gap | `add_partner` (no closing) | Closing tools |
 | Attribute pooled LP capital to per-LP accounts | `accounting/attribute-lp-capital (POST)` | gap | - | Preview and apply |
 | LP-snapshot cutover to capital events: preview, apply, revert | `accounting/cutover (GET/POST/DELETE)` | gap | - | One-off fund-wide migration, admin-only |
 
@@ -81,21 +80,12 @@ Ranked by how often each blocks a chat- or script-driven workflow, not by count.
 
 | Action | App route | Status | Nearest tool today | What is missing |
 |---|---|---|---|---|
-| Issue a capital call with charges, advances or imported payments | `accounting/capital-calls (POST issue)` | partial | `issue_capital_call` (pro-rata or per-LP lines) | Charges collected with the call, applied advances, imported payments |
 | Preview a pro-rata call split | `accounting/capital-calls (POST preview)` | partial | `issue_capital_call` shows it once staged | A preview that stages nothing |
 | Preview a proposed call's notice PDF for one partner | `accounting/proposed-calls/pdf (GET)` | gap | `lp_proposed_calls` | The notice PDF |
-| Email call notices | `accounting/notices/publish (POST)` | partial | `publish_call_notices` (portal only), `publish_distribution_notices` (portal and email) | Email for call notices |
-| Send capital-call receipts for funded lines | `accounting/notices/receipt (POST)` | gap | - | Preview, portal and email |
-| Declare a distribution with deductions or imported payments | `accounting/distributions (POST declare)` | partial | `declare_distribution` (waterfall, pro-rata or hand-typed lines) | Deductions, imported payments, character on hand-typed lines |
-| Publish capital account statements to LP portals | `accounting/lp-statement/publish (POST)` | gap | `lp_statement_pdf` | Publish per partner |
 | Capital-account roll-forward with period column, IRR, advances, stranded capital | `accounting/capital-accounts (GET)` | partial | `capital_accounts` (inception to date), `lp_statement` (one LP) | All partners for a period |
 | Switch a partner between GP and LP class | `accounting/lps (PATCH)` | gap | `add_partner` sets class on add only | Change class |
-| Deal-by-deal (American) carry entitlement | `accounting/deal-carry (GET)` | gap | `run_waterfall` (European only) | |
 | K-1 workbook for the preparer | `accounting/k1-packages/export (GET)` | partial | `tax_package_zip` (final packages only) | Standalone or draft workbook |
-| Record a partner's e-K-1 consent or its withdrawal; deliver a package's K-1s | `accounting/k1-deliveries (POST consent, withdraw, deliver)` | gap | `k_one_delivery_plan` (who gets what) | Record consent on the fund's side, and deliver (admin-only) |
 | Record a partner's tax form (W-9/W-8) | `accounting/tax-forms (POST)` | partial | `tax_forms` (standing), `lp_onboarding_review` (records one when verifying a tax_form item) | Record or replace one outside onboarding |
-| Intercompany charges: view register, post, settle | `manco/intercompany (GET/POST)` | gap | `post_entry` (one vehicle) | |
-| Management company overview (cash, quarterly cycle, expenses, intercompany) | `manco/overview (GET)` | partial | `financial_statements`, `query_ledger` | The assembled overview |
 | LP onboarding facts and history | `lps/onboarding/facts`, `lps/onboarding/history (GET)` | gap | `lp_onboarding` (the checklist) | Extracted facts and the item history |
 | Preview the portal as an investor | `lps/preview (GET)` | partial | `lp_report_card_pdf`, `lp_snapshot_pdf` | What this LP sees, uploaded-document download |
 | Portal activity log (logins, views, downloads) | `lp-activity (GET)` | gap | `lp_delivery_log` (emails only) | |
@@ -264,13 +254,17 @@ These behave differently on purpose and are not gaps.
 
 ## Closed on 2026-11-30 (this pass)
 
-Each tool calls the same `lib` function as its route (moved out of the route where it lived there), carries the route's domain and feature, and is admin-only where the route is. Each has its route/tool pair in `tests/three-door-parity.test.ts`.
+Each tool calls the same `lib` function as its route (moved out of the route where it lived there), carries the route's domain and feature, and is admin-only where the route is. Each write, and each read that mirrors a GET, has its route/tool pair in `tests/three-door-parity.test.ts`.
 
 - **Tax:** `tax_year_status`, `close_tax_year`, `reopen_tax_year`, `k_one_packages`, `generate_k_one_package`, `finalize_k_one_package`, `amend_k_one_package`, `k_one_delivery_plan`, `state_tax_worklist`, `tax_forms`, `realized_gains`. The K-1 tools also need GP economics read, as the K-1 routes check.
 - **LP relations:** `lp_messages`, `lp_message_reply`, `lp_message_status`, `lp_onboarding`, `lp_onboarding_review`, `lp_onboarding_set_kinds`, `lp_onboarding_request` (preview runs at once, the send waits for approval), `lp_live_report_sharing`, `lp_share_live_report`, `lp_live_report_settings`, `set_lp_live_report_settings`, `lp_documents`, `lp_delete_document`.
 - **GP economics:** `gp_economics`, `set_gp_member_weights`, `record_carry_payment`, `link_carry_payment`, `delete_carry_payment`, `carry_escrow`, `record_carry_escrow`, `delete_carry_escrow`, `portfolio_fees`, `record_portfolio_fee`, `delete_portfolio_fee`.
 - **Books:** `vendors`, `save_vendor`, `update_vendor`, `vendor_payments`, `update_account`; `list_journal` takes status, search, adjusting, the tax book and one entry by id; `post_entry` takes vendor, reference and adjusting.
-- **Calls and distributions:** `issue_capital_call` takes per-LP lines (a per-LP call, each line checked against the partner's uncalled commitment); `declare_distribution` takes hand-typed per-LP lines.
+- **Calls and distributions:** `issue_capital_call` takes per-LP lines (a per-LP call, each line checked against the partner's uncalled commitment), charges collected with the call and payments already received, and applies advances as the Capital calls page does; `declare_distribution` takes hand-typed per-LP lines, deductions, payments already made and the K-1 character.
+- **Management company:** `manco_overview`, `intercompany_charges`, `record_intercompany_charge`, `settle_intercompany_charge` (only a charge this management company is party to).
+- **Carry and closings:** `deal_carry`; `lp_closings`, `add_lp_closing`, `update_lp_closing`, `delete_lp_closing`.
+- **K-1 delivery:** `record_k_one_consent` (the fund's record, never a consent trail), `deliver_k_one` (admin-only, the served vehicle's packages only).
+- **Notices, receipts and statements:** `preview_call_notices` and `publish_call_notices` take email, as the distribution notices do; `preview_call_receipts` and `send_call_receipts`; `preview_lp_statements_publish` and `publish_lp_statements` (admin-only to approve, refused for a period not closed and approved unless `force`). Each send is staged with a preview token and runs on the Chromium-bundled route, refusing if anything it was approved on has changed.
 
 ## Closed since the 2026-10-14 audit
 
