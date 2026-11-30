@@ -38,7 +38,7 @@ import {
   deleteDashboard, listDashboards, parseSave, resolveDashboard, sanitizeArguments, saveDashboard,
 } from '@/lib/mcp-apps/saved-dashboards'
 import { listVehicles } from '@/lib/accounting/load'
-import { whoami } from './whoami'
+import { connectionSummary } from './connection'
 import { areasFor, DASHBOARD_TIPS, helpText, type CanRead } from './getting-started'
 import type { ChartData, ChartPayload, HomePayload } from '@/lib/mcp-apps/payload'
 import { CHART_KINDS, CHART_MAX_POINTS, CHART_UNITS } from '@/lib/mcp-apps/payload'
@@ -46,7 +46,7 @@ import { parseViewSpec, ViewSpecError } from '@/lib/custom-views/spec'
 import { resolveView } from '@/lib/custom-views/resolve'
 import { deleteView, getView, listViews, saveView, viewPath } from '@/lib/custom-views/store'
 import { startersFor } from '@/lib/custom-views/starters'
-import { buildHelp } from './help'
+import { buildHelp, helpTopic } from './help'
 import { linkNote, reportLinkUrl, signReportLink } from '@/lib/agent/report-links'
 import { siteOrigin } from '@/lib/site-links'
 
@@ -573,9 +573,15 @@ async function homeView(ctx: AgentToolContext): Promise<HomePayload> {
 
 /** Help as text, by topic: what this member can do here, limited to their own access (lib/agent/help.ts). */
 async function helpAnswer(ctx: AgentToolContext, input: any) {
-  const { canRead, branding, dashboards, saved, views, starters } = await homeContents(ctx)
+  const topic = helpTopic(input?.topic)
+  // Who is asking and what their credential may do: the overview's first line and the access topic.
+  const [{ canRead, branding, dashboards, saved, views, starters }, connection] = await Promise.all([
+    homeContents(ctx),
+    topic === 'overview' || topic === 'access' ? connectionSummary(ctx).catch(() => null) : Promise.resolve(null),
+  ])
   return buildHelp({
-    topic: input?.topic,
+    topic,
+    connection,
     fundName: branding.fundName,
     canRead,
     dashboards: dashboards.map(d => d.label),
@@ -623,7 +629,6 @@ async function chartView(ctx: AgentToolContext, input: any): Promise<ChartPayloa
 export const DASHBOARD_HANDLERS: Record<string, AgentToolHandler> = {
   show_home: homeView,
   help: helpAnswer,
-  whoami,
   show_chart: chartView,
   show_portfolio_dashboard: portfolioView,
   show_company_dashboard: companyView,

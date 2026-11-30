@@ -88,23 +88,14 @@ export const DASHBOARD_TOOL_MANIFEST: DashboardToolMeta[] = [
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
-    name: 'whoami',
-    description:
-      'What this connection is and what it can reach: the fund and deployment, the signed-in member and their role, ' +
-      'their access in each area (read, propose or edit), which entities they can see, and whether this credential is a ' +
-      'chat assistant or an API key and may change anything. Call it first when you are unsure what you can do here, ' +
-      'when a call is refused, or when the person asks who they are signed in as.',
-    scope: 'read',
-    domain: 'portfolio',
-    // Every member may ask what their own connection can do.
-    personal: true,
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-  },
-  {
     name: 'help',
     description:
-      'Answer a request for help as text, limited to what this user may open. With no topic: what this connection can do, ' +
-      'by area, with their saved views and dashboards and the starter views. With a topic, how to do it: views (custom ' +
+      'Answer a request for help as text, limited to what this user may open. With no topic: who they are signed in as and ' +
+      'what this connection can do, by area, with their saved views and dashboards and the starter views. Topic access: ' +
+      'the fund and deployment, the member and their role, their access in each area (read, propose or edit), which ' +
+      'entities they can see, and whether this credential is a chat assistant or an API key and may change anything; ' +
+      'call it when unsure what you may do here, when a call is refused, or when asked who they are signed in as. ' +
+      'Other topics say how to do something: views (custom ' +
       'views: open, build, change, share, export), starters (commonly used views, each with a spec ready for ' +
       'preview_custom_view), dashboards, charts (common charts and the chart types a view can use), exports (PDF and ' +
       'Excel), approvals (staged changes), funds, or an area: portfolio, books, lps, forecast, deals, diligence. Use it for ' +
@@ -120,7 +111,7 @@ export const DASHBOARD_TOOL_MANIFEST: DashboardToolMeta[] = [
         topic: {
           type: 'string',
           enum: [...HELP_TOPICS],
-          description: 'Optional: overview (default), views, starters, dashboards, charts, exports, approvals, funds, or an area.',
+          description: 'Optional: overview (default), access, views, starters, dashboards, charts, exports, approvals, funds, or an area.',
         },
       },
       additionalProperties: false,

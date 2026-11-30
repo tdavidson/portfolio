@@ -12,11 +12,13 @@ import { areasFor, DASHBOARD_TIPS, type CanRead } from './getting-started'
 import type { StarterView } from '@/lib/custom-views/starters'
 import { CHART_TYPES } from '@/lib/custom-views/spec'
 import { AREA_TOPICS, HELP_TOPICS, type HelpTopic } from './help-topics'
+import type { ConnectionAnswer } from './connection'
 
 export { HELP_TOPICS, type HelpTopic } from './help-topics'
 
 const TOPIC_BLURB: Record<HelpTopic, string> = {
   overview: 'what this connection can do, in one page',
+  access: 'who you are signed in as, and what this connection may read and change',
   views: 'custom views: open, build, change, share and export them',
   starters: 'commonly used views, ready to open and save',
   dashboards: 'the built-in dashboards and saved dashboards',
@@ -46,6 +48,8 @@ export interface HelpInput {
   starters: StarterView[]
   /** How many funds this connection can work in, when known. */
   fundCount?: number | null
+  /** Who is asking and what the credential may do (lib/agent/connection.ts); for overview and access. */
+  connection?: ConnectionAnswer | null
 }
 
 export interface HelpResult {
@@ -58,6 +62,8 @@ export interface HelpResult {
   saved_dashboards?: string[]
   /** Starters as { key, name, description }; with topic "starters", each also carries its spec. */
   starters?: ({ key: string; name: string; description: string; spec?: Record<string, unknown> })[]
+  /** With topic "access" (and on the overview): the connection itself, as data. */
+  connection?: ConnectionAnswer
   /** For the assistant, not the user: which tools do what for this topic. */
   for_assistant: string
 }
@@ -68,6 +74,7 @@ export function helpTopic(raw: unknown): HelpTopic {
   if (!t) return 'overview'
   if ((HELP_TOPICS as readonly string[]).includes(t)) return t as HelpTopic
   const alias: [RegExp, HelpTopic][] = [
+    [/who am i|whoami|signed in|logged in|access|permission|my role|credential|api key|refus|denied/, 'access'],
     [/starter|template|common|example|gallery/, 'starters'],
     [/view/, 'views'],
     [/dashboard|home/, 'dashboards'],
@@ -93,6 +100,13 @@ const AREA_TOOLS: Partial<Record<HelpTopic, string>> = {
     'and read a holding\'s files and update attachments. Other read tools: search_tools finds them by keyword.',
 }
 
+/** One sentence: who is signed in, how, and whether they may change anything. */
+function signedInLine(c: ConnectionAnswer): string {
+  const who = c.member.email ? `${c.member.email} (${c.member.role})` : `a ${c.member.role}`
+  const may = c.credential.canChange === null ? '' : c.credential.canChange ? ', allowed to read and change' : ', read only'
+  return `Signed in to ${c.fund ?? 'the fund'} as ${who}, through ${c.credential.kind === 'unknown' ? 'this connection' : `a ${c.credential.kind}`}${may}.`
+}
+
 const list = (items: string[], none: string) => (items.length ? items.join(', ') : none)
 const bullet = (items: string[]) => items.map(i => `- ${i}`)
 
@@ -108,6 +122,7 @@ export function buildHelp(input: HelpInput): HelpResult {
   switch (topic) {
     case 'overview': {
       lines.push(`Connected to ${input.fundName ?? 'the fund'}'s Portfolio app, as this member. Everything is limited to what their own access allows.`)
+      if (input.connection) lines.push(signedInLine(input.connection))
       lines.push('', 'What they can ask about:')
       lines.push(...bullet(areas.map(a => `${a.label}: ${a.blurb} For example, "${a.questions[0]}"`)))
       lines.push('', `Dashboards they can open: ${list(input.dashboards, 'none for this access')}.`)
@@ -115,12 +130,33 @@ export function buildHelp(input: HelpInput): HelpResult {
       lines.push(`Their custom views: ${list(input.savedViews, 'none saved yet')}.`)
       if (input.starters.length) lines.push(`Starter views to begin from: ${input.starters.map(s => s.name).join(', ')}.`)
       lines.push('', 'Tips:', ...bullet(DASHBOARD_TIPS))
-      lines.push('', 'Ask for help on a topic for more: views, starters, charts, exports, approvals, or any area above.')
+      lines.push('', 'Ask for help on a topic for more: access, views, starters, charts, exports, approvals, or any area above.')
       result.saved_views = input.savedViews
+      if (input.connection) result.connection = input.connection
       result.saved_dashboards = input.savedDashboards
       result.starters = starterList(input.starters)
       forAssistant = 'Give a short, friendly overview with three suggestions to try first; do not list tool names. ' +
         'Call show_home instead when the host can draw it. Call help again with a topic for a how-to question.'
+      break
+    }
+    case 'access': {
+      const c = input.connection
+      if (!c) {
+        lines.push('The connection could not be described just now. Everything is still limited to what this member\'s own access allows.')
+        forAssistant = 'Try help with topic access again; if a call was refused, its error says why.'
+        break
+      }
+      lines.push(signedInLine(c))
+      lines.push(`Deployment: ${c.deployment.origin ?? 'this deployment'}, version ${c.deployment.version}.`)
+      lines.push('', 'Access by area:', ...bullet(c.access.map(a => `${a.area}: ${a.level}`)))
+      if (c.noAccess.length) lines.push(`No access: ${c.noAccess.join(', ')}.`)
+      lines.push(`Entities they can see: ${c.entities === 'all' ? 'all of the fund\'s entities' : list(c.entities, 'none')}.`)
+      lines.push('', c.credential.note)
+      if (c.member.admin) lines.push('As an admin, they can approve changes that wait for approval.')
+      else lines.push('An admin of the fund can widen their access in Settings.')
+      result.connection = c
+      forAssistant = 'Answer in plain words. When a call was refused, say which area or permission it needs from this list. ' +
+        'To work in another fund, list_funds and use_fund. For what to ask or open next, help with no topic.'
       break
     }
     case 'views': {

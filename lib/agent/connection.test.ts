@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AccessContext } from '@/lib/access/effective'
-import { accessByArea, credentialSummary } from './whoami'
+import { accessByArea, credentialSummary } from './connection'
 
 const base: AccessContext = {
   fundId: 'fund-1',
@@ -12,7 +12,7 @@ const base: AccessContext = {
   vehicles: { all: true, ids: [] } as any,
 }
 
-describe('whoami', () => {
+describe('connection summary', () => {
   it('gives an admin every area that is switched on, and a member only their grants', () => {
     const admin = accessByArea({ ...base, role: 'admin' })
     expect(admin.granted.length).toBeGreaterThan(0)

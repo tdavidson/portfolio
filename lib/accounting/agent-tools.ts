@@ -152,7 +152,7 @@ export interface AgentToolContext {
    */
   channel?: 'mcp' | 'api'
   /**
-   * The credential the call came in on, for tools that describe the connection itself (whoami):
+   * The credential the call came in on, for tools that describe the connection itself (help's access topic):
    * a chat assistant signed in over OAuth, or a static API key, and whether it may change things.
    * Set by the dispatcher on direct calls; absent on a staged call applied on approval.
    */

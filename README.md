@@ -13,7 +13,6 @@
   <a href="https://www.hemrock.com/demo"><img src="https://img.shields.io/badge/Try_the_demo-2f7d4f?style=flat" alt="Try the demo"></a>&nbsp;
   <a href="./DOCS.md"><img src="https://img.shields.io/badge/Docs-2563eb?style=flat" alt="Docs"></a>&nbsp;
   <a href="./MCP.md"><img src="https://img.shields.io/badge/Claude_%26_ChatGPT-MCP-6b4fbb?style=flat" alt="MCP"></a>&nbsp;
-  <a href="./ROADMAP.md"><img src="https://img.shields.io/badge/Roadmap-ee964b?style=flat" alt="Roadmap"></a>&nbsp;
   <a href="./CHANGELOG.md"><img src="https://img.shields.io/github/v/release/tdavidson/portfolio?style=flat&label=Release" alt="Latest release"></a>&nbsp;
   <a href="./LICENSE.md"><img src="https://img.shields.io/badge/License-Apache_2.0-blue?style=flat" alt="License: Apache 2.0"></a>&nbsp;
   <a href="https://github.com/tdavidson/portfolio/stargazers"><img src="https://img.shields.io/github/stars/tdavidson/portfolio?style=flat" alt="GitHub stars"></a>
@@ -126,7 +125,7 @@ code --add-mcp '{"name":"portfolio","type":"http","url":"https://<your-domain>/a
 
 In Claude.ai and ChatGPT, add a custom connector with the same URL, or install the plugin your deployment builds for its own address. Ask "what can you do?" to start. Details: [MCP](./MCP.md), every tool: [MCP-TOOLS](./MCP-TOOLS.md).
 
-**Skills.** The repo ships agent skills for the jobs funds do every quarter: the LP letter, the investment memo, fund questions and dashboards. Install them into Claude Code, Cursor, Codex and other agents with one command:
+**Skills.** The repo ships agent skills for the jobs funds do every quarter: the LP letter, the investment memo, fund operations (calls, distributions, fees, returns and the close, with or without Portfolio installed), fund questions and dashboards. Install them into Claude Code, Cursor, Codex and other agents with one command:
 
 ```bash
 npx skills add tdavidson/portfolio
@@ -180,9 +179,9 @@ Full deployment guide with detailed steps, optional services, and local developm
 
 For setup assistance or hosted deployments: [hemrock.com/contact](https://www.hemrock.com/contact). For bug reports and feature requests: [GitHub Issues](https://github.com/tdavidson/portfolio/issues).
 
-## Roadmap and changelog
+## Changelog
 
-What shipped recently and what's next is in [ROADMAP](./ROADMAP.md); every release is in the [CHANGELOG](./CHANGELOG.md) and on [GitHub Releases](https://github.com/tdavidson/portfolio/releases). ![Commit activity](https://img.shields.io/github/commit-activity/m/tdavidson/portfolio?style=flat&label=commits) ![Last commit](https://img.shields.io/github/last-commit/tdavidson/portfolio?style=flat)
+Every change is in the [CHANGELOG](./CHANGELOG.md), and every release is on [GitHub Releases](https://github.com/tdavidson/portfolio/releases). ![Commit activity](https://img.shields.io/github/commit-activity/m/tdavidson/portfolio?style=flat&label=commits) ![Last commit](https://img.shields.io/github/last-commit/tdavidson/portfolio?style=flat)
 
 Ideas and requests are welcome in [Discussions](https://github.com/tdavidson/portfolio/discussions) or [Issues](https://github.com/tdavidson/portfolio/issues).
 
@@ -196,7 +195,7 @@ Portfolio is free, and one person builds it. Sponsoring keeps it that way for ev
 
 - **Fund-specific work stays current.** Tax forms, ILPA templates, filing calendars and accounting rules change every year; sponsorship pays for keeping up with them.
 - **Security reviews and dependency updates** for software that holds LP and fund data.
-- **More of the roadmap, sooner**, with sponsors' requests weighed first.
+- **New features sooner**, with sponsors' requests weighed first.
 
 If Portfolio saves your fund an administrator's hours or a software bill, consider [sponsoring on GitHub](https://github.com/sponsors/tdavidson).
 

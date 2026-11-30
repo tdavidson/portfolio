@@ -1,8 +1,9 @@
-// `whoami`: what a connection is and what it can reach, in one call.
+// What a connection is and what it can reach: the `help` tool's "access" topic, and the first line
+// of its overview.
 //
-// An assistant that is unsure what it may do, or that just had a call refused, asks this first. The
-// answer is built from the same access context every tool is gated on (effectiveAccess), so it never
-// claims more than a call would be allowed.
+// An assistant that is unsure what it may do, or that just had a call refused, asks help for this.
+// The answer is built from the same access context every tool is gated on (effectiveAccess), so it
+// never claims more than a call would be allowed.
 
 import type { AgentToolContext } from '@/lib/accounting/agent-tools'
 import { effectiveAccess, type AccessContext, type AccessLevel } from '@/lib/access/effective'
@@ -17,7 +18,7 @@ const LEVEL_WORDS: Record<Exclude<AccessLevel, 'none'>, string> = {
   write: 'edit',
 }
 
-export interface WhoamiAnswer {
+export interface ConnectionAnswer {
   fund: string | null
   deployment: { origin: string | null; version: string }
   member: { email: string | null; role: string; admin: boolean }
@@ -29,12 +30,11 @@ export interface WhoamiAnswer {
   access: Array<{ area: string; level: string }>
   noAccess: string[]
   entities: 'all' | string[]
-  next: string
 }
 
 /** The member's level in every area, in the order the access grid shows them. */
-export function accessByArea(access: AccessContext): { granted: WhoamiAnswer['access']; none: string[] } {
-  const granted: WhoamiAnswer['access'] = []
+export function accessByArea(access: AccessContext): { granted: ConnectionAnswer['access']; none: string[] } {
+  const granted: ConnectionAnswer['access'] = []
   const none: string[] = []
   for (const domain of DOMAINS) {
     const level = effectiveAccess(access, domain)
@@ -45,7 +45,7 @@ export function accessByArea(access: AccessContext): { granted: WhoamiAnswer['ac
   return { granted, none }
 }
 
-export function credentialSummary(credential: AgentToolContext['credential']): WhoamiAnswer['credential'] {
+export function credentialSummary(credential: AgentToolContext['credential']): ConnectionAnswer['credential'] {
   if (!credential) return { kind: 'unknown', canChange: null, note: 'The credential type is not known for this call.' }
   if (credential.kind === 'assistant') {
     return {
@@ -65,7 +65,7 @@ export function credentialSummary(credential: AgentToolContext['credential']): W
   }
 }
 
-export async function whoami(ctx: AgentToolContext): Promise<WhoamiAnswer> {
+export async function connectionSummary(ctx: AgentToolContext): Promise<ConnectionAnswer> {
   const [branding, scope, user] = await Promise.all([
     loadBranding(ctx.admin, ctx.fundId).catch(() => ({ fundName: null })),
     entityScopeFor(ctx.admin, ctx.access),
@@ -83,6 +83,5 @@ export async function whoami(ctx: AgentToolContext): Promise<WhoamiAnswer> {
     access: granted,
     noAccess: none,
     entities: scope.vehicleNames === null ? 'all' : scope.vehicleNames,
-    next: 'For what to ask or open, call show_home (or help where the host cannot draw it). To work in another fund, list_funds and use_fund.',
   }
 }

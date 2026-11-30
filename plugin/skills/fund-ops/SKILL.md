@@ -51,10 +51,10 @@ person gives you. If the Portfolio connector is connected, use it (see *With Por
 
 ## With Portfolio
 
-When the Portfolio connector is connected (its tools include `list_funds`, `whoami` and
+When the Portfolio connector is connected (its tools include `list_funds`, `help` and
 `show_home`), the fund's own books are the source:
 
-- Call `whoami` first if you are unsure which fund you are in or what you may do; `list_funds`
+- Call `help` with the topic `access` first if you are unsure which fund you are in or what you may do; `list_funds`
   and `use_fund` switch between funds.
 - Read figures the books already hold instead of computing them: `fund_performance` for TVPI, DPI
   and IRR, `capital_accounts` for partner roll-forwards, `lp_capital_summary` for commitments,
