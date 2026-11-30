@@ -28,8 +28,6 @@ import capitalCallRegisterCsv from '../public/templates/capital-call-register.cs
  */
 export const HIDDEN_IN_DEMO: Record<string, string> = {
   '/lps/preview': 'admin only: the portal as a chosen LP sees it; the demo viewer is not an admin',
-  '/funds/review': "statement review checks an administrator's package; the demo fund has none to review",
-  '/funds/:id/review': "statement review checks an administrator's package; the demo fund has none to review",
   '/lps/reconciliation': 'the reconciliation status checks each vehicle\'s administrator; the demo fund has none',
 }
 

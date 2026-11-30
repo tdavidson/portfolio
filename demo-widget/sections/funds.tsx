@@ -19,6 +19,7 @@ import { ScheduleOfInvestmentsView } from '@/app/(app)/funds/schedule-of-investm
 import { StatementsView } from '@/app/(app)/funds/statements/view'
 import { StatusView } from '@/app/(app)/funds/status/view'
 import { TaxView } from '@/app/(app)/funds/tax/view'
+import { ReviewView } from '@/app/(app)/funds/review/view'
 import { useAppNavigate } from '@/components/app-runtime'
 import { AccountingPageHeader, AccountingBody } from '@/components/accounting-chrome'
 import { FundSubpageChrome, FundScopeSync } from '@/components/fund-subpage-chrome'
@@ -50,6 +51,7 @@ const SUBPAGES: Record<string, { title: string; description: string; view: React
   'periods': { title: 'Period close', description: 'Allocate income and expenses to each partner and close the period', view: <PeriodsView /> },
   'schedule-of-investments': { title: 'Schedule of investments', description: 'Each investment at cost and fair value', view: <ScheduleOfInvestmentsView /> },
   'statements': { title: 'Financial statements', description: 'Consolidated operations, cash flows, and changes in partners capital', view: <StatementsView /> },
+  'review': { title: 'Statement review', description: "Check the quarter's statements before you rely on them: what ties out, and what to ask the administrator.", view: <ReviewView /> },
   'status': { title: 'Admin', description: 'Current status and open issues', view: <StatusView /> },
   'tax': { title: 'Tax', description: "The year's book-to-tax adjustments, adjusting entries, K-1 package, partner tax forms, and the tax package for the preparer.", view: <TaxView /> },
 }
