@@ -132,6 +132,17 @@ const PAIRS: Pair[] = [
   { what: 'change the live report header and footer', route: 'api/lps/live-settings', method: 'PUT', tool: 'set_lp_live_report_settings' },
   { what: 'read LP documents', route: 'api/lps/documents', method: 'GET', tool: 'lp_documents' },
   { what: 'delete an LP document', route: 'api/lps/documents', method: 'DELETE', tool: 'lp_delete_document' },
+  { what: 'read GP economics', route: 'api/accounting/gp-economics', method: 'GET', tool: 'gp_economics' },
+  { what: "set a GP member's weights", route: 'api/accounting/gp-economics', method: 'PUT', tool: 'set_gp_member_weights' },
+  { what: 'link a carry payment', route: 'api/accounting/gp-economics', method: 'PUT', tool: 'link_carry_payment' },
+  { what: 'record a carry payment', route: 'api/accounting/gp-economics', method: 'POST', tool: 'record_carry_payment' },
+  { what: 'delete a carry payment', route: 'api/accounting/gp-economics', method: 'DELETE', tool: 'delete_carry_payment' },
+  { what: 'read carry escrow', route: 'api/accounting/carry-escrow', method: 'GET', tool: 'carry_escrow' },
+  { what: 'record carry escrow', route: 'api/accounting/carry-escrow', method: 'POST', tool: 'record_carry_escrow' },
+  { what: 'delete carry escrow', route: 'api/accounting/carry-escrow', method: 'DELETE', tool: 'delete_carry_escrow' },
+  { what: 'read portfolio-company fees', route: 'api/accounting/portfolio-fees', method: 'GET', tool: 'portfolio_fees' },
+  { what: 'record a portfolio-company fee', route: 'api/accounting/portfolio-fees', method: 'POST', tool: 'record_portfolio_fee' },
+  { what: 'delete a portfolio-company fee', route: 'api/accounting/portfolio-fees', method: 'DELETE', tool: 'delete_portfolio_fee' },
 ]
 
 /** The web door: the proxy's gate (ROUTE_DOMAINS, then ADMIN_ONLY_ROUTES), then the handler's own checks. */

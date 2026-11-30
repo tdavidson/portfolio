@@ -185,6 +185,12 @@ export const ADMIN_ONLY_TOOLS: Record<string, { label: string; when?: (input: an
   // As api/lps/live-report/share (the route checks the role) and api/lps/documents DELETE.
   lp_share_live_report: { label: 'share the live LP report' },
   lp_delete_document: { label: 'delete an LP document' },
+
+  // As api/accounting/gp-economics PUT, POST and DELETE.
+  set_gp_member_weights: { label: 'change GP economics' },
+  link_carry_payment: { label: 'change GP economics' },
+  record_carry_payment: { label: 'change GP economics' },
+  delete_carry_payment: { label: 'change GP economics' },
 }
 
 /** Analyst write actions that are admin-only to approve (lib/pending-actions/registry.ts). */

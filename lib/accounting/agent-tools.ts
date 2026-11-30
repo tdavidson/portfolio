@@ -109,6 +109,8 @@ import { TAX_TOOL_MANIFEST } from '@/lib/agent/tax-tools-manifest'
 import { TAX_HANDLERS } from '@/lib/agent/tax-tools'
 import { LP_RELATIONS_TOOL_MANIFEST } from '@/lib/agent/lp-relations-tools-manifest'
 import { LP_RELATIONS_HANDLERS } from '@/lib/agent/lp-relations-tools'
+import { GP_ECONOMICS_TOOL_MANIFEST } from '@/lib/agent/gp-economics-tools-manifest'
+import { GP_ECONOMICS_HANDLERS } from '@/lib/agent/gp-economics-tools'
 import { ALLOCATION_TERMS_TOOL_MANIFEST } from '@/lib/agent/allocation-terms-tools-manifest'
 import { ALLOCATION_TERMS_HANDLERS } from '@/lib/agent/allocation-terms-tools'
 import { RECYCLING_TOOL_MANIFEST } from '@/lib/agent/recycling-tools-manifest'
@@ -780,6 +782,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   ...bindLedger(ADMIN_REPORTING_TOOL_MANIFEST, ADMIN_REPORTING_HANDLERS),
   ...bindLedger(STATEMENT_REVIEW_TOOL_MANIFEST, STATEMENT_REVIEW_HANDLERS),
   ...bindLedger(TAX_TOOL_MANIFEST, TAX_HANDLERS),
+  ...bindLedger(GP_ECONOMICS_TOOL_MANIFEST, GP_ECONOMICS_HANDLERS),
   ...bind(PORTFOLIO_TOOL_MANIFEST, PORTFOLIO_HANDLERS),
   ...bind(HOLDING_TOOL_MANIFEST, HOLDING_HANDLERS),
   ...bind(DILIGENCE_TOOL_MANIFEST, DILIGENCE_HANDLERS),
