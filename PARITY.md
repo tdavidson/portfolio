@@ -14,7 +14,7 @@ This file lists only what is still missing. What was closed since the last audit
 
 ## Access rules
 
-The same answer from all three doors (web route, MCP, REST) is pinned by `tests/three-door-parity.test.ts`, which runs every access preset, an admin, the demo viewer and a member with nothing through 84 route/tool pairs. Each tool also carries its route's domain in its manifest (`domain`, `accessDomain`). This audit is about missing capability: it did not re-derive every tool's access by hand beyond what that test pins. A tool that mirrors a route should add its pair there.
+The same answer from all three doors (web route, MCP, REST) is pinned by `tests/three-door-parity.test.ts`, which runs every access preset, an admin, the demo viewer and a member with nothing through 85 route/tool pairs. Each tool also carries its route's domain in its manifest (`domain`, `accessDomain`). This audit is about missing capability: it did not re-derive every tool's access by hand beyond what that test pins. A tool that mirrors a route should add its pair there.
 
 ## Summary
 
