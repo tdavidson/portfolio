@@ -4,6 +4,7 @@
 
 import { createProviderFromKey } from '@/lib/ai'
 import { modelProblem, type ModelProblem, type ModelProvider } from '@/lib/ai/model-choice'
+import { modelOptions } from '@/lib/ai/model-options'
 import { defaultAIProviderFrom, getClaudeApiKey, getOpenAIApiKey } from '@/lib/pipeline/processEmail'
 import { hasCredential } from '@/lib/credentials/env'
 
@@ -17,12 +18,18 @@ export interface FundModelStatus {
   provider: ModelProvider
   model: string | null
   problem: ModelProblem | null
+  /**
+   * When something needs fixing and the provider's list could be read: the newest model of each
+   * family, newest first and retiring ones last, to offer the person. Set one with
+   * update_fund_connections.
+   */
+  choices?: string[]
 }
 
 type Supabase = Parameters<typeof getClaudeApiKey>[0]
 
 /** The provider's live model ids, or null when they can't be fetched (no key, a timeout, OpenRouter). */
-async function offeredModels(admin: Supabase, fundId: string, provider: ModelProvider): Promise<string[] | null> {
+async function offeredModels(admin: Supabase, fundId: string, provider: ModelProvider): Promise<{ id: string; name?: string }[] | null> {
   if (provider === 'openrouter') return null
   try {
     const key = provider === 'openai' ? await getOpenAIApiKey(admin, fundId) : await getClaudeApiKey(admin, fundId)
@@ -30,7 +37,7 @@ async function offeredModels(admin: Supabase, fundId: string, provider: ModelPro
       createProviderFromKey(key, provider).listModels(),
       new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 5000)),
     ])
-    return list.map(m => m.id)
+    return list
   } catch {
     return null
   }
@@ -50,6 +57,8 @@ export async function fundModelStatus(
   const provider = defaultAIProviderFrom(settings)
   if (!hasCredential(settings as any, provider)) return null
   const model = (settings?.[MODEL_COLUMN[provider]] as string | null | undefined)?.trim() || null
-  const offered = live && model ? await offeredModels(admin, fundId, provider) : null
-  return { provider, model, problem: modelProblem(provider, model, offered, today) }
+  const offered = live ? await offeredModels(admin, fundId, provider) : null
+  const problem = modelProblem(provider, model, offered?.map(m => m.id) ?? null, today)
+  const choices = problem && offered ? modelOptions(provider, offered).latest.map(m => m.id) : undefined
+  return { provider, model, problem, ...(choices?.length ? { choices } : {}) }
 }

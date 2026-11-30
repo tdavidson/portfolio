@@ -136,6 +136,13 @@ export const AI_PROVIDER_COLUMN: Record<WizardAIProvider, string> = {
   openrouter: 'openrouter_api_key_encrypted',
 }
 
+/** The column holding each provider's chosen model. There is no default (lib/ai/model-choice.ts). */
+export const AI_MODEL_COLUMN: Record<WizardAIProvider, string> = {
+  anthropic: 'claude_model',
+  openai: 'openai_model',
+  openrouter: 'openrouter_model',
+}
+
 export function isWizardAIProvider(v: unknown): v is WizardAIProvider {
   return v === 'anthropic' || v === 'openai' || v === 'openrouter'
 }

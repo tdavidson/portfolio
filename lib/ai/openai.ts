@@ -117,7 +117,7 @@ export class OpenAIProvider implements AIProvider {
     }
 
     return models
-      .filter(m => /gpt|o1|o3|o4/.test(m.id))
+      .filter(m => /^(gpt|chatgpt|o\d)/.test(m.id))
       .sort((a, b) => b.created - a.created)
       .map(m => ({ id: m.id, name: m.id }))
   }

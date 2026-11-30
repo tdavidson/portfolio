@@ -6,6 +6,7 @@ import { decrypt, encrypt } from '@/lib/crypto'
 import { rateLimit, getClientIp } from '@/lib/rate-limit'
 import { randomBytes } from 'crypto'
 import {
+  AI_MODEL_COLUMN,
   AI_PROVIDER_COLUMN,
   buildFeatureVisibility,
   claimableEmailDomain,
@@ -112,7 +113,7 @@ async function recordAIMode(admin: ReturnType<typeof createAdminClient>, fundId:
 }
 
 /** Body of POST: step 1. `claudeApiKey` is the pre-provider-choice field, still accepted. */
-function readAIKey(body: Record<string, unknown>): { provider: WizardAIProvider; key: string } | null | { error: string } {
+function readAIKey(body: Record<string, unknown>): { provider: WizardAIProvider; key: string; model: string | null } | null | { error: string } {
   const legacy = typeof body.claudeApiKey === 'string' ? body.claudeApiKey.trim() : ''
   const key = typeof body.apiKey === 'string' ? body.apiKey.trim() : legacy
   if (!key) return null
@@ -120,7 +121,8 @@ function readAIKey(body: Record<string, unknown>): { provider: WizardAIProvider;
     ? 'anthropic'
     : body.aiProvider
   if (!isWizardAIProvider(provider)) return { error: 'Invalid AI provider' }
-  return { provider, key }
+  const model = typeof body.aiModel === 'string' && body.aiModel.trim() ? body.aiModel.trim().slice(0, 200) : null
+  return { provider, key, model }
 }
 
 // POST — step 1: create the fund (idempotent: an admin who already has one updates it instead)
@@ -202,6 +204,7 @@ export async function POST(req: NextRequest) {
       }
       updates[AI_PROVIDER_COLUMN[ai.provider]] = encrypt(ai.key, dek)
       updates.default_ai_provider = ai.provider
+      if (ai.model) updates[AI_MODEL_COLUMN[ai.provider]] = ai.model
       updates.encryption_key_encrypted = encryptionKeyEncrypted
     }
 

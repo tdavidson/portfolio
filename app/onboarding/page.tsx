@@ -1,5 +1,6 @@
 'use client'
 
+import { ModelPicker } from '@/components/ai/model-picker'
 import { Suspense, useCallback, useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Button } from '@/components/ui/button'
@@ -463,13 +464,16 @@ function FundStep({
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<'success' | 'error' | null>(null)
   const [testError, setTestError] = useState<string | null>(null)
+  // There is no default model: the key test lists the key's models and the person picks one here.
+  const [models, setModels] = useState<{ id: string; name?: string }[]>([])
+  const [model, setModel] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const meta = AI_PROVIDERS.find(p => p.key === provider)!
 
-  async function testKey() {
-    if (!apiKey.trim() || !meta.testUrl) return
+  async function testKey(): Promise<boolean> {
+    if (!apiKey.trim() || !meta.testUrl) return false
     setTesting(true)
     setTestResult(null)
     setTestError(null)
@@ -482,15 +486,18 @@ function FundStep({
       const data = await res.json()
       if (res.ok) {
         setTestResult('success')
-      } else {
-        setTestResult('error')
-        setTestError(data.error ?? 'Connection failed')
+        setModels(data.models ?? [])
+        setTesting(false)
+        return true
       }
+      setTestResult('error')
+      setTestError(data.error ?? 'Connection failed')
     } catch {
       setTestResult('error')
       setTestError('Network error')
     }
     setTesting(false)
+    return false
   }
 
   async function submit(choice: 'key' | 'assistant' | 'later') {
@@ -502,6 +509,13 @@ function FundStep({
       setError('Paste an API key, choose “Use my own assistant”, or “Skip — decide later”.')
       return
     }
+    // A key needs a model to go with it. Test the key now if that hasn't happened, so the models
+    // to choose from appear in one click.
+    if (choice === 'key' && !model.trim()) {
+      if (meta.testUrl && testResult !== 'success') await testKey()
+      setError(meta.testUrl ? 'Choose a model for this key.' : 'Enter the model to use.')
+      return
+    }
     setError(null)
     setSaving(true)
     try {
@@ -509,6 +523,7 @@ function FundStep({
       if (choice === 'key') {
         body.aiProvider = provider
         body.apiKey = apiKey.trim()
+        body.aiModel = model.trim()
       } else if (choice === 'assistant') {
         body.aiMode = 'assistant'
       }
@@ -587,6 +602,8 @@ function FundStep({
                   setProvider(p.key)
                   setTestResult(null)
                   setTestError(null)
+                  setModels([])
+                  setModel('')
                 }}
               />
             ))}
@@ -604,12 +621,14 @@ function FundStep({
               onChange={e => {
                 setApiKey(e.target.value)
                 setTestResult(null)
+                setModels([])
+                setModel('')
               }}
               className="flex-1 font-mono"
               autoComplete="off"
             />
             {meta.testUrl && (
-              <Button variant="outline" onClick={testKey} disabled={testing || !apiKey.trim()}>
+              <Button variant="outline" onClick={() => { void testKey() }} disabled={testing || !apiKey.trim()}>
                 {testing ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Test'}
               </Button>
             )}
@@ -627,10 +646,23 @@ function FundStep({
             <a href={meta.consoleUrl} target="_blank" rel="noopener noreferrer" className="underline">
               {meta.consoleLabel}
             </a>
-            {provider === 'openrouter' && '. The model and endpoint can be changed in Settings, where you can also test the connection.'}
+            {provider === 'openrouter' && '. The endpoint can be changed in Settings, where you can also test the connection.'}
             {'. Keys are encrypted before storage and never shown again.'}
           </p>
         </div>
+
+        {provider === 'openrouter' ? (
+          <div className="space-y-2">
+            <Label htmlFor="ai-model">Model</Label>
+            <Input id="ai-model" value={model} onChange={e => setModel(e.target.value)} placeholder="e.g. deepseek/deepseek-chat" className="font-mono" />
+          </div>
+        ) : testResult === 'success' && (
+          <div className="space-y-2">
+            <Label htmlFor="ai-model">Model</Label>
+            <ModelPicker id="ai-model" provider={provider} models={models} value={model} onChange={setModel} />
+            <p className="text-xs text-muted-foreground">The newest of each family is listed first. You can change it later in Settings.</p>
+          </div>
+        )}
         </>)}
 
         <div className="space-y-2">

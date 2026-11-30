@@ -7,9 +7,10 @@
 import { randomBytes } from 'crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { encrypt } from '@/lib/crypto'
-import { AI_PROVIDER_COLUMN, buildFeatureVisibility, claimableEmailDomain, type WizardAIProvider } from './wizard'
+import { AI_MODEL_COLUMN, AI_PROVIDER_COLUMN, buildFeatureVisibility, claimableEmailDomain, type WizardAIProvider } from './wizard'
 
-export interface AIKeyInput { provider: WizardAIProvider; key: string }
+/** `model` is the model chosen with the key; without one, AI waits until it is chosen in Settings. */
+export interface AIKeyInput { provider: WizardAIProvider; key: string; model?: string | null }
 
 /**
  * A new fund's settings row. Envelope encryption:
@@ -37,6 +38,7 @@ export function newSettingsRow(
   if (ai) {
     row[AI_PROVIDER_COLUMN[ai.provider]] = encrypt(ai.key, dek)
     row.default_ai_provider = ai.provider
+    if (ai.model) row[AI_MODEL_COLUMN[ai.provider]] = ai.model
   }
   // A fund created FROM an agent (the consent screen, the bootstrap script) is being set up by
   // that agent, so its agent access starts on. The wizard leaves it off, as it always has.
