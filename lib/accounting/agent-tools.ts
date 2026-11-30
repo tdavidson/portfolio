@@ -16,6 +16,7 @@ import { carryRecipientIds, combineCarryRecipients, seesIndividualCarry } from '
 import type { FeatureKey } from '@/lib/types/features'
 import { loadPostedLedger, loadEntityNames, loadOwnership, fetchAllRows } from './load'
 import { accountIdByCode, duplicateRefMessage, liveEntryByRef, persistEntry } from './persist'
+import { listVendors } from './vendors'
 import { isProposer, listProposals, markProposed, proposerChangeProblem } from './proposals'
 import { vehicleIdByName } from './vehicle-id'
 import { computeCapitalAccounts, totalNav } from './capital-account'
@@ -96,7 +97,7 @@ import { SERVER_AI_HANDLERS } from '@/lib/agent/server-ai-tools'
 import { reopenClosedPeriods } from './reopen'
 import { resolveVehicle } from './vehicle-resolver'
 import { assertEntityWrite, resolveVehicleWithAccess } from './http-vehicle'
-import { ACTUAL_BOOK } from './books'
+import { ACTUAL_BOOK, type LedgerBook } from './books'
 import { readBulkScope, runBulkDraftAction } from './journal-bulk'
 import { addEntityDocument, entityDocumentUploadUrl, listEntityDocuments } from '@/lib/entity-documents/agent'
 import { RECEIPT_TOOL_MANIFEST } from '@/lib/agent/receipt-tools-manifest'
@@ -105,6 +106,16 @@ import { WATERFALL_TERMS_TOOL_MANIFEST } from '@/lib/agent/waterfall-terms-tools
 import { WATERFALL_TERMS_HANDLERS } from '@/lib/agent/waterfall-terms-tools'
 import { GP_LINK_TOOL_MANIFEST } from '@/lib/agent/gp-link-tools-manifest'
 import { GP_LINK_HANDLERS } from '@/lib/agent/gp-link-tools'
+import { TAX_TOOL_MANIFEST } from '@/lib/agent/tax-tools-manifest'
+import { TAX_HANDLERS } from '@/lib/agent/tax-tools'
+import { LP_RELATIONS_TOOL_MANIFEST } from '@/lib/agent/lp-relations-tools-manifest'
+import { LP_RELATIONS_HANDLERS } from '@/lib/agent/lp-relations-tools'
+import { GP_ECONOMICS_TOOL_MANIFEST } from '@/lib/agent/gp-economics-tools-manifest'
+import { GP_ECONOMICS_HANDLERS } from '@/lib/agent/gp-economics-tools'
+import { BOOKS_FUND_TOOL_MANIFEST, BOOKS_LEDGER_TOOL_MANIFEST } from '@/lib/agent/books-tools-manifest'
+import { BOOKS_HANDLERS } from '@/lib/agent/books-tools'
+import { FUND_OPS_TOOL_MANIFEST } from '@/lib/agent/fund-ops-tools-manifest'
+import { FUND_OPS_HANDLERS } from '@/lib/agent/fund-ops-tools'
 import { ALLOCATION_TERMS_TOOL_MANIFEST } from '@/lib/agent/allocation-terms-tools-manifest'
 import { ALLOCATION_TERMS_HANDLERS } from '@/lib/agent/allocation-terms-tools'
 import { RECYCLING_TOOL_MANIFEST } from '@/lib/agent/recycling-tools-manifest'
@@ -243,8 +254,34 @@ const HANDLERS: Record<string, AgentToolHandler> = {
   list_journal: async ({ admin, fundId, portfolioGroup }, input) => {
     const { limit, offset } = pageArgs(input, 100, 500)
     const vehicleId = await vehicleIdByName(admin, fundId, portfolioGroup)
-    let q = admin.from('journal_entries' as any).select('*, journal_postings(*)', { count: 'exact' }).eq('book', ACTUAL_BOOK).eq('fund_id', fundId).eq('vehicle_id', vehicleId)
+    const book: LedgerBook = input?.book === 'tax' ? 'tax' : ACTUAL_BOOK
+    // One entry by id, as the journal's entry view reads it.
+    if (input?.entry_id) {
+      const { data, error } = await admin.from('journal_entries' as any).select('*, journal_postings(*)')
+        .eq('book', book).eq('fund_id', fundId).eq('vehicle_id', vehicleId).eq('id', String(input.entry_id)).maybeSingle()
+      if (error) throw new Error(`The journal could not be read: ${error.message}`)
+      if (!data) throw new Error(`No journal entry ${input.entry_id} on ${portfolioGroup}.`)
+      return { entry: data }
+    }
     const start = dateArg(input, 'start'), end = dateArg(input, 'end')
+    // The journal page's filters (status, search, adjusting, tax book) go through the same search
+    // the page uses (journal_search), so the two return the same entries.
+    const filtered = input?.status !== undefined || input?.search || typeof input?.adjusting === 'boolean' || book !== ACTUAL_BOOK
+    if (filtered) {
+      const status = String(input?.status ?? '')
+      const statuses = ['draft', 'posted', 'void'].includes(status) ? [status] : ['draft', 'posted']
+      const { data, error } = await admin.rpc('journal_search' as any, {
+        p_fund_id: fundId, p_vehicle_id: vehicleId,
+        p_start: start ?? '1900-01-01', p_end: end ?? '2999-12-31',
+        p_query: input?.search ? String(input.search) : null,
+        p_statuses: statuses, p_limit: limit, p_offset: offset, p_book: book,
+        p_adjusting: typeof input?.adjusting === 'boolean' ? input.adjusting : null,
+      })
+      if (error) throw new Error(`The journal could not be read: ${error.message}`)
+      const page = (data ?? { entries: [], total: 0 }) as { entries?: any[]; total?: number }
+      return pageResult(page.entries ?? [], offset, limit, page.total ?? null, 'list_journal', 'entries')
+    }
+    let q = admin.from('journal_entries' as any).select('*, journal_postings(*)', { count: 'exact' }).eq('book', ACTUAL_BOOK).eq('fund_id', fundId).eq('vehicle_id', vehicleId)
     if (start) q = q.gte('entry_date', start)
     if (end) q = q.lte('entry_date', end)
     const { data, error, count } = await q.order('entry_date', { ascending: false }).order('id', { ascending: false }).range(offset, offset + limit - 1)
@@ -264,7 +301,20 @@ const HANDLERS: Record<string, AgentToolHandler> = {
       if (!accountId) throw new Error(`Unknown account code ${p.accountCode} for ${portfolioGroup}`)
       return { accountId, amount: Number(p.amount), currency: p.currency ?? 'USD', lpEntityId: p.lpEntityId ?? null }
     })
-    const entry: JournalEntry = { fundId, entryDate: input.entryDate, memo: input.memo ?? null, sourceType: input.sourceType ?? 'manual', postings }
+    // Vendor, reference and adjusting flag, as the journal's entry form sets them.
+    let vendorId: string | null = null
+    if (input.vendor) {
+      const ref = String(input.vendor).trim()
+      const vendors = await listVendors(admin, fundId)
+      const hit = vendors.find(v => v.id === ref) ?? vendors.find(v => v.name.toLowerCase() === ref.toLowerCase())
+      if (!hit) throw new Error(`No vendor "${ref}". save_vendor adds one; vendors lists them.`)
+      vendorId = hit.id
+    }
+    const reference = typeof input.reference === 'string' && input.reference.trim() ? input.reference.trim().slice(0, 80) : null
+    const entry: JournalEntry = {
+      fundId, entryDate: input.entryDate, memo: input.memo ?? null, sourceType: input.sourceType ?? 'manual', postings,
+      reference, adjusting: input.adjusting === true, vendorId,
+    }
     // A proposer's entry is always a draft, marked as theirs, for someone with write to post or reject.
     // That is the area level, lowered to their level in this entity (fund_member_vehicles.level).
     const vehicleId = access && userId ? await vehicleIdByName(admin, fundId, portfolioGroup) : null
@@ -781,6 +831,11 @@ export const AGENT_TOOLS: AgentTool[] = [
   ...bindLedger(CREDIT_FACILITY_TOOL_MANIFEST, CREDIT_FACILITY_HANDLERS),
   ...bindLedger(ADMIN_REPORTING_TOOL_MANIFEST, ADMIN_REPORTING_HANDLERS),
   ...bindLedger(STATEMENT_REVIEW_TOOL_MANIFEST, STATEMENT_REVIEW_HANDLERS),
+  ...bindLedger(TAX_TOOL_MANIFEST, TAX_HANDLERS),
+  ...bindLedger(GP_ECONOMICS_TOOL_MANIFEST, GP_ECONOMICS_HANDLERS),
+  ...bindLedger(BOOKS_LEDGER_TOOL_MANIFEST, BOOKS_HANDLERS),
+  ...bindLedger(FUND_OPS_TOOL_MANIFEST, FUND_OPS_HANDLERS),
+  ...bind(BOOKS_FUND_TOOL_MANIFEST, BOOKS_HANDLERS),
   ...bind(PORTFOLIO_TOOL_MANIFEST, PORTFOLIO_HANDLERS),
   ...bind(HOLDING_TOOL_MANIFEST, HOLDING_HANDLERS),
   ...bind(DILIGENCE_TOOL_MANIFEST, DILIGENCE_HANDLERS),
@@ -796,6 +851,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   ...bind(QUERY_TOOL_MANIFEST, QUERY_HANDLERS),
   ...bind(OPERATIONS_TOOL_MANIFEST, OPERATIONS_HANDLERS),
   ...bind(LP_PORTAL_TOOL_MANIFEST, LP_PORTAL_HANDLERS),
+  ...bind(LP_RELATIONS_TOOL_MANIFEST, LP_RELATIONS_HANDLERS),
   ...bind(RECORD_TOOL_MANIFEST, RECORD_HANDLERS),
 
   // Offered only with AGENT_DESTRUCTIVE_ACTIONS=true, and always staged for an admin (lib/agent/destructive.ts).

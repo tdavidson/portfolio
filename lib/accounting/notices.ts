@@ -16,9 +16,9 @@ import { runPool } from '@/lib/lp-report-pdf'
 import { generateNoticePdf, generateReceiptPdf } from './notice-pdf'
 import { getOutboundConfig, sendOutboundEmail, type EmailAttachment } from '@/lib/email'
 import { buildLpEmailHtml, siteUrl } from '@/lib/lp-email'
-import { logDelivery, listDeliveries, lastSentByItem, type DeliveryKind } from '@/lib/lp-deliveries'
+import { logDelivery, type DeliveryKind } from '@/lib/lp-deliveries'
 import { roundCents } from './ledger'
-import { lpCapitalSummary, listCapitalCalls } from './capital-calls'
+import { lpCapitalSummary } from './capital-calls'
 import { resolveLpEmailRecipients } from '@/lib/lp-recipients'
 import { testRecipientEmail, testSubject, withTestBanner, NO_TEST_RECIPIENT, type TestSendResult } from '@/lib/lp-test-email'
 import { displayFontOf } from '@/lib/theme'
@@ -26,6 +26,8 @@ import { documentLetterhead, contactBlock } from '@/lib/vehicle-letterhead'
 import {
   noticeDataFor, noticeTitle, type NoticeRegister, type PublishContext,
 } from './notice-register'
+import { receiptCandidates } from './receipt-candidates'
+export { receiptCandidates, type ReceiptCandidate } from './receipt-candidates'
 
 // The register and the preview live in notice-register.ts (no Chromium); re-exported for callers.
 export {
@@ -316,60 +318,7 @@ function moneyFmt(currency: string) {
 // Receipts — the mirror of the call notice, sent once the money has arrived.
 // ---------------------------------------------------------------------------------------------
 
-export interface ReceiptCandidate {
-  lineId: string
-  lpEntityId: string
-  name: string
-  /** What has arrived against the line, and when the latest of it arrived. */
-  received: number
-  receivedOn: string | null
-  settlementReview?: string
-  outstanding: number
-  /** The last receipt emailed for this line, if any. */
-  lastReceiptAt: string | null
-  /** True when money arrived after the last receipt — the default selection. */
-  due: boolean
-  investorId: string | null
-}
-
-/**
- * Which lines on a call have money against them, and which of those have not yet been receipted
- * for it. Nothing is written.
- */
-export async function receiptCandidates(
-  admin: SupabaseClient,
-  fundId: string,
-  group: string,
-  callId: string,
-): Promise<{ call: { id: string; date: string; number: number | null; description: string | null } ; candidates: ReceiptCandidate[] } | { error: string; status: number }> {
-  const calls = await listCapitalCalls(admin, fundId, group)
-  const call = calls.find(c => c.id === callId)
-  if (!call) return { error: 'Capital call not found on this vehicle', status: 404 }
-  const funded = call.lines.filter(l => l.settled > 0.005)
-  const [sentBefore, entityRows] = await Promise.all([
-    listDeliveries(admin, fundId, 'receipt', funded.map(l => l.id)),
-    admin.from('lp_entities' as any).select('id, investor_id').eq('fund_id', fundId).in('id', funded.map(l => l.lpEntityId)),
-  ])
-  const last = lastSentByItem(sentBefore)
-  const investorByEntity = new Map<string, string | null>(
-    (((entityRows as any).data as any[]) ?? []).map(e => [e.id as string, (e.investor_id ?? null) as string | null])
-  )
-  return {
-    call: { id: call.id, date: call.callDate, number: call.callNumber, description: call.description },
-    candidates: funded.map(l => {
-      const lastAt = last.get(l.id)?.sentAt ?? null
-      // A receipt is due when money arrived after the last one went out. The funding date is a
-      // day; the delivery a timestamp — compare on the day, so a receipt sent the day of the wire
-      // counts as covering it.
-      const due = !lastAt || (!!l.lastSettlementOn && l.lastSettlementOn > lastAt.slice(0, 10))
-      return {
-        lineId: l.id, lpEntityId: l.lpEntityId, name: l.name,
-        received: l.settled, receivedOn: l.lastSettlementOn, outstanding: l.outstanding,
-        settlementReview: l.settlementReview, lastReceiptAt: lastAt, due: due && !l.settlementReview, investorId: investorByEntity.get(l.lpEntityId) ?? null,
-      }
-    }),
-  }
-}
+// Which lines are due a receipt lives in receipt-candidates.ts (no Chromium), so a chat can preview it.
 
 /**
  * Render a receipt per selected funded line, file it in the partner's portal, and email it.

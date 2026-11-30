@@ -129,6 +129,8 @@ const DRAFT_ONLY: Record<string, (input: Record<string, unknown>) => boolean> = 
   lp_send_item: input => input.preview === true || input.test === true,
   test_notice_email: () => true,
   lp_portal_invite_bulk: input => input.commit !== true,
+  // Onboarding requests: the preview lists recipients and items and sends nothing; the send stages.
+  lp_onboarding_request: input => input.preview === true,
 }
 
 export function isDraftOnlyCall(tool: Pick<AgentTool, 'name'>, input: Record<string, unknown>): boolean {

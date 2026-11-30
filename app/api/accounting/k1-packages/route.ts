@@ -10,6 +10,7 @@ import { rateLimit } from '@/lib/rate-limit'
 import { amendK1Package, finalizeK1Package, generateK1Package } from '@/lib/tax/k1-package'
 import { loadAccessContext } from '@/lib/access/effective'
 import { canSeeVehicle } from '@/lib/access/scope'
+import { listK1Packages, loadK1PackageDetail } from '@/lib/tax/k1-reads'
 
 // K-1 packages for a vehicle: generate a draft, issue it, amend an issued one.
 //
@@ -38,25 +39,17 @@ export async function GET(req: NextRequest) {
   const access = await loadAccessContext(admin, gate.fundId, gate.userId, gate.role)
   const packageId = req.nextUrl.searchParams.get('packageId')
   if (packageId) {
-    const [{ data: pkg }, { data: partners }, { data: lines }] = await Promise.all([
-      admin.from('k1_packages' as any).select('*').eq('fund_id', gate.fundId).eq('id', packageId).maybeSingle(),
-      admin.from('k1_partners' as any).select('*').eq('fund_id', gate.fundId).eq('package_id', packageId),
-      admin.from('k1_lines' as any).select('*').eq('fund_id', gate.fundId).eq('package_id', packageId),
-    ])
-    if (!pkg || !canSeeVehicle(access, (pkg as any).vehicle_id ?? null)) return NextResponse.json({ error: 'Package not found' }, { status: 404 })
-    return NextResponse.json({ package: pkg, partners: partners ?? [], lines: lines ?? [] })
+    const detail = await loadK1PackageDetail(admin, gate.fundId, packageId)
+    if (!detail || !canSeeVehicle(access, (detail.package as any).vehicle_id ?? null)) return NextResponse.json({ error: 'Package not found' }, { status: 404 })
+    return NextResponse.json(detail)
   }
 
-  const { data, error } = await admin
-    .from('k1_packages' as any)
-    .select('id, vehicle_id, tax_year, version, status, finalized_at, created_at, warnings')
-    .eq('fund_id', gate.fundId)
-    .order('tax_year', { ascending: false })
-    .order('version', { ascending: false })
-    .limit(200)
-  if (error) return dbError(error, 'k1-packages')
-  // Only the caller's entities' packages.
-  return NextResponse.json({ packages: ((data as any[]) ?? []).filter(p => canSeeVehicle(access, p.vehicle_id)) })
+  try {
+    // Only the caller's entities' packages.
+    return NextResponse.json({ packages: await listK1Packages(admin, gate.fundId, v => canSeeVehicle(access, v)) })
+  } catch (e) {
+    return dbError({ message: (e as Error).message }, 'k1-packages')
+  }
 }
 
 export async function POST(req: NextRequest) {

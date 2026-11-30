@@ -11,17 +11,20 @@ const m = vi.hoisted(() => ({
   portalEnabled: true,
   facts: { wireInstructions: 'Bank: First' as string | null, storedNoticeDays: 10 as number | null, storedNoticeBasis: 'calendar', today: '2026-10-13' },
   publish: vi.fn(),
+  email: vi.fn(),
+  hasProvider: true,
 }))
 
 vi.mock('@/lib/accounting/notice-register', () => ({
   loadNoticeRegister: async () => m.reg,
   previewNoticeRecipients: async (_a: any, _f: string, _g: string, _r: any, ids: string[]) => ({
-    recipients: m.recipients.filter(r => ids.includes(r.lpEntityId)), portalEnabled: m.portalEnabled, hasProvider: true, subject: '', html: '',
+    recipients: m.recipients.filter(r => ids.includes(r.lpEntityId)), portalEnabled: m.portalEnabled, hasProvider: m.hasProvider, subject: '', html: '',
   }),
 }))
 vi.mock('@/lib/accounting/notices', () => ({
   loadNoticeRegister: async () => m.reg,
   publishNotices: m.publish,
+  emailNotices: m.email,
 }))
 vi.mock('@/lib/accounting/proposed-calls', () => ({ loadCallFacts: async () => m.facts }))
 vi.mock('@/lib/accounting/vehicle-resolver', () => ({ resolveVehicle: async (_a: any, _f: string, v?: string) => v ?? 'Fund I' }))
@@ -49,7 +52,9 @@ function setUp() {
   ]
   m.portalEnabled = true
   m.facts = { wireInstructions: 'Bank: First', storedNoticeDays: 10, storedNoticeBasis: 'calendar', today: '2026-10-13' }
-  m.publish.mockReset().mockResolvedValue({ published: [{ reused: false }, { reused: false }], errors: [] })
+  m.publish.mockReset().mockResolvedValue({ published: [{ reused: false, investorId: 'inv1' }, { reused: false, investorId: null }], errors: [] })
+  m.email.mockReset().mockResolvedValue({ sent: 1, failures: [], skipped: [] })
+  m.hasProvider = true
 }
 
 describe('reviewing a call\'s notices', () => {
@@ -116,6 +121,44 @@ describe('staging and publishing', () => {
     await expect(executePublishCallNotices(deps, { vehicle: 'Fund I', callId: 'call1', previewToken: r.value.previewToken }))
       .rejects.toThrow(STALE_PREVIEW_MESSAGE)
     expect(m.publish).not.toHaveBeenCalled()
+  })
+})
+
+describe('emailing call notices', () => {
+  beforeEach(setUp)
+  const email = { delivery: 'attachment' as const, subject: null, message: null }
+
+  it('keeps the portal-only token as it was, and ties an emailed one to the email and its recipients', async () => {
+    const plain = await reviewCallNotices({} as any, ctx, 'call1')
+    const mailed = await reviewCallNotices({} as any, ctx, 'call1', { email })
+    m.recipients[0].to = 'alpha2@example.com'
+    const moved = await reviewCallNotices({} as any, ctx, 'call1', { email })
+    const plainAfter = await reviewCallNotices({} as any, ctx, 'call1')
+    if (!plain.ok || !mailed.ok || !moved.ok || !plainAfter.ok) throw new Error('review failed')
+    expect(new Set([plain.value.previewToken, mailed.value.previewToken, moved.value.previewToken]).size).toBe(3)
+    // Who a portal-only publish would reach is not what it publishes.
+    expect(plainAfter.value.previewToken).toBe(plain.value.previewToken)
+  })
+
+  it('lets an already-published call be emailed, and blocks without an email provider', async () => {
+    for (const l of m.reg.lines) l.noticeDocumentId = 'doc'
+    const r = await reviewCallNotices({} as any, ctx, 'call1', { email })
+    if (!r.ok) throw new Error(r.error)
+    expect(r.value.flags.map(f => f.code)).toEqual(['not_emailed'])
+    m.hasProvider = false
+    const none = await reviewCallNotices({} as any, ctx, 'call1', { email })
+    if (!none.ok) throw new Error(none.error)
+    expect(none.value.flags.find(f => f.code === 'no_email_provider')?.severity).toBe('blocker')
+  })
+
+  it('publishes, then emails the partners with an investor, exactly as previewed', async () => {
+    const r = await reviewCallNotices({} as any, ctx, 'call1', { email })
+    if (!r.ok) throw new Error(r.error)
+    const out = await executePublishCallNotices(deps, { vehicle: 'Fund I', callId: 'call1', email, previewToken: r.value.previewToken })
+    expect(out).toMatchObject({ published: 2, sent: 1 })
+    expect(m.email).toHaveBeenCalledWith(deps.admin, { fundId: 'f1', group: 'Fund I', userId: 'u1' }, m.reg, [{ reused: false, investorId: 'inv1' }], { delivery: 'attachment', subject: null, message: null })
+    // A portal-only token does not approve an email.
+    await expect(executePublishCallNotices(deps, { vehicle: 'Fund I', callId: 'call1', previewToken: r.value.previewToken })).rejects.toThrow(STALE_PREVIEW_MESSAGE)
   })
 })
 

@@ -15,6 +15,7 @@
 // diffs the two. A single `get_lp_numbers` tool would have to choose, and would be wrong
 // half the time without saying so.
 
+import { CHARACTER_SCHEMA, CHARGE_SCHEMA, PAYMENT_SCHEMA } from '@/lib/pending-actions/register-extras-schema'
 import type { AgentToolMeta } from '@/lib/accounting/agent-tools-manifest'
 
 const VEHICLE = { type: 'string', description: 'The vehicle (portfolio_group) — e.g. the fund or an SPV. Use list_vehicles to see them.' }
@@ -176,7 +177,9 @@ export const LP_TOOL_MANIFEST: AgentToolMeta[] = [
   {
     name: 'issue_capital_call',
     description:
-      'Ask for a fund-wide capital call to be issued in a vehicle, split across its partners pro-rata by commitment. ' +
+      'Ask for a capital call to be issued in a vehicle: split across its partners pro-rata by commitment, or with per-LP ' +
+      'amounts in lines (a per-LP call). It can collect other charges with the call and record payments already made; ' +
+      'money partners sent ahead of the call is applied to their lines, as in the app. ' +
       'Always staged, from any connection: an admin reviews the preview (each partner\'s share, the purposes, the due date ' +
       'against the LPA notice period) and approves it in the app. Give the purposes with amounts that add up to total, and ' +
       'a dueDate only if the user stated one. Once issued, preview_call_notices and publish_call_notices put the notices in ' +
@@ -211,6 +214,17 @@ export const LP_TOOL_MANIFEST: AgentToolMeta[] = [
             },
           },
         },
+        lines: {
+          type: 'array',
+          description: 'Per-LP amounts instead of the pro-rata split (a per-LP call). They must add up to total. Omit for pro-rata.',
+          items: {
+            type: 'object',
+            required: ['lp', 'amount'],
+            properties: { lp: { type: 'string', description: 'LP entity id or name.' }, amount: { type: 'number' } },
+          },
+        },
+        charges: CHARGE_SCHEMA('charge', 'Other amounts partners owe, collected with the call (posted to the account given).'),
+        payments: PAYMENT_SCHEMA,
         noticePeriodDays: { type: 'number', description: "The LPA notice period the user stated. The vehicle's recorded term is checked as well." },
         noticePeriodBasis: { type: 'string', enum: ['calendar', 'business'] },
         statedPartners: {
@@ -267,7 +281,8 @@ export const LP_TOOL_MANIFEST: AgentToolMeta[] = [
   {
     name: 'declare_distribution',
     description:
-      'Ask for a fund-wide distribution to be declared in a vehicle, split through its waterfall (or pro-rata). Always staged, ' +
+      'Ask for a fund-wide distribution to be declared in a vehicle, split through its waterfall (or pro-rata), or with ' +
+      'hand-typed per-LP amounts in lines (no waterfall, no carry lines), with optional deductions, payments already made and the K-1 character. Always staged, ' +
       'from any connection: an admin reviews the split, the GP\'s capital and carry lines, and the checks, and approves it. On ' +
       'approval the split is worked out again from the live books, and refused while a check is a blocker. Call ' +
       'preview_distribution first and show the user what it returns. Declaring posts each partner\'s capital to Distributions ' +
@@ -285,6 +300,18 @@ export const LP_TOOL_MANIFEST: AgentToolMeta[] = [
         total: { type: 'number', description: 'Fund-wide amount to distribute.' },
         description: { type: 'string' },
         method: { type: 'string', enum: ['waterfall', 'pro_rata'], description: 'Default waterfall. pro_rata only where the LPA treats this distribution that way.' },
+        lines: {
+          type: 'array',
+          description: 'Hand-typed per-LP amounts instead of a computed split: no waterfall, no carry lines. They must add up to total.',
+          items: {
+            type: 'object',
+            required: ['lp', 'amount'],
+            properties: { lp: { type: 'string', description: 'LP entity id or name.' }, amount: { type: 'number' } },
+          },
+        },
+        deductions: CHARGE_SCHEMA('deduction', 'Fees, tax withheld or an unpaid call netted off what partners are owed (posted to the account given).'),
+        payments: PAYMENT_SCHEMA,
+        character: CHARACTER_SCHEMA,
       },
     },
   },
@@ -542,7 +569,8 @@ export const LP_TOOL_MANIFEST: AgentToolMeta[] = [
       "What publishing an issued capital call's notices would do, before anything goes out: each partner's amount and share " +
       'from the register, whether their portal already holds the notice, who can open it, a link to each notice as a DRAFT PDF, ' +
       'and what is missing or wrong (wire instructions, a due date inside the LPA notice period, partners with no portal account). ' +
-      'Show the user all of it. Only if they confirm, call publish_call_notices with the previewToken.',
+      'With email, who each would be emailed to (portal account, or the contact or notice email with the PDF attached). ' +
+      'Show the user all of it. Only if they confirm, call publish_call_notices with the same inputs and the previewToken.',
     scope: 'read',
     domain: 'lp',
     accessDomain: 'lp_relations',
@@ -554,17 +582,27 @@ export const LP_TOOL_MANIFEST: AgentToolMeta[] = [
         vehicle: VEHICLE,
         callId: { type: 'string', description: 'The issued capital call, from lp_capital_calls.' },
         lpEntityIds: { type: 'array', items: { type: 'string' }, description: 'Only these partners. Omit for every partner on the call.' },
+        email: {
+          type: 'object',
+          description: 'Preview emailing them too. Omit to publish to the portal only.',
+          properties: {
+            delivery: { type: 'string', enum: ['link', 'attachment', 'both'], description: 'Default attachment.' },
+            subject: { type: 'string' },
+            message: { type: 'string' },
+          },
+        },
       },
     },
   },
   {
     name: 'publish_call_notices',
     description:
-      "Ask for an issued capital call's notices to be published to the partners' LP portals. Call preview_call_notices first, " +
-      'show the user what it returns, and call this only after they confirm, with its previewToken. Always staged, from any ' +
+      "Ask for an issued capital call's notices to be published to the partners' LP portals and, with email, emailed to them. " +
+      'Call preview_call_notices first, show the user what it returns, and call this only after they confirm, with the same ' +
+      'inputs and its previewToken. Always staged, from any ' +
       'connection. An admin approves it: from their chat with approve_action, only on their explicit yes to the staged change, ' +
-      'or in the app, opening the notices and confirming twice. Approving returns published, reused and errors. A script\'s ' +
-      'key cannot approve it. It emails no one.',
+      'or in the app, opening the notices and confirming twice. Approving returns published, reused and errors (and sent, ' +
+      'failures and skipped with email). A script\'s key cannot approve it.',
     scope: 'write',
     domain: 'lp',
     accessDomain: 'lp_relations',
@@ -577,7 +615,131 @@ export const LP_TOOL_MANIFEST: AgentToolMeta[] = [
         vehicle: VEHICLE,
         callId: { type: 'string', description: 'The issued capital call.' },
         lpEntityIds: { type: 'array', items: { type: 'string' }, description: 'Only these partners, as previewed. Omit for every partner.' },
-        previewToken: { type: 'string', description: 'The previewToken preview_call_notices returned for exactly these notices.' },
+        email: {
+          type: 'object',
+          description: 'Also email them, exactly as previewed. Omit to publish to the portal only.',
+          properties: {
+            delivery: { type: 'string', enum: ['link', 'attachment', 'both'] },
+            subject: { type: 'string' },
+            message: { type: 'string' },
+          },
+        },
+        previewToken: { type: 'string', description: 'The previewToken preview_call_notices returned for exactly these notices and this email.' },
+      },
+    },
+  },
+  {
+    name: 'preview_call_receipts',
+    description:
+      "What sending receipts for a capital call would do, before anything goes out: every funded line (received, when, what is " +
+      'still outstanding, the last receipt sent), the lines a receipt would go to (default: those where money arrived after the ' +
+      'last receipt), with email who each would be emailed to, and what is wrong. Show the user all of it. Only if they confirm, ' +
+      'call send_call_receipts with the same inputs and the previewToken.',
+    scope: 'read',
+    domain: 'lp',
+    accessDomain: 'lp_relations',
+    accessFeature: 'lp_portal',
+    inputSchema: {
+      type: 'object',
+      required: ['vehicle', 'callId'],
+      properties: {
+        vehicle: VEHICLE,
+        callId: { type: 'string', description: 'The issued capital call, from lp_capital_calls.' },
+        lineIds: { type: 'array', items: { type: 'string' }, description: 'Only these funded lines (from candidates). Omit for every line due a receipt.' },
+        email: {
+          type: 'object',
+          description: 'Preview emailing them too. Omit to file in the portal only.',
+          properties: {
+            delivery: { type: 'string', enum: ['link', 'attachment', 'both'], description: 'Default attachment.' },
+            subject: { type: 'string' },
+            message: { type: 'string' },
+          },
+        },
+      },
+    },
+  },
+  {
+    name: 'send_call_receipts',
+    description:
+      "Ask for receipts to be filed in the partners' LP portals for money received against a capital call and, with email, " +
+      'emailed to them. Call preview_call_receipts first, show the user what it returns, and call this only after they confirm, ' +
+      'with the same inputs and its previewToken. Always staged, from any connection. A person approves it: from their chat ' +
+      'with approve_action, only on their explicit yes, or in the app. A script\'s key cannot approve it.',
+    scope: 'write',
+    domain: 'lp',
+    accessDomain: 'lp_relations',
+    accessFeature: 'lp_portal',
+    stagesAs: 'send_call_receipts',
+    inputSchema: {
+      type: 'object',
+      required: ['vehicle', 'callId', 'previewToken'],
+      properties: {
+        vehicle: VEHICLE,
+        callId: { type: 'string', description: 'The issued capital call.' },
+        lineIds: { type: 'array', items: { type: 'string' }, description: 'Only these funded lines, as previewed.' },
+        email: {
+          type: 'object',
+          description: 'Also email them, exactly as previewed. Omit to file in the portal only.',
+          properties: {
+            delivery: { type: 'string', enum: ['link', 'attachment', 'both'] },
+            subject: { type: 'string' },
+            message: { type: 'string' },
+          },
+        },
+        previewToken: { type: 'string', description: 'From preview_call_receipts, for exactly these receipts and this email.' },
+      },
+    },
+  },
+  {
+    name: 'preview_lp_statements_publish',
+    description:
+      "What publishing capital account statements to the partners' LP portals would do, before anything goes out: the period " +
+      'and basis, each partner with their commitment, called and funded figures, whether their portal can show it, and what ' +
+      'blocks it (a period not closed, or a close not approved). Each statement is stored once and never changes after. Use ' +
+      'lp_statement_pdf to show one partner\'s statement first. Show the user all of it. Only if they confirm, call ' +
+      'publish_lp_statements with the same inputs and the previewToken; an admin approves that.',
+    scope: 'read',
+    domain: 'lp',
+    accessDomain: 'lp_relations',
+    accessFeature: 'lp_portal',
+    inputSchema: {
+      type: 'object',
+      required: ['vehicle'],
+      properties: {
+        vehicle: VEHICLE,
+        preset: { type: 'string', enum: ['this_quarter', 'last_quarter', 'ytd', 'prior_year', 'itd'], description: 'A period relative to today. Or give start and end.' },
+        start: { type: 'string', description: 'YYYY-MM-DD; omit for inception.' },
+        end: { type: 'string', description: 'YYYY-MM-DD.' },
+        basis: { type: 'string', enum: ['fair_value', 'cost', 'cash_only'], description: "Default: the vehicle's statement basis." },
+        lpEntityIds: { type: 'array', items: { type: 'string' }, description: 'Only these partners. Omit for every partner in the vehicle.' },
+        force: { type: 'boolean', description: 'An interim statement for a period not closed and approved. Only when the user asks for one; recorded in the audit trail.' },
+      },
+    },
+  },
+  {
+    name: 'publish_lp_statements',
+    description:
+      "Ask for capital account statements to be published to the partners' LP portals. Call preview_lp_statements_publish " +
+      'first, show the user what it returns, and call this only after they confirm, with the same inputs and its previewToken. ' +
+      'Always staged, from any connection. An admin approves it: from their chat with approve_action, only on their explicit ' +
+      'yes, or in the app. A script\'s key cannot approve it.',
+    scope: 'write',
+    domain: 'lp',
+    accessDomain: 'lp_relations',
+    accessFeature: 'lp_portal',
+    stagesAs: 'publish_lp_statements',
+    inputSchema: {
+      type: 'object',
+      required: ['vehicle', 'previewToken'],
+      properties: {
+        vehicle: VEHICLE,
+        preset: { type: 'string', enum: ['this_quarter', 'last_quarter', 'ytd', 'prior_year', 'itd'] },
+        start: { type: 'string', description: 'YYYY-MM-DD.' },
+        end: { type: 'string', description: 'YYYY-MM-DD.' },
+        basis: { type: 'string', enum: ['fair_value', 'cost', 'cash_only'] },
+        lpEntityIds: { type: 'array', items: { type: 'string' }, description: 'Only these partners, as previewed.' },
+        force: { type: 'boolean', description: 'As previewed.' },
+        previewToken: { type: 'string', description: 'From preview_lp_statements_publish, for exactly this request.' },
       },
     },
   },

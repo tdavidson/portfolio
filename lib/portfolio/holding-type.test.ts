@@ -53,7 +53,7 @@ const ALLOWLIST = new Map<string, string>([
   // company — so anything reconciling the ledger, pricing positions, or computing carry must
   // see BOTH kinds. Filtering these to companies would break the tie-outs, not tidy them.
   ['app/api/accounting/investments/route.ts', 'ledger-vs-tracker tie-out covers every position, funds included'],
-  ['app/api/accounting/deal-carry/route.ts', 'deal-by-deal carry is computed over every position, funds included'],
+  ['lib/accounting/deal-carry-load.ts', 'deal-by-deal carry is computed over every position, funds included'],
   ['lib/accounting/realized-capital.ts', 'the deal-by-deal capital base is every position the vehicle realized, funds included'],
   ['lib/accounting/fee-schedule.ts', 'a fee on invested capital is charged on every position the vehicle holds, funds included, as the deal-by-deal base reads them'],
   ['lib/accounting/fund-timeseries.ts', 'cost and value over time cover every position, funds included'],

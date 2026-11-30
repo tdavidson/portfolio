@@ -139,6 +139,11 @@ export const AGENT_TOOL_MANIFEST: AgentToolMeta[] = [
         cursor: { type: 'string', description: 'nextCursor from the previous page' },
         start: { type: 'string', description: 'ISO date; only entries on or after it' },
         end: { type: 'string', description: 'ISO date; only entries on or before it' },
+        status: { type: 'string', enum: ['draft', 'posted', 'void'], description: 'Only entries in this state. Any filter here leaves voided entries out unless status is void, as the journal page does.' },
+        search: { type: 'string', description: 'Text to find in memos, references, account names and amounts' },
+        adjusting: { type: 'boolean', description: 'true: only adjusting entries (the AJE list); false: only the rest' },
+        book: { type: 'string', enum: ['actual', 'tax'], description: 'tax lists the book-to-tax adjusting entries. Default actual.' },
+        entry_id: { type: 'string', description: 'One entry by id, with its postings' },
       },
     },
   },
@@ -157,6 +162,9 @@ export const AGENT_TOOL_MANIFEST: AgentToolMeta[] = [
         memo: { type: 'string' },
         sourceType: { type: 'string' },
         status: { type: 'string', enum: ['draft', 'posted'], description: 'default posted' },
+        reference: { type: 'string', description: 'A check, wire or invoice number (up to 80 characters)' },
+        adjusting: { type: 'boolean', description: 'Flag it as an adjusting entry (AJE)' },
+        vendor: { type: 'string', description: 'The payee: a vendor name or id from vendors' },
         postings: {
           type: 'array',
           items: {

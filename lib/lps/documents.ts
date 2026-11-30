@@ -134,3 +134,38 @@ export async function recordLpDocument(
   }
   return done({ ok: true, id: doc.id })
 }
+
+/**
+ * The fund's LP documents with their per-investor shares, newest first: fund-wide documents and
+ * those shared with an investor the caller can see, naming only those investors. The same rule as
+ * the lp_documents policy (20261007100300). Shared by api/lps/documents GET and lp_documents.
+ */
+export async function listLpDocuments(
+  admin: SupabaseClient,
+  fundId: string,
+  lp: { investorIds: string[] | null; vehicleNames: string[] | null },
+): Promise<Outcome<any[]>> {
+  const { data: docs, error } = await (admin as any)
+    .from('lp_documents')
+    .select('id, title, file_name, mime_type, size_bytes, scope, vehicle, category, doc_date, uploaded_at, lp_document_shares(lp_investor_id, lp_investors(name))')
+    .eq('fund_id', fundId)
+    .order('uploaded_at', { ascending: false })
+  if (error) return dbFail(error, 'lps-documents')
+  const visible = (id: string | null) => lp.investorIds === null || (!!id && lp.investorIds.includes(id))
+  return done(((docs as any[]) ?? [])
+    .map(d => ({ ...d, lp_document_shares: (d.lp_document_shares ?? []).filter((s: any) => visible(s.lp_investor_id)) }))
+    .filter(d => lp.investorIds === null || d.scope === 'fund'
+      || (d.lp_document_shares.length > 0 && (!d.vehicle || lp.vehicleNames === null || lp.vehicleNames.includes(d.vehicle)))))
+}
+
+/** Remove an LP document: its row, its shares and the stored file. Admin-only on both doors. */
+export async function deleteLpDocument(admin: SupabaseClient, fundId: string, id: string): Promise<Outcome<{ ok: true; title: string | null }>> {
+  if (!id) return fail(400, 'id is required')
+  const { data: doc } = await (admin as any)
+    .from('lp_documents').select('id, title, storage_path').eq('id', id).eq('fund_id', fundId).maybeSingle()
+  if (!doc) return fail(404, 'Not found')
+  await admin.storage.from(LP_DOCUMENT_BUCKET).remove([doc.storage_path]).catch(() => {})
+  const { error } = await (admin as any).from('lp_documents').delete().eq('id', id).eq('fund_id', fundId)
+  if (error) return dbFail(error, 'lps-documents')
+  return done({ ok: true as const, title: (doc.title as string | null) ?? null })
+}

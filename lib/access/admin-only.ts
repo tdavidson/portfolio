@@ -176,6 +176,26 @@ export const ADMIN_ONLY_TOOLS: Record<string, { label: string; when?: (input: an
   // is what shows it in LPs' portals. The URL tool runs directly from a chat, so its handler checks too.
   lp_document_upload_url: { label: 'upload an LP document' },
   lp_add_document: { label: 'publish an LP document' },
+
+  // As api/accounting/tax-year and k1-packages POST (ADMIN_ONLY_ROUTES above).
+  reopen_tax_year: { label: 'reopen a closed tax year' },
+  finalize_k_one_package: { label: 'finalize or amend K-1s' },
+  amend_k_one_package: { label: 'finalize or amend K-1s' },
+  deliver_k_one: { label: 'deliver K-1s to LPs' },
+
+  // As api/lps/live-report/share (the route checks the role) and api/lps/documents DELETE.
+  lp_share_live_report: { label: 'share the live LP report' },
+  lp_delete_document: { label: 'delete an LP document' },
+
+  // As api/accounting/gp-economics PUT, POST and DELETE.
+  set_gp_member_weights: { label: 'change GP economics' },
+  link_carry_payment: { label: 'change GP economics' },
+  record_carry_payment: { label: 'change GP economics' },
+  delete_carry_payment: { label: 'change GP economics' },
+
+  // As api/accounting/closings POST and DELETE.
+  add_lp_closing: { label: 'add a closing' },
+  delete_lp_closing: { label: 'delete a closing' },
 }
 
 /** Analyst write actions that are admin-only to approve (lib/pending-actions/registry.ts). */
@@ -188,6 +208,8 @@ export const ADMIN_ONLY_ACTIONS: Record<string, string> = {
   request_bank_details: 'ask LPs for bank details',
   publish_call_notices: 'publish notices to LPs',
   publish_distribution_notices: 'publish notices to LPs',
+  // As api/accounting/lp-statement/publish (ADMIN_ONLY_ROUTES above). Receipts are not admin-only there, nor here.
+  publish_lp_statements: 'publish LP statements',
   set_waterfall_terms: 'change waterfall terms',
 }
 

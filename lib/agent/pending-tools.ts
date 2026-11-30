@@ -17,7 +17,7 @@ import {
 } from '@/lib/pending-actions/service'
 import { isAssistantCredential, stageAgentRun } from './dispatch'
 import { MAX_RUN_STEPS } from './run-action'
-import { remotePublishCallNoticesExecutor, remotePublishDistributionNoticesExecutor } from './notice-publish-link'
+import { remotePublishCallNoticesExecutor, remotePublishDistributionNoticesExecutor, remotePublishLpStatementsExecutor, remoteSendCallReceiptsExecutor } from './notice-publish-link'
 import { RUN_CHECK_SCHEMA } from './run-checks'
 
 export interface PendingToolContext {
@@ -132,6 +132,8 @@ export const PENDING_TOOLS: PendingTool[] = [
       'Publishing capital call notices to LPs (publish_call_notices) is approved here too, by an admin, once they have seen ' +
       'preview_call_notices and said yes; it returns how many notices were published, reused and any errors. ' +
       'Distribution notices (publish_distribution_notices) likewise, after preview_distribution_notices; with email they are also emailed. ' +
+      'Call receipts (send_call_receipts, after preview_call_receipts) and capital account statements (publish_lp_statements, admin only, ' +
+      'after preview_lp_statements_publish) are approved here the same way. ' +
       'A long run (stage_run) pauses itself before the request\'s time limit and returns paused: true with the steps applied so ' +
       'far; call approve_action again with the same id to continue it under the approval it already has (no new yes needed).',
     scope: 'write',
@@ -144,7 +146,16 @@ export const PENDING_TOOLS: PendingTool[] = [
         // out to LPs (publish_call_notices); its function ships no Chromium, so the publish runs on a
         // route that does. A script's key supplies no executor and is refused (CONFIRM_IN_APP).
         const out = await approvePendingAction(ctx.admin, principalOf(ctx), id, isAssistantCredential(ctx.auth)
-          ? { confirmed: true, executors: { publish_call_notices: remotePublishCallNoticesExecutor(), publish_distribution_notices: remotePublishDistributionNoticesExecutor() }, origin: ctx.origin }
+          ? {
+              confirmed: true,
+              executors: {
+                publish_call_notices: remotePublishCallNoticesExecutor(),
+                publish_distribution_notices: remotePublishDistributionNoticesExecutor(),
+                send_call_receipts: remoteSendCallReceiptsExecutor(),
+                publish_lp_statements: remotePublishLpStatementsExecutor(),
+              },
+              origin: ctx.origin,
+            }
           : { origin: ctx.origin })
         if ((out as { paused?: boolean }).paused) {
           return {

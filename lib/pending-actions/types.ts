@@ -12,6 +12,8 @@ export type ActionType =
   | 'request_bank_details'
   | 'publish_call_notices'
   | 'publish_distribution_notices'
+  | 'send_call_receipts'
+  | 'publish_lp_statements'
   | 'update_portfolio_construction'
   | 'update_forecast_plan'
   | 'publish_forecast_plan'

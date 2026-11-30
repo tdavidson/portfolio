@@ -100,7 +100,7 @@ export function AnalystPendingActions({ actions, title = 'Proposed changes — a
               </span>
             ) : confirmsTwice(a.actionType) && confirming[a.id] ? (
               <div className="flex flex-wrap items-center gap-2 rounded-lg border border-warning bg-warning-subtle p-2">
-                <span className="text-xs">{confirmLine(a.preview.details)}</span>
+                <span className="text-xs">{confirmLine(a.actionType, a.preview.details)}</span>
                 <Button size="sm" onClick={() => act(a, 'approve', true)}>Yes, publish</Button>
                 <Button size="sm" variant="ghost" onClick={() => setConfirming(c => ({ ...c, [a.id]: false }))}>Cancel</Button>
               </div>
@@ -127,7 +127,7 @@ export function AnalystPendingActions({ actions, title = 'Proposed changes — a
 }
 
 /** Actions that publish to LPs: previewed per partner, and approved with a second confirmation. */
-const CONFIRM_TWICE_ACTIONS = ['publish_call_notices', 'publish_distribution_notices']
+const CONFIRM_TWICE_ACTIONS = ['publish_call_notices', 'publish_distribution_notices', 'send_call_receipts', 'publish_lp_statements']
 const confirmsTwice = (t: string) => CONFIRM_TWICE_ACTIONS.includes(t)
 
 interface NoticeFlag { code: string; severity: 'blocker' | 'warning'; message: string }
@@ -138,7 +138,15 @@ function hasBlocker(details: Record<string, unknown>): boolean {
   return ((details.flags as NoticeFlag[] | undefined) ?? []).some(f => f.severity === 'blocker')
 }
 
-function confirmLine(details: Record<string, unknown>): string {
+function confirmLine(actionType: string, details: Record<string, unknown>): string {
+  if (actionType === 'send_call_receipts') {
+    const n = ((details.receipts as unknown[] | undefined) ?? []).length
+    return `Send ${n} receipt${n === 1 ? '' : 's'} to partners now?${details.email ? ' They are emailed as well as filed in the portal.' : ''}`
+  }
+  if (actionType === 'publish_lp_statements') {
+    const n = ((details.partners as unknown[] | undefined) ?? []).length
+    return `Publish ${n} capital account statement${n === 1 ? '' : 's'} to partners' LP portals now? A published statement is stored and never changes.`
+  }
   const n = Number(details.newNotices ?? 0)
   return `Publish ${n} notice${n === 1 ? '' : 's'} to partners' LP portals now? Partners can open ${n === 1 ? 'it' : 'them'} as soon as ${n === 1 ? 'it is' : 'they are'} published.`
 }

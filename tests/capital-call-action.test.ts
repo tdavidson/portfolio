@@ -23,6 +23,13 @@ vi.mock('@/lib/accounting/capital-calls', async (importOriginal) => ({
   ...(await importOriginal<any>()),
   issueCapitalCall: issue,
 }))
+// No partner has sent money ahead of a call, so no advance is applied (lib/accounting/call-extras.ts).
+const extras = vi.hoisted(() => ({ apply: vi.fn(async () => ({ applied: new Map<string, number>() })) }))
+vi.mock('@/lib/accounting/call-extras', () => ({
+  advanceBalances: async () => new Map(),
+  applyAdvancesToCall: extras.apply,
+  postCallCharges: async () => ({ posted: 0 }),
+}))
 // The records the checks read: a 10-day LPA notice period, nothing called yet.
 vi.mock('@/lib/accounting/proposed-calls', () => ({
   loadCallFacts: async () => ({
@@ -95,6 +102,8 @@ describe('capital-call action execute', () => {
       purposes: [{ category: 'investment', amount: 100 }],
     })
     expect(out).toEqual({ callId: 'call1' })
+    // Money a partner sent ahead is applied to the new call, as the Capital calls page does.
+    expect(extras.apply).toHaveBeenCalledWith(expect.anything(), 'f1', 'V1', 'u1', expect.objectContaining({ callId: 'call1' }))
     expect(issue).toHaveBeenCalledWith(admin, 'f1', 'V1', 'u1', expect.objectContaining({ dueDate: '2026-07-15' }))
     expect(update).toHaveBeenCalledWith({ purposes: [expect.objectContaining({ category: 'investment', amount: 100 })] })
   })

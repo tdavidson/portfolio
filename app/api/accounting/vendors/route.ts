@@ -4,8 +4,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 // accounting domain (lib/access/route-domains.ts). Fund-level, not per vehicle: the same vendor
 // bills every entity of the firm.
 import { assertReadAccess, assertWriteAccess } from '@/lib/api-helpers'
-import { dbError } from '@/lib/api-error'
-import { listVendors, ensureVendor, normalizeVendorName } from '@/lib/accounting/vendors'
+import { outcomeResponse } from '@/lib/service-outcome'
+import { listVendors, saveVendor, updateVendor } from '@/lib/accounting/vendors'
 
 // GET — the fund's vendors.
 export async function GET() {
@@ -28,21 +28,7 @@ export async function POST(req: NextRequest) {
   if (gate instanceof NextResponse) return gate
 
   const body = await req.json().catch(() => ({}))
-  const name = normalizeVendorName(String(body?.name ?? ''))
-  if (!name || name.length > 120) return NextResponse.json({ error: 'A vendor name (up to 120 characters) is required' }, { status: 400 })
-
-  const vendor = await ensureVendor(admin, gate.fundId, name)
-  if (!vendor) return NextResponse.json({ error: 'Could not create the vendor' }, { status: 400 })
-
-  const patch: Record<string, unknown> = {}
-  if (typeof body.is1099Eligible === 'boolean') patch.is_1099_eligible = body.is1099Eligible
-  if (typeof body.tinOnFile === 'boolean') patch.tin_on_file = body.tinOnFile
-  if (typeof body.notes === 'string') patch.notes = body.notes.trim() || null
-  if (Object.keys(patch).length > 0) {
-    const { error } = await admin.from('vendors' as any).update(patch).eq('id', vendor.id).eq('fund_id', gate.fundId)
-    if (error) return dbError(error, 'vendors')
-  }
-  return NextResponse.json({ vendor: { ...vendor, ...(patch.is_1099_eligible !== undefined ? { is1099Eligible: patch.is_1099_eligible } : {}), ...(patch.tin_on_file !== undefined ? { tinOnFile: patch.tin_on_file } : {}) } })
+  return outcomeResponse(await saveVendor(admin, gate.fundId, body))
 }
 
 // PATCH — update a vendor. Body: { id, name?, is1099Eligible?, tinOnFile?, notes? }
@@ -55,22 +41,5 @@ export async function PATCH(req: NextRequest) {
   if (gate instanceof NextResponse) return gate
 
   const body = await req.json().catch(() => ({}))
-  const id = String(body?.id ?? '')
-  if (!id) return NextResponse.json({ error: 'id is required' }, { status: 400 })
-  const patch: Record<string, unknown> = {}
-  if (typeof body.name === 'string') {
-    const name = normalizeVendorName(body.name)
-    if (!name || name.length > 120) return NextResponse.json({ error: 'A vendor name (up to 120 characters) is required' }, { status: 400 })
-    patch.name = name
-  }
-  if (typeof body.is1099Eligible === 'boolean') patch.is_1099_eligible = body.is1099Eligible
-  if (typeof body.tinOnFile === 'boolean') patch.tin_on_file = body.tinOnFile
-  if (typeof body.notes === 'string') patch.notes = body.notes.trim() || null
-  if (Object.keys(patch).length === 0) return NextResponse.json({ error: 'Nothing to update' }, { status: 400 })
-
-  const { data, error } = await admin.from('vendors' as any).update(patch).eq('id', id).eq('fund_id', gate.fundId).select('id, name, is_1099_eligible, tin_on_file, notes').maybeSingle()
-  if (error) return dbError(error, 'vendors')
-  if (!data) return NextResponse.json({ error: 'Vendor not found' }, { status: 404 })
-  const r = data as any
-  return NextResponse.json({ vendor: { id: r.id, name: r.name, is1099Eligible: !!r.is_1099_eligible, tinOnFile: !!r.tin_on_file, notes: r.notes ?? null } })
+  return outcomeResponse(await updateVendor(admin, gate.fundId, body))
 }

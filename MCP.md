@@ -70,8 +70,8 @@ A change Claude or ChatGPT makes is **staged**, not applied. The tool comes back
 - **Or on the Approvals page** in the app, which lists the changes waiting. A member sees and decides only the changes they staged themselves; an admin sees all of them.
 - **Runs.** A fix that needs several changes can be staged as one run (`stage_run`): a title, the reason, the ordered steps and the balances that should hold afterwards. You approve it once; the steps run in order, the balances are checked, and the run can be undone where that is safe.
 - **Runs at once.** Drafts and previews (a draft journal entry, an edit to a draft, a preview of a close) and changes that write no record (an upload link) run directly, because they change nothing until a later step that does wait.
-- **Always waits.** Anything that goes out to LPs (publishing notices, sharing a letter) and capital calls wait for a person even when a script's API key asks.
-- **Admin only.** Some changes need an admin whatever a member's grants say: issuing calls and distributions, unposting or reversing posted entries, reopening periods, sending anything to LPs, finalizing K-1s and memos, and changing the fund's structure. A member can still propose one from a chat; it waits for an admin, and the member can withdraw it.
+- **Always waits.** Anything that goes out to LPs (publishing or emailing notices, call receipts, capital account statements, sharing a letter) and capital calls wait for a person even when a script's API key asks.
+- **Admin only.** Some changes need an admin whatever a member's grants say: issuing calls and distributions, unposting or reversing posted entries, reopening periods, publishing notices and statements to LPs, delivering, finalizing or amending K-1s, finalizing memos, and changing the fund's structure. A member can still propose one from a chat; it waits for an admin, and the member can withdraw it.
 - **Deletes and undoing the books** (deleting companies or LP records, voiding or unposting entries, merging) are offered only when the deployment sets `AGENT_DESTRUCTIVE_ACTIONS=true`, and then always wait for an admin.
 - **Proposals.** A member whose accounting access is *Read & propose* can put journal entries forward from a chat as drafts marked as theirs, for someone with write to post or reject.
 - **With an API key** a change runs at once, except the ones that always wait, because a script has no one to ask.
@@ -119,11 +119,12 @@ Work that takes longer than a call (the memo agent, deal research, a long compan
 [MCP-TOOLS](./MCP-TOOLS.md) lists every tool by area, generated from the code, with whether it changes anything and what happens when a chat calls it. In short:
 
 - **Portfolio**: companies, investments and marks, KPIs, company updates (pass one in chat and it goes through the same pipeline as an emailed update), fund holdings, cost transfers.
-- **Books**: accounts, the journal (post, edit drafts, reverse), bank feed and reconciliation, periods and the close, statements as of any date, the waterfall, capital calls and distributions, receipts, the QuickBooks and Carta import.
-- **LPs**: the register, commitments, capital accounts, live reports and report cards, statements on each basis, administrator figures, the portal and onboarding, letters.
+- **Books**: accounts, the journal (post, edit drafts, reverse), bank feed and reconciliation, periods and the close, statements as of any date, the waterfall, capital calls and distributions, vendors and the 1099 worksheet, LP closings, the management company and intercompany charges, the QuickBooks and Carta import.
+- **LPs**: the register, commitments, capital accounts, live reports and report cards, statements on each basis and publishing them to the portal, call and distribution notices (emailed too), call receipts, administrator figures, the portal, the LP inbox, onboarding and LP documents, letters.
+- **GP economics**: carry payments and escrow, member weights, portfolio-company fees, deal-by-deal carry.
 - **Deals and diligence**: deal flow, the data room, the checklist, the memo agent, rounds, memos.
 - **Forecast and construction**: plans, scenarios, variance, the Excel model.
-- **Tax, compliance and admin**: book-to-tax adjustments, K-1s, the compliance calendar, setup, the team.
+- **Tax, compliance and admin**: book-to-tax adjustments, the tax-year lock, K-1 packages and their delivery (e-K-1 consent included), tax forms, realized gains, the state worklist, the compliance calendar, setup, the team.
 - **Dashboards and views**: the home dashboard, portfolio, company, statements, LP and capital-call dashboards, charts, saved dashboards and custom views.
 - **Questions across the data**: for questions no named tool answers ("which companies did we invest in last year below a $20M valuation?"), the query tools filter and total the fund's own data within your access.
 - **Audit**: outside firms' activity log, and notes filed into it.
