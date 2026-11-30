@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { CheckCircle2, Download, Loader2 } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Download, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useLedgerFetch, useVehicle } from '@/components/accounting-vehicle'
 
@@ -84,6 +84,114 @@ export function DistributionSignOff({ id, signOff, onChanged }: { id: string; si
           {error && <span className="w-full text-destructive">{error}</span>}
         </div>
       )}
+    </div>
+  )
+}
+
+/** The saved check of the administrator's file, as the distributions list carries it. */
+export interface AdminCheck {
+  checkedAt: string
+  file: string
+  adminTotal: number
+  expectedTotal: number
+  tiesOut: boolean
+  counts: { error: number; warning: number; info: number }
+  findings: { severity: 'error' | 'warning' | 'info'; partner: string | null; message: string; causes?: { text: string; source: string }[] }[]
+}
+
+/**
+ * Check the administrator's distribution file against this declared distribution before anyone is
+ * paid: paste or upload the file, and see each partner's difference with its likely cause. The last
+ * check is kept with the distribution. Nothing is gated on it.
+ */
+export function DistributionAdminCheck({ id, check, onChanged }: { id: string; check: AdminCheck | null | undefined; onChanged: () => void }) {
+  const lf = useLedgerFetch()
+  const [open, setOpen] = useState(false)
+  const [csv, setCsv] = useState('')
+  const [fileName, setFileName] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [showAll, setShowAll] = useState(false)
+
+  async function run() {
+    setBusy(true); setError(null)
+    const res = await lf('/api/accounting/distributions', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'admin_check', distributionId: id, csv, file_name: fileName }),
+    })
+    const data = await res.json().catch(() => ({}))
+    setBusy(false)
+    if (!res.ok) { setError(data.error ?? 'Could not check the file'); return }
+    if (!data.saved && data.note) setError(data.note)
+    setOpen(false); setCsv(''); setFileName(null)
+    onChanged()
+  }
+
+  async function pickFile(f: File | undefined) {
+    if (!f) return
+    setFileName(f.name)
+    setCsv(await f.text())
+  }
+
+  const findings = check?.findings.filter(f => f.severity !== 'info') ?? []
+  const shown = showAll ? findings : findings.slice(0, 5)
+
+  return (
+    <div className="mt-2 text-xs space-y-1.5">
+      {check && (
+        <div className="space-y-1">
+          <div className={`flex flex-wrap items-center gap-2 ${check.tiesOut ? 'text-muted-foreground' : 'text-warning'}`}>
+            {check.tiesOut ? <CheckCircle2 className="h-3.5 w-3.5 text-success" /> : <AlertTriangle className="h-3.5 w-3.5" />}
+            <span>
+              {check.tiesOut
+                ? `The administrator's file agrees with the books, partner by partner (checked ${check.checkedAt.slice(0, 10)}).`
+                : `The administrator's file differs from the books: ${check.counts.error} error${check.counts.error === 1 ? '' : 's'}, ${check.counts.warning} warning${check.counts.warning === 1 ? '' : 's'} (checked ${check.checkedAt.slice(0, 10)}).`}
+            </span>
+          </div>
+          {shown.length > 0 && (
+            <ul className="space-y-1 pl-5 list-disc text-sm text-foreground">
+              {shown.map((f, i) => (
+                <li key={i}>
+                  {f.message}
+                  {f.causes?.map((c, j) => <div key={j} className="text-xs text-muted-foreground">Likely cause: {c.text} <span className="italic">({c.source})</span></div>)}
+                </li>
+              ))}
+            </ul>
+          )}
+          {findings.length > 5 && (
+            <button type="button" className="text-primary hover:underline" onClick={() => setShowAll(v => !v)}>
+              {showAll ? 'Show fewer' : `Show all ${findings.length}`}
+            </button>
+          )}
+        </div>
+      )}
+      {!open ? (
+        <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
+          {!check && <span>Administrator's file not checked.</span>}
+          <button type="button" className="text-primary hover:underline" onClick={() => setOpen(true)}>
+            {check ? 'Check a new file' : "Check the administrator's file"}
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <p className="text-muted-foreground">
+            A CSV with a partner column (Partner, Investor or Name) and Gross or Net. Carry, Return of capital, Preferred and Profit are checked when the file has them.
+          </p>
+          <input type="file" accept=".csv,.tsv,.txt,text/csv" onChange={e => pickFile(e.target.files?.[0])} className="text-xs" />
+          <textarea
+            value={csv}
+            onChange={e => { setCsv(e.target.value); setFileName(null) }}
+            placeholder={'Partner,Gross,Carry\nExample LP,10000.00,0'}
+            rows={4}
+            className="w-full rounded-md border border-input bg-background px-2 py-1 text-xs tabular-nums"
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" onClick={run} disabled={busy || !csv.trim()}>{busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Check'}</Button>
+            <Button size="sm" variant="ghost" onClick={() => { setOpen(false); setError(null) }} disabled={busy}>Cancel</Button>
+          </div>
+        </div>
+      )}
+      {error && <p className="text-sm text-destructive">{error}</p>}
     </div>
   )
 }

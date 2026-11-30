@@ -11,6 +11,8 @@ import { loadOnboardingReminderData } from './sources/onboarding-load'
 import { fromHeader } from './settings'
 import { listCapitalCalls } from '@/lib/accounting/capital-calls'
 import { loadDueRecurring } from '@/lib/accounting/recurring-entries'
+import { loadReconciliationStatus } from '@/lib/statement-review/status'
+import { defaultReviewDue, type AdminReviewDue } from './sources/admin-review'
 
 type QueryResult<T> = { data: T | null; error: { message: string } | null }
 
@@ -133,10 +135,13 @@ export async function loadFundReminderData(
   const due = await loadDueRecurring(admin, fundId, today)
   const recurring = due ? { entries: due.filter(e => vehicleById.has(e.vehicleId)).map(e => ({ ...e, vehicle: vehicleById.get(e.vehicleId)!, currency })) } : null
 
+  const adminReviews = await loadAdminReviewsDue(admin, fundId, today)
+
   return {
     calls: { openCalls },
     ...(fees ? { fees } : {}),
     ...(recurring?.entries.length ? { recurring } : {}),
+    ...(adminReviews.length ? { adminReviews: { reviews: adminReviews } } : {}),
     onboarding,
     compliance,
     asks: {
@@ -171,5 +176,28 @@ async function loadDueFeePeriods(db: any, fundId: string, today: string, vehicle
       id: r.id, vehicleId: r.vehicle_id, vehicle: vehicleById.get(r.vehicle_id)!, start: r.period_start, dueDate: r.due_date,
       status: r.status, total: Math.round((totals.get(r.id) ?? 0) * 100) / 100, leadDays: lead.get(r.vehicle_id) ?? 5, currency,
     })),
+  }
+}
+
+/**
+ * Vehicles with an outside administrator not yet signed off for the last quarter-end. A database
+ * without statement review reads as nothing due rather than failing the digest.
+ */
+async function loadAdminReviewsDue(admin: SupabaseClient, fundId: string, today: string): Promise<AdminReviewDue[]> {
+  try {
+    const status = await loadReconciliationStatus(admin, fundId, {}, new Date(`${today}T12:00:00Z`))
+    if ('error' in status) return []
+    const out: AdminReviewDue[] = []
+    for (const v of status.vehicles) {
+      if (v.state === 'not_expected' || v.state === 'signed_off') continue
+      out.push({
+        vehicleId: v.vehicleId, vehicle: v.vehicle, quarterEnd: status.quarterEnd, label: status.label, state: v.state,
+        openErrors: v.review?.openErrors ?? 0, openWarnings: v.review?.openWarnings ?? 0,
+        dueDate: v.lpReportingDue ?? defaultReviewDue(status.quarterEnd),
+      })
+    }
+    return out
+  } catch {
+    return []
   }
 }

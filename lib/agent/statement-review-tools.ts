@@ -46,6 +46,7 @@ function present(r: StoredReview, severity?: string) {
       status: f.status,
       ...(f.note ? { note: f.note } : {}),
       ...(f.question ? { question: f.question } : {}),
+      ...(f.causes?.length ? { likelyCauses: f.causes } : {}),
     })),
   }
 }

@@ -9,6 +9,7 @@ import { assertWriteAccess, assertReadAccess } from '@/lib/api-helpers'
 import { resolveGroupOr400 } from '@/lib/accounting/http-vehicle'
 import { declareDistribution, listDistributions, signOffDistribution } from '@/lib/accounting/distributions'
 import { previewWithChecks } from '@/lib/accounting/distribution-review'
+import { runDistributionAdminCheck } from '@/lib/accounting/distribution-admin-check-run'
 import { recordRegisterPayments } from '@/lib/accounting/register-import'
 import { postDistributionDeductions } from '@/lib/accounting/call-extras'
 import { voidDistribution } from '@/lib/accounting/distribution-void'
@@ -31,6 +32,9 @@ export async function GET(req: NextRequest) {
 //   void: { distributionId, reason, reverseDate? } → void the declaration entries (or reverse them on
 //         reverseDate when the declaration is in a closed period) and mark the register row void
 //   sign_off: { distributionId, note?, clear? } → record (or withdraw) the caller's review of the calc
+//   admin_check: { csv | rows, file_name?, distributionId | total?, asOf?, method? }
+//            → the administrator's distribution file against the books, partner by partner; kept on
+//              a declared distribution, returned only for a preview
 //   preview: { total, asOf?, method?: 'waterfall' | 'pro_rata' }
 //            → the split, writing nothing. Through the waterfall when the vehicle has carry
 //              terms (LP lines + carry lines + the tier breakdown), else pro-rata by capital.
@@ -141,6 +145,22 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(out)
   }
 
+  if (body?.action === 'admin_check') {
+    const out = await runDistributionAdminCheck(admin, gate.fundId, group, user.id, {
+      csv: body?.csv, rows: body?.rows, fileName: body?.file_name,
+      distributionId: body?.distributionId, total: body?.total, asOf: body?.asOf, method: body?.method,
+    })
+    if ('error' in out) return NextResponse.json({ error: out.error }, { status: out.status })
+    if (out.saved) {
+      await recordAudit(admin, {
+        fundId: gate.fundId, vehicleId: await vehicleIdByName(admin, gate.fundId, group), actorId: user.id,
+        action: 'distribution.admin_check', subjectType: 'distribution', subjectId: String(body?.distributionId),
+        details: { counts: out.check.counts, adminTotal: out.check.adminTotal, expectedTotal: out.check.expectedTotal },
+      })
+    }
+    return NextResponse.json(out)
+  }
+
   if (body?.action === 'void') {
     // Admin-only in effect: the declaration entries are posted, and voiding or reversing a posted
     // entry is (changeEntryState checks the role).
@@ -156,7 +176,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(out)
   }
 
-  return NextResponse.json({ error: "action must be 'preview', 'declare', 'sign_off' or 'void'" }, { status: 400 })
+  return NextResponse.json({ error: "action must be 'preview', 'declare', 'sign_off', 'admin_check' or 'void'" }, { status: 400 })
 }
 
 /** The register's own lines, per partner, for capping imported payments. */

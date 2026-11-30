@@ -40,6 +40,16 @@ export function shadowFromLedger(
       // The roll-forward carries distributions negative; a package states them positive.
       distributions: r2(-a.distributions) || 0,
       carry: r2(a.carriedInterest) || 0,
+      account: {
+        beginning: r2(a.beginning) || 0,
+        ending: r2(a.ending) || 0,
+        managementFee: r2(a.managementFees) || 0,
+        expenses: r2(a.expenses) || 0,
+        income: r2(a.operatingIncome) || 0,
+        realized: r2(a.realizedGains) || 0,
+        unrealized: r2(a.unrealizedGains) || 0,
+        other: r2(a.transfers + a.fxTranslation + a.unclassified) || 0,
+      },
     }))
   }
 

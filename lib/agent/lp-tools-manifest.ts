@@ -65,7 +65,8 @@ export const LP_TOOL_MANIFEST: AgentToolMeta[] = [
     name: 'lp_reconcile_snapshot',
     description:
       'Diff a stored snapshot against what the ledger says live, as of the snapshot date. Surfaces every LP whose figures differ, ' +
-      'plus rows present in one and not the other. This is the tool for "do our books agree with what the administrator reported".',
+      'plus rows present in one and not the other. A quick look; to check a quarter\'s administrator package and keep the result, ' +
+      'use statement_review_run (and reconciliation_status for every vehicle at once).',
     scope: 'read',
     domain: 'lp',
     inputSchema: {
@@ -304,6 +305,49 @@ export const LP_TOOL_MANIFEST: AgentToolMeta[] = [
         vehicle: VEHICLE,
         distributionId: { type: 'string', description: 'A declared distribution, from list_distributions.' },
         total: { type: 'number', description: 'For a preview: the amount to distribute.' },
+        asOf: { type: 'string', description: 'For a preview: YYYY-MM-DD. Default today.' },
+        method: { type: 'string', enum: ['waterfall', 'pro_rata'] },
+      },
+    },
+  },
+  {
+    name: 'distribution_admin_check',
+    description:
+      "Check the administrator's distribution file against the books before anyone is paid: each partner's distribution, " +
+      'carried interest and (when the file gives them) return of capital, preferred return and profit, with the likely cause ' +
+      'of each difference read from the carry terms. Pass distributionId for a declared distribution (the result is kept with ' +
+      'it), or leave it out to check against a preview at asOf (total defaults to the file\'s). Give the file as csv text, or ' +
+      'as rows. Changes no entries.',
+    scope: 'write',
+    domain: 'lp',
+    accessDomain: 'lp_capital',
+    inputSchema: {
+      type: 'object',
+      required: ['vehicle'],
+      properties: {
+        vehicle: VEHICLE,
+        distributionId: { type: 'string', description: 'A declared distribution, from list_distributions.' },
+        csv: { type: 'string', description: 'The file as CSV: a partner column (Partner, Investor or Name, or a partner id) and Gross or Net, with Carry, Return of capital, Preferred and Profit if it has them.' },
+        rows: {
+          type: 'array',
+          description: 'The file as rows instead of csv.',
+          items: {
+            type: 'object',
+            required: ['name'],
+            properties: {
+              name: { type: 'string' },
+              externalId: { type: 'string', description: "The administrator's id for the partner." },
+              amount: { type: 'number', description: 'Gross distribution to the partner, carried interest excluded.' },
+              net: { type: 'number', description: 'What is wired after deductions, when the file gives no gross.' },
+              carry: { type: 'number', description: 'Carried interest paid to this partner.' },
+              returnOfCapital: { type: 'number' },
+              preferred: { type: 'number' },
+              profit: { type: 'number' },
+            },
+          },
+        },
+        file_name: { type: 'string' },
+        total: { type: 'number', description: 'For a preview: the amount distributed. Default: the file total.' },
         asOf: { type: 'string', description: 'For a preview: YYYY-MM-DD. Default today.' },
         method: { type: 'string', enum: ['waterfall', 'pro_rata'] },
       },

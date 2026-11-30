@@ -71,7 +71,7 @@ export const allocation: Check = ({ pkg, shadow }, ctx) => {
         message: (s, e, d) => w === 0
           ? `${p.name} is allocated ${s} of ${c.label}, but the terms leave them out of it (${d} apart).`
           : `${p.name} is allocated ${s} of ${c.label}; a ${(w * 100).toFixed(2)}% share on ${basis === 'capital_balance' ? 'capital balances' : 'commitments'} is ${e} (${d} apart).`,
-        cites: citesFor(p, [`allocations.${c.key}`]),
+        cites: citesFor(p, [`allocations.${c.key}`]), line: `allocations.${c.key}`,
       })
       // Capital balances are measured from the package, not the close's own balances, so a
       // difference there is worth a look rather than an error.
