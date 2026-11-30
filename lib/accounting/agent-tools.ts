@@ -105,6 +105,10 @@ import { WATERFALL_TERMS_TOOL_MANIFEST } from '@/lib/agent/waterfall-terms-tools
 import { WATERFALL_TERMS_HANDLERS } from '@/lib/agent/waterfall-terms-tools'
 import { GP_LINK_TOOL_MANIFEST } from '@/lib/agent/gp-link-tools-manifest'
 import { GP_LINK_HANDLERS } from '@/lib/agent/gp-link-tools'
+import { TAX_TOOL_MANIFEST } from '@/lib/agent/tax-tools-manifest'
+import { TAX_HANDLERS } from '@/lib/agent/tax-tools'
+import { LP_RELATIONS_TOOL_MANIFEST } from '@/lib/agent/lp-relations-tools-manifest'
+import { LP_RELATIONS_HANDLERS } from '@/lib/agent/lp-relations-tools'
 import { ALLOCATION_TERMS_TOOL_MANIFEST } from '@/lib/agent/allocation-terms-tools-manifest'
 import { ALLOCATION_TERMS_HANDLERS } from '@/lib/agent/allocation-terms-tools'
 import { RECYCLING_TOOL_MANIFEST } from '@/lib/agent/recycling-tools-manifest'
@@ -775,6 +779,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   ...bindLedger(CREDIT_FACILITY_TOOL_MANIFEST, CREDIT_FACILITY_HANDLERS),
   ...bindLedger(ADMIN_REPORTING_TOOL_MANIFEST, ADMIN_REPORTING_HANDLERS),
   ...bindLedger(STATEMENT_REVIEW_TOOL_MANIFEST, STATEMENT_REVIEW_HANDLERS),
+  ...bindLedger(TAX_TOOL_MANIFEST, TAX_HANDLERS),
   ...bind(PORTFOLIO_TOOL_MANIFEST, PORTFOLIO_HANDLERS),
   ...bind(HOLDING_TOOL_MANIFEST, HOLDING_HANDLERS),
   ...bind(DILIGENCE_TOOL_MANIFEST, DILIGENCE_HANDLERS),
@@ -790,6 +795,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   ...bind(QUERY_TOOL_MANIFEST, QUERY_HANDLERS),
   ...bind(OPERATIONS_TOOL_MANIFEST, OPERATIONS_HANDLERS),
   ...bind(LP_PORTAL_TOOL_MANIFEST, LP_PORTAL_HANDLERS),
+  ...bind(LP_RELATIONS_TOOL_MANIFEST, LP_RELATIONS_HANDLERS),
   ...bind(RECORD_TOOL_MANIFEST, RECORD_HANDLERS),
 
   // Offered only with AGENT_DESTRUCTIVE_ACTIONS=true, and always staged for an admin (lib/agent/destructive.ts).

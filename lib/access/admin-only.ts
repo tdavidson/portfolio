@@ -176,6 +176,15 @@ export const ADMIN_ONLY_TOOLS: Record<string, { label: string; when?: (input: an
   // is what shows it in LPs' portals. The URL tool runs directly from a chat, so its handler checks too.
   lp_document_upload_url: { label: 'upload an LP document' },
   lp_add_document: { label: 'publish an LP document' },
+
+  // As api/accounting/tax-year and k1-packages POST (ADMIN_ONLY_ROUTES above).
+  reopen_tax_year: { label: 'reopen a closed tax year' },
+  finalize_k1_package: { label: 'finalize or amend K-1s' },
+  amend_k1_package: { label: 'finalize or amend K-1s' },
+
+  // As api/lps/live-report/share (the route checks the role) and api/lps/documents DELETE.
+  lp_share_live_report: { label: 'share the live LP report' },
+  lp_delete_document: { label: 'delete an LP document' },
 }
 
 /** Analyst write actions that are admin-only to approve (lib/pending-actions/registry.ts). */

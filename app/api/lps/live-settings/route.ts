@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { dbError } from '@/lib/api-error'
+import { outcomeResponse } from '@/lib/service-outcome'
+import { liveReportSettings, saveLiveReportSettings } from '@/lib/lps/live-report-settings'
 // lp_capital domain (lib/access/route-domains.ts). The middleware has already checked the caller's
 // grant for this route + method; these resolve identity and keep the demo out of writes.
 import { assertReadAccess, assertWriteAccess } from '@/lib/api-helpers'
@@ -17,12 +18,7 @@ export async function GET() {
   const gate = await assertReadAccess(admin, user.id)
   if (gate instanceof NextResponse) return gate
 
-  const { data } = await (admin as any)
-    .from('fund_settings').select('lp_report_description, lp_report_footer').eq('fund_id', gate.fundId).maybeSingle()
-  return NextResponse.json({
-    description: (data as any)?.lp_report_description ?? '',
-    footer: (data as any)?.lp_report_footer ?? '',
-  })
+  return NextResponse.json(await liveReportSettings(admin, gate.fundId))
 }
 
 export async function PUT(req: NextRequest) {
@@ -34,12 +30,5 @@ export async function PUT(req: NextRequest) {
   if (gate instanceof NextResponse) return gate
 
   const body = await req.json().catch(() => ({}))
-  const patch: Record<string, any> = {}
-  if ('description' in body) patch.lp_report_description = String(body.description ?? '').slice(0, 5000) || null
-  if ('footer' in body) patch.lp_report_footer = String(body.footer ?? '').slice(0, 5000) || null
-
-  const { error } = await (admin as any)
-    .from('fund_settings').update(patch).eq('fund_id', gate.fundId)
-  if (error) return dbError(error, 'lp-live-settings')
-  return NextResponse.json({ ok: true })
+  return outcomeResponse(await saveLiveReportSettings(admin, gate.fundId, body ?? {}))
 }

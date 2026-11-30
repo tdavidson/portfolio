@@ -4,15 +4,9 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { assertReadAccess, assertWriteAccess } from '@/lib/api-helpers'
 import { dbError } from '@/lib/api-error'
 import { rateLimit } from '@/lib/rate-limit'
-import {
-  compareLegalName,
-  currentForm,
-  defaultExpiry,
-  isTaxFormType,
-  partnerFormStatus,
-  type TaxFormRecord,
-} from '@/lib/tax/forms'
+import { defaultExpiry, isTaxFormType } from '@/lib/tax/forms'
 import { loadLpScope, lpVisible } from '@/lib/access/lp-scope'
+import { loadTaxFormStanding } from '@/lib/tax/k1-reads'
 
 // Tax forms behind each partner's K-1 — W-9 for a US person, the W-8 series for everyone else.
 //
@@ -36,67 +30,13 @@ export async function GET(req: NextRequest) {
   if (gate instanceof NextResponse) return gate
 
   const asOf = req.nextUrl.searchParams.get('asOf') ?? new Date().toISOString().slice(0, 10)
-
-  const [{ data: allEntities }, { data: forms, error }] = await Promise.all([
-    admin.from('lp_entities' as any).select('id, entity_name, investor_id').eq('fund_id', gate.fundId),
-    admin
-      .from('lp_tax_forms' as any)
-      .select('id, lp_entity_id, form_type, tin_type, tin_last4, legal_name, tax_classification, country, state, treaty_claimed, subject_to_backup_withholding, signed_date, expires_on, document_id, notes')
-      .eq('fund_id', gate.fundId),
-  ])
-  if (error) return dbError(error, 'tax-forms')
   // Only LPs with a position in one of the caller's entities.
   const lp = await loadLpScope(admin, gate)
-  const entities = ((allEntities as any[]) ?? []).filter(e => lpVisible(lp.entityIds, e.id))
-
-  const byEntity = new Map<string, any[]>()
-  for (const f of ((forms as any[]) ?? [])) {
-    const list = byEntity.get(f.lp_entity_id) ?? []
-    list.push(f)
-    byEntity.set(f.lp_entity_id, list)
+  try {
+    return NextResponse.json(await loadTaxFormStanding(admin, gate.fundId, lp.entityIds, asOf))
+  } catch (e) {
+    return dbError({ message: (e as Error).message }, 'tax-forms')
   }
-
-  const partners = ((entities as any[]) ?? []).map(e => {
-    const rows = byEntity.get(e.id) ?? []
-    const records: TaxFormRecord[] = rows.map(r => ({
-      formType: r.form_type,
-      signedDate: r.signed_date,
-      expiresOn: r.expires_on,
-      subjectToBackupWithholding: r.subject_to_backup_withholding,
-    }))
-    // The link between a form and a partner is an attachment someone made from a dropdown, and
-    // the identifying number is deliberately not stored — so the legal name on the form is the
-    // check that it landed on the right person. Reported, not enforced: an individual's form
-    // legitimately carries their own name while the partner record carries their trust.
-    const current = currentForm(rows.map((r, i) => ({
-      formType: r.form_type,
-      signedDate: r.signed_date,
-      expiresOn: r.expires_on,
-      legalName: r.legal_name as string | null,
-      index: i,
-    })))
-    return {
-      lpEntityId: e.id,
-      name: e.entity_name,
-      // The investor behind the partner, so a signed form uploaded from the tax page can be filed
-      // as that investor's document rather than a fund-wide one every LP would see.
-      investorId: (e.investor_id as string | null) ?? null,
-      status: partnerFormStatus(e.id, records, asOf),
-      nameMatch: compareLegalName(current?.legalName, e.entity_name),
-      forms: rows,
-    }
-  })
-
-  return NextResponse.json({
-    asOf,
-    partners,
-    // The count a K-1 run has to clear. Surfaced here so the gap is answerable in one place
-    // rather than discovered one partner at a time.
-    blocked: partners.filter(p => p.status.blocker).length,
-    // Forms whose name disagrees with the partner they are filed against. Not blockers — a
-    // prompt to look before a K-1 goes out under the wrong certification.
-    nameMismatches: partners.filter(p => p.nameMatch === 'differs').length,
-  })
 }
 
 // POST — record a form. Supersedes rather than replaces: re-certification is a new row.

@@ -7,11 +7,10 @@ import { rateLimit } from '@/lib/rate-limit'
 import {
   DEFAULT_CONSENT_DISCLOSURE,
   activeConsent,
-  planDelivery,
-  type ConsentRecord,
 } from '@/lib/tax/delivery'
 import { assertK1PackageVisible } from '@/lib/accounting/vehicle-visibility'
 import { loadLpScope, lpVisible } from '@/lib/access/lp-scope'
+import { k1PackageRow, loadK1DeliveryPlan } from '@/lib/tax/k1-reads'
 
 // Furnishing a package's K-1s, and the consent that makes electronic furnishing valid.
 //
@@ -52,48 +51,9 @@ export async function GET(req: NextRequest) {
   const hiddenPackage = await assertK1PackageVisible(admin, gate, packageId)
   if (hiddenPackage) return hiddenPackage
 
-  const { data: pkg } = await admin
-    .from('k1_packages' as any)
-    .select('id, status, tax_year, version')
-    .eq('fund_id', gate.fundId)
-    .eq('id', packageId)
-    .maybeSingle()
+  const pkg = await k1PackageRow(admin, gate.fundId, packageId)
   if (!pkg) return NextResponse.json({ error: 'Package not found' }, { status: 404 })
-
-  const [{ data: partnerRows }, { data: consents }, { data: deliveries }] = await Promise.all([
-    admin.from('k1_partners' as any).select('lp_entity_id').eq('fund_id', gate.fundId).eq('package_id', packageId),
-    admin.from('k1_delivery_consents' as any).select('id, lp_entity_id, status, consented_at').eq('fund_id', gate.fundId),
-    admin.from('k1_deliveries' as any).select('lp_entity_id, method, delivered_at, first_accessed_at').eq('fund_id', gate.fundId).eq('package_id', packageId),
-  ])
-
-  const entityIds = ((partnerRows as any[]) ?? []).map(p => p.lp_entity_id)
-  const { data: entities } = await admin
-    .from('lp_entities' as any)
-    .select('id, entity_name')
-    .eq('fund_id', gate.fundId)
-    .in('id', entityIds.length > 0 ? entityIds : ['00000000-0000-0000-0000-000000000000'])
-  const nameById = new Map(((entities as any[]) ?? []).map(e => [e.id as string, e.entity_name as string]))
-
-  const plan = planDelivery({
-    partners: entityIds.map(id => ({ lpEntityId: id, name: nameById.get(id) ?? id })),
-    consents: ((consents as any[]) ?? []).map(c => ({
-      id: c.id,
-      lpEntityId: c.lp_entity_id,
-      status: c.status,
-      consentedAt: c.consented_at,
-    })) as ConsentRecord[],
-    delivered: new Set(((deliveries as any[]) ?? []).map(d => d.lp_entity_id as string)),
-  })
-
-  return NextResponse.json({
-    packageId,
-    packageStatus: (pkg as any).status,
-    taxYear: (pkg as any).tax_year,
-    version: (pkg as any).version,
-    ...plan,
-    deliveries: deliveries ?? [],
-    disclosure: DEFAULT_CONSENT_DISCLOSURE,
-  })
+  return NextResponse.json(await loadK1DeliveryPlan(admin, gate.fundId, pkg))
 }
 
 export async function POST(req: NextRequest) {

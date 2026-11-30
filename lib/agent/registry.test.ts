@@ -67,12 +67,13 @@ describe('agent tool registry', () => {
     expect(writable.map(t => t.name).sort()).toEqual([
       'declare_distribution', 'distribution_admin_check', 'distribution_sign_off', 'issue_capital_call', 'lp_add_document', 'lp_announce', 'lp_authorized_user_add', 'lp_authorized_user_remove',
       'lp_change_request_decide', 'lp_correct_commitment', 'lp_create_entity', 'lp_create_investor', 'lp_create_letter', 'lp_delete_commitment',
-      'lp_delete_entity', 'lp_delete_investor', 'lp_document_upload_url', 'lp_draft_letter', 'lp_import_letter', 'lp_letter_add_chart', 'lp_letter_profile_save', 'lp_merge_entities', 'lp_merge_investors',
+      'lp_delete_document', 'lp_delete_entity', 'lp_delete_investor', 'lp_document_upload_url', 'lp_draft_letter', 'lp_import_letter', 'lp_letter_add_chart', 'lp_letter_profile_save', 'lp_merge_entities', 'lp_merge_investors',
+      'lp_message_reply', 'lp_message_status', 'lp_onboarding_request', 'lp_onboarding_review', 'lp_onboarding_set_kinds',
       'lp_portal_account_status', 'lp_portal_invite', 'lp_portal_invite_bulk', 'lp_portal_resend_invite', 'lp_portal_settings',
       'lp_portal_unlink', 'lp_proposed_call_approve', 'lp_proposed_call_discard', 'lp_proposed_call_propose',
-      'lp_proposed_call_revise', 'lp_record_commitment', 'lp_send_item', 'lp_share_letter', 'lp_update_entity',
+      'lp_proposed_call_revise', 'lp_record_commitment', 'lp_send_item', 'lp_share_letter', 'lp_share_live_report', 'lp_update_entity',
       'lp_update_investor', 'lp_update_profile', 'lp_write_letter',
-      'publish_call_notices', 'publish_distribution_notices', 'request_bank_details', 'test_notice_email', 'void_distribution',
+      'publish_call_notices', 'publish_distribution_notices', 'request_bank_details', 'set_lp_live_report_settings', 'test_notice_email', 'void_distribution',
     ])
     // What goes out to LPs is staged from any credential and approved in the app, gated like the
     // notices publish route.
@@ -98,7 +99,7 @@ describe('agent tool registry', () => {
     const destructive = AGENT_TOOLS.filter(t => t.destructive)
     expect(destructive.map(t => t.name).sort()).toEqual([
       'clear_fund_register', 'delete_company', 'delete_fund_holding', 'delete_inactive_company_accounts', 'delete_lp_positions',
-      'diligence_delete_deal', 'lp_delete_commitment', 'lp_delete_entity', 'lp_delete_investor',
+      'diligence_delete_deal', 'lp_delete_commitment', 'lp_delete_document', 'lp_delete_entity', 'lp_delete_investor',
       'lp_merge_entities', 'lp_merge_investors', 'merge_companies', 'merge_vehicles', 'remove_member', 'reverse_entry', 'unpost_entry', 'void_entry',
     ])
     for (const t of destructive) {

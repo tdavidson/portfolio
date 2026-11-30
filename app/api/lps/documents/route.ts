@@ -2,10 +2,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { assertWriteAccess, assertReadAccess } from '@/lib/api-helpers'
-import { dbError } from '@/lib/api-error'
-import { recordLpDocument } from '@/lib/lps/documents'
+import { deleteLpDocument, listLpDocuments, recordLpDocument } from '@/lib/lps/documents'
 import { outcomeResponse } from '@/lib/service-outcome'
-import { loadLpScope, lpVisible } from '@/lib/access/lp-scope'
+import { loadLpScope } from '@/lib/access/lp-scope'
 
 /**
  * Admin-only LP document management (gap 2).
@@ -28,20 +27,9 @@ export async function GET() {
   const access = await assertReadAccess(admin, user.id)
   if (access instanceof NextResponse) return access
 
-  const { data: docs, error } = await (admin as any)
-    .from('lp_documents')
-    .select('id, title, file_name, mime_type, size_bytes, scope, vehicle, category, doc_date, uploaded_at, lp_document_shares(lp_investor_id, lp_investors(name))')
-    .eq('fund_id', access.fundId)
-    .order('uploaded_at', { ascending: false })
-  if (error) return dbError(error, 'lps-documents')
-  // Fund-wide documents, and those shared with an investor the caller can see — naming only those
-  // investors. Same rule as the lp_documents policy (20261007100300).
+  // Fund-wide documents, and those shared with an investor the caller can see (lib/lps/documents.ts).
   const lp = await loadLpScope(admin, access)
-  const documents = ((docs as any[]) ?? [])
-    .map(d => ({ ...d, lp_document_shares: (d.lp_document_shares ?? []).filter((s: any) => lpVisible(lp.investorIds, s.lp_investor_id)) }))
-    .filter(d => lp.investorIds === null || d.scope === 'fund'
-      || (d.lp_document_shares.length > 0 && (!d.vehicle || lp.scope.vehicleNames === null || lp.scope.vehicleNames.includes(d.vehicle))))
-  return NextResponse.json({ documents })
+  return outcomeResponse(await listLpDocuments(admin, access.fundId, { investorIds: lp.investorIds, vehicleNames: lp.scope.vehicleNames }), documents => ({ documents }))
 }
 
 export async function POST(req: NextRequest) {
@@ -72,12 +60,5 @@ export async function DELETE(req: NextRequest) {
   const id = new URL(req.url).searchParams.get('id') ?? ''
   if (!id) return NextResponse.json({ error: 'id is required' }, { status: 400 })
 
-  const { data: doc } = await (admin as any)
-    .from('lp_documents').select('id, storage_path').eq('id', id).eq('fund_id', writeCheck.fundId).maybeSingle()
-  if (!doc) return NextResponse.json({ error: 'Not found' }, { status: 404 })
-
-  await admin.storage.from('lp-documents').remove([doc.storage_path]).catch(() => {})
-  const { error } = await (admin as any).from('lp_documents').delete().eq('id', id).eq('fund_id', writeCheck.fundId)
-  if (error) return dbError(error, 'lps-documents')
-  return NextResponse.json({ ok: true })
+  return outcomeResponse(await deleteLpDocument(admin, writeCheck.fundId, id), () => ({ ok: true }))
 }
