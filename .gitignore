@@ -74,3 +74,6 @@ scripts/*.local.json
 
 # Written by npm run upgrade -- --apply; paste it into the SQL editor, then delete it.
 upgrade-*.sql
+
+# Replies and summaries from npm run evals.
+evals/results/
