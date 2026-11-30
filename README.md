@@ -69,7 +69,7 @@ Portfolio is built for funds that carry real reporting obligations without a bac
 
 All screenshots show the demo's sample fund. [Try it yourself](https://www.hemrock.com/demo), no signup required.
 
-| Fund overview | Company |
+| **Fund overview** | **Company** |
 |---|---|
 | ![Fund overview with committed, called, NAV, net TVPI and net IRR above cash-flow and asset charts](public/screenshots/fund.png) | ![A portfolio company with its AI summary and KPI charts from forwarded updates](public/screenshots/company.png) |
 | **Capital accounts** | **LP report card** |
