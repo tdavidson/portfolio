@@ -1,3 +1,4 @@
+import { CHARGE_SCHEMA, PAYMENT_SCHEMA } from '@/lib/pending-actions/register-extras-schema'
 import { FORECASTING_PRINCIPLES } from '@/lib/forecast/principles'
 import type { Domain } from '@/lib/access/domains'
 import type { FeatureKey } from '@/lib/types/features'
@@ -178,6 +179,8 @@ export const WRITE_ACTIONS: Record<ActionType, WriteAction> = {
             properties: { lp: { type: 'string', description: 'LP entity id or name.' }, amount: { type: 'number' } },
           },
         },
+        charges: CHARGE_SCHEMA('charge', 'Other amounts partners owe, collected with the call (posted to the account given).'),
+        payments: PAYMENT_SCHEMA,
         noticePeriodDays: { type: 'number', description: 'The LPA notice period the user stated. The vehicle\'s recorded term is checked as well.' },
         noticePeriodBasis: { type: 'string', enum: ['calendar', 'business'] },
         statedPartners: {
@@ -223,6 +226,8 @@ export const WRITE_ACTIONS: Record<ActionType, WriteAction> = {
             properties: { lp: { type: 'string', description: 'LP entity id or name.' }, amount: { type: 'number' } },
           },
         },
+        deductions: CHARGE_SCHEMA('deduction', 'Fees, tax withheld or an unpaid call netted off what partners are owed (posted to the account given).'),
+        payments: PAYMENT_SCHEMA,
       },
     },
     preview: previewDeclareDistribution,

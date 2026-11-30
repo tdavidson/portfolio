@@ -15,6 +15,7 @@
 // diffs the two. A single `get_lp_numbers` tool would have to choose, and would be wrong
 // half the time without saying so.
 
+import { CHARGE_SCHEMA, PAYMENT_SCHEMA } from '@/lib/pending-actions/register-extras-schema'
 import type { AgentToolMeta } from '@/lib/accounting/agent-tools-manifest'
 
 const VEHICLE = { type: 'string', description: 'The vehicle (portfolio_group) — e.g. the fund or an SPV. Use list_vehicles to see them.' }
@@ -177,7 +178,8 @@ export const LP_TOOL_MANIFEST: AgentToolMeta[] = [
     name: 'issue_capital_call',
     description:
       'Ask for a capital call to be issued in a vehicle: split across its partners pro-rata by commitment, or with per-LP ' +
-      'amounts in lines (a per-LP call). ' +
+      'amounts in lines (a per-LP call). It can collect other charges with the call and record payments already made; ' +
+      'money partners sent ahead of the call is applied to their lines, as in the app. ' +
       'Always staged, from any connection: an admin reviews the preview (each partner\'s share, the purposes, the due date ' +
       'against the LPA notice period) and approves it in the app. Give the purposes with amounts that add up to total, and ' +
       'a dueDate only if the user stated one. Once issued, preview_call_notices and publish_call_notices put the notices in ' +
@@ -221,6 +223,8 @@ export const LP_TOOL_MANIFEST: AgentToolMeta[] = [
             properties: { lp: { type: 'string', description: 'LP entity id or name.' }, amount: { type: 'number' } },
           },
         },
+        charges: CHARGE_SCHEMA('charge', 'Other amounts partners owe, collected with the call (posted to the account given).'),
+        payments: PAYMENT_SCHEMA,
         noticePeriodDays: { type: 'number', description: "The LPA notice period the user stated. The vehicle's recorded term is checked as well." },
         noticePeriodBasis: { type: 'string', enum: ['calendar', 'business'] },
         statedPartners: {
@@ -278,7 +282,7 @@ export const LP_TOOL_MANIFEST: AgentToolMeta[] = [
     name: 'declare_distribution',
     description:
       'Ask for a fund-wide distribution to be declared in a vehicle, split through its waterfall (or pro-rata), or with ' +
-      'hand-typed per-LP amounts in lines (no waterfall, no carry lines). Always staged, ' +
+      'hand-typed per-LP amounts in lines (no waterfall, no carry lines), with optional deductions and payments already made. Always staged, ' +
       'from any connection: an admin reviews the split, the GP\'s capital and carry lines, and the checks, and approves it. On ' +
       'approval the split is worked out again from the live books, and refused while a check is a blocker. Call ' +
       'preview_distribution first and show the user what it returns. Declaring posts each partner\'s capital to Distributions ' +
@@ -305,6 +309,8 @@ export const LP_TOOL_MANIFEST: AgentToolMeta[] = [
             properties: { lp: { type: 'string', description: 'LP entity id or name.' }, amount: { type: 'number' } },
           },
         },
+        deductions: CHARGE_SCHEMA('deduction', 'Fees, tax withheld or an unpaid call netted off what partners are owed (posted to the account given).'),
+        payments: PAYMENT_SCHEMA,
       },
     },
   },

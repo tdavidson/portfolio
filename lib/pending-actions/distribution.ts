@@ -5,6 +5,9 @@ import { previewWithChecks, ISO_DATE } from '@/lib/accounting/distribution-revie
 import { voidDistribution, voidDistributionPlan } from '@/lib/accounting/distribution-void'
 import { mayTouchInvestments } from '@/lib/accounting/investment-access'
 import { loadEntityNames } from '@/lib/accounting/load'
+import { postDistributionDeductions } from '@/lib/accounting/call-extras'
+import { recordRegisterPayments } from '@/lib/accounting/register-import'
+import { describeCharges, describePayments, linesMap, partnerResolver, resolveCharges, resolvePayments, type ChargeRef, type PaymentRef } from './register-extras'
 
 export interface DeclareDistributionActionInput {
   vehicle?: string
@@ -19,6 +22,36 @@ export interface DeclareDistributionActionInput {
    * no carry lines. They must add up to total.
    */
   lines?: { lp: string; amount: number }[] | null
+  /** Fees, tax withheld or an unpaid call netted off — taken from what each partner is owed. */
+  deductions?: ChargeRef[] | null
+  /** What has already been paid out to each partner (an imported register). */
+  payments?: PaymentRef[] | null
+}
+
+async function extrasOf(deps: ActionDeps, group: string, input: DeclareDistributionActionInput) {
+  const partners = await partnerResolver(deps.admin, deps.fundId, group)
+  return {
+    partners,
+    deductions: await resolveCharges(deps.admin, deps.fundId, group, partners, input.deductions, 'deduction'),
+    payments: resolvePayments(partners, input.payments),
+  }
+}
+
+/** After the declare, as the Capital accounts page does: deductions, then imported payments. */
+async function postExtras(deps: ActionDeps, group: string, distributionId: string, date: string, lines: { lpEntityId: string; amount: number }[], x: Awaited<ReturnType<typeof extrasOf>>) {
+  const extras: Record<string, unknown> = {}
+  const byLp = linesMap(lines)
+  if (x.deductions.length > 0) {
+    const d = await postDistributionDeductions(deps.admin, deps.fundId, group, deps.userId, { distributionId, date, lines: byLp, deductions: x.deductions })
+    Object.assign(extras, 'error' in d ? { deductionsError: d.error } : { deductionsPosted: d.posted })
+  }
+  if (x.payments.length > 0) {
+    const paid = await recordRegisterPayments(deps.admin, deps.fundId, group, deps.userId, {
+      kind: 'distribution', registerId: distributionId, registerDate: date, lines: byLp, payments: x.payments,
+    })
+    Object.assign(extras, 'error' in paid ? { paymentsError: paid.error } : { paymentsPosted: paid.posted })
+  }
+  return extras
 }
 
 /** The caller's hand-typed lines resolved to this vehicle's partners, or null for a computed split. */
@@ -60,6 +93,8 @@ export async function previewDeclareDistribution(deps: ActionDeps, input: Declar
   const { total, method } = validate(input)
   const group = await resolveVehicle(deps.admin, deps.fundId, input.vehicle, { access: deps.access })
   const manual = await manualLines(deps, group, input, total)
+  const x = await extrasOf(deps, group, input)
+  const extraDetails = { deductions: describeCharges(x.deductions, x.partners), payments: describePayments(x.payments, x.partners) }
   if (manual) {
     return {
       summary: `Declare a ${total} distribution in ${group} on ${input.distributionDate}, with hand-typed per-LP amounts`,
@@ -71,6 +106,7 @@ export async function previewDeclareDistribution(deps: ActionDeps, input: Declar
         method: 'manual',
         perPartner: manual.lines.map(l => ({ partner: manual.names.get(l.lpEntityId) ?? l.lpEntityId, line: 'distribution', amount: l.amount })),
         note: 'Hand-typed lines: no waterfall, no carried interest lines.',
+        ...extraDetails,
       },
     }
   }
@@ -94,6 +130,7 @@ export async function previewDeclareDistribution(deps: ActionDeps, input: Declar
       suggestedCharacter: p.suggestedCharacter,
       missing: p.checks.missing,
       flags: p.checks.flags,
+      ...extraDetails,
     },
   }
 }
@@ -103,10 +140,11 @@ export async function previewDeclareDistribution(deps: ActionDeps, input: Declar
  * refuse what the checks call a blocker, and declare through the same path the Capital accounts
  * page uses, with the waterfall's tiers, per-line breakdown and suggested character.
  */
-export async function executeDeclareDistribution(deps: ActionDeps, input: DeclareDistributionActionInput): Promise<{ distributionId: string }> {
+export async function executeDeclareDistribution(deps: ActionDeps, input: DeclareDistributionActionInput): Promise<{ distributionId: string } & Record<string, unknown>> {
   const { total, method } = validate(input)
   const group = await resolveVehicle(deps.admin, deps.fundId, input.vehicle, { access: deps.access })
   const manual = await manualLines(deps, group, input, total)
+  const x = await extrasOf(deps, group, input)
   if (manual) {
     const result = await declareDistribution(deps.admin, deps.fundId, group, deps.userId, {
       requestKey: `agent:${deps.userId}:${group}:${input.distributionDate}:${total}:manual`.slice(0, 100),
@@ -117,7 +155,7 @@ export async function executeDeclareDistribution(deps: ActionDeps, input: Declar
       splitMethod: 'manual',
     })
     if ('error' in result) throw new Error(result.error)
-    return { distributionId: result.distributionId }
+    return { distributionId: result.distributionId, ...(await postExtras(deps, group, result.distributionId, input.distributionDate, manual.lines, x)) }
   }
   const p = await previewWithChecks(deps.admin, deps.fundId, group, total, input.distributionDate, method)
   const blockers = p.checks.flags.filter(f => f.severity === 'blocker')
@@ -138,7 +176,7 @@ export async function executeDeclareDistribution(deps: ActionDeps, input: Declar
     character: waterfall ? p.suggestedCharacter : undefined,
   })
   if ('error' in result) throw new Error(result.error)
-  return { distributionId: result.distributionId }
+  return { distributionId: result.distributionId, ...(await postExtras(deps, group, result.distributionId, input.distributionDate, p.lines, x)) }
 }
 
 export interface VoidDistributionActionInput {

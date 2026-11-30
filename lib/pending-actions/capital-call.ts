@@ -4,6 +4,9 @@ import { loadOwnership, loadEntityNames } from '@/lib/accounting/load'
 import { resolveVehicle } from '@/lib/accounting/agent-tools'
 import { checkCapitalCall, normalizePurposes, type CallPurpose, type NoticePeriodBasis, type StatedPartner } from '@/lib/accounting/capital-call-check'
 import { loadCallFacts } from '@/lib/accounting/proposed-calls'
+import { advanceBalances, applyAdvancesToCall, postCallCharges } from '@/lib/accounting/call-extras'
+import { recordRegisterPayments } from '@/lib/accounting/register-import'
+import { describeCharges, describePayments, linesMap, partnerResolver, resolveCharges, resolvePayments, type ChargeRef, type PaymentRef } from './register-extras'
 
 export interface IssueCapitalCallInput {
   vehicle?: string
@@ -24,6 +27,10 @@ export interface IssueCapitalCallInput {
    * them (scope per_lp). They must add up to total.
    */
   lines?: { lp: string; amount: number }[] | null
+  /** Other amounts partners owe, collected with the call (to an income or expense account by code). */
+  charges?: ChargeRef[] | null
+  /** What partners have already paid against their lines (an imported register). */
+  payments?: PaymentRef[] | null
 }
 
 const roundCents = (n: number) => Math.round(n * 100) / 100
@@ -110,6 +117,14 @@ export async function previewIssueCapitalCall(deps: ActionDeps, input: IssueCapi
     checkInput(deps, group, input),
   ])
   const checked = withLineChecks(rawChecked, explicit)
+  const partners = await partnerResolver(deps.admin, deps.fundId, group)
+  const charges = await resolveCharges(deps.admin, deps.fundId, group, partners, input.charges, 'charge')
+  const payments = resolvePayments(partners, input.payments)
+  // Money partners sent ahead of the call meets their lines first, as the Capital calls page does.
+  const advances = await advanceBalances(deps.admin, deps.fundId, group)
+  const advancesApplied = lines
+    .map(l => ({ partner: partners.nameOf(l.lpEntityId), amount: Math.round(Math.min(l.amount, advances.get(l.lpEntityId) ?? 0) * 100) / 100 }))
+    .filter(a => a.amount > 0.005)
   const commitmentByLp = new Map(owners.map(o => [o.lpEntityId, o.commitment]))
   const perLp = lines.map(l => ({
     lp: names.get(l.lpEntityId) ?? l.lpEntityId,
@@ -124,6 +139,7 @@ export async function previewIssueCapitalCall(deps: ActionDeps, input: IssueCapi
       vehicle: group, callDate: input.callDate, scope: explicit ? 'per_lp' : 'fund_wide', dueDate: input.dueDate ?? null, total, perLp,
       purposes: checked.purposes, earliestDueDate: checked.earliestDueDate,
       missing: checked.missing, flags: checked.flags,
+      charges: describeCharges(charges, partners), advancesApplied, payments: describePayments(payments, partners),
     },
   }
 }
@@ -135,10 +151,13 @@ export async function previewIssueCapitalCall(deps: ActionDeps, input: IssueCapi
  * call a blocker (purposes that don't add up, a due date before the call, more than an LP has
  * left uncalled); warnings were the approver's to read in the preview.
  */
-export async function executeIssueCapitalCall(deps: ActionDeps, input: IssueCapitalCallInput): Promise<{ callId: string }> {
+export async function executeIssueCapitalCall(deps: ActionDeps, input: IssueCapitalCallInput): Promise<{ callId: string } & Record<string, unknown>> {
   const group = await resolveVehicle(deps.admin, deps.fundId, input.vehicle, { access: deps.access })
   const explicit = await explicitLines(deps, group, input)
   const checked = withLineChecks(await checkInput(deps, group, input), explicit)
+  const partners = await partnerResolver(deps.admin, deps.fundId, group)
+  const charges = await resolveCharges(deps.admin, deps.fundId, group, partners, input.charges, 'charge')
+  const payments = resolvePayments(partners, input.payments)
   const blockers = checked.flags.filter(f => f.severity === 'blocker')
   if (blockers.length > 0) throw new Error(blockers.map(f => f.message).join(' '))
   // Per-LP lines are the caller's; a pro-rata split is recomputed from live commitments.
@@ -155,5 +174,21 @@ export async function executeIssueCapitalCall(deps: ActionDeps, input: IssueCapi
   if (purposes.length > 0) {
     await (deps.admin as any).from('capital_calls').update({ purposes }).eq('id', result.callId).eq('fund_id', deps.fundId)
   }
-  return { callId: result.callId }
+  // As the Capital calls page's issue: the call stands either way; anything that cannot be posted
+  // after it is reported, and each step is idempotent, so retrying finishes what is left.
+  const extras: Record<string, unknown> = {}
+  const byLp = linesMap(lines)
+  if (charges.length > 0) {
+    const c = await postCallCharges(deps.admin, deps.fundId, group, deps.userId, { callId: result.callId, callDate: input.callDate, charges })
+    Object.assign(extras, 'error' in c ? { chargesError: c.error } : { chargesPosted: c.posted })
+  }
+  const adv = await applyAdvancesToCall(deps.admin, deps.fundId, group, deps.userId, { callId: result.callId, callDate: input.callDate, lines: byLp })
+  Object.assign(extras, 'error' in adv ? { advancesError: adv.error } : { advancesApplied: Object.fromEntries(adv.applied) })
+  if (payments.length > 0) {
+    const paid = await recordRegisterPayments(deps.admin, deps.fundId, group, deps.userId, {
+      kind: 'call', registerId: result.callId, registerDate: input.callDate, lines: byLp, payments,
+    })
+    Object.assign(extras, 'error' in paid ? { paymentsError: paid.error } : { paymentsPosted: paid.posted })
+  }
+  return { callId: result.callId, ...extras }
 }
