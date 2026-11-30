@@ -176,7 +176,8 @@ export const LP_TOOL_MANIFEST: AgentToolMeta[] = [
   {
     name: 'issue_capital_call',
     description:
-      'Ask for a fund-wide capital call to be issued in a vehicle, split across its partners pro-rata by commitment. ' +
+      'Ask for a capital call to be issued in a vehicle: split across its partners pro-rata by commitment, or with per-LP ' +
+      'amounts in lines (a per-LP call). ' +
       'Always staged, from any connection: an admin reviews the preview (each partner\'s share, the purposes, the due date ' +
       'against the LPA notice period) and approves it in the app. Give the purposes with amounts that add up to total, and ' +
       'a dueDate only if the user stated one. Once issued, preview_call_notices and publish_call_notices put the notices in ' +
@@ -209,6 +210,15 @@ export const LP_TOOL_MANIFEST: AgentToolMeta[] = [
               basis: { type: 'string', description: 'Management fee: rate, base and period, as the user stated them. Never invented.' },
               date: { type: 'string', description: 'YYYY-MM-DD the money is needed for this purpose, e.g. a closing.' },
             },
+          },
+        },
+        lines: {
+          type: 'array',
+          description: 'Per-LP amounts instead of the pro-rata split (a per-LP call). They must add up to total. Omit for pro-rata.',
+          items: {
+            type: 'object',
+            required: ['lp', 'amount'],
+            properties: { lp: { type: 'string', description: 'LP entity id or name.' }, amount: { type: 'number' } },
           },
         },
         noticePeriodDays: { type: 'number', description: "The LPA notice period the user stated. The vehicle's recorded term is checked as well." },
@@ -267,7 +277,8 @@ export const LP_TOOL_MANIFEST: AgentToolMeta[] = [
   {
     name: 'declare_distribution',
     description:
-      'Ask for a fund-wide distribution to be declared in a vehicle, split through its waterfall (or pro-rata). Always staged, ' +
+      'Ask for a fund-wide distribution to be declared in a vehicle, split through its waterfall (or pro-rata), or with ' +
+      'hand-typed per-LP amounts in lines (no waterfall, no carry lines). Always staged, ' +
       'from any connection: an admin reviews the split, the GP\'s capital and carry lines, and the checks, and approves it. On ' +
       'approval the split is worked out again from the live books, and refused while a check is a blocker. Call ' +
       'preview_distribution first and show the user what it returns. Declaring posts each partner\'s capital to Distributions ' +
@@ -285,6 +296,15 @@ export const LP_TOOL_MANIFEST: AgentToolMeta[] = [
         total: { type: 'number', description: 'Fund-wide amount to distribute.' },
         description: { type: 'string' },
         method: { type: 'string', enum: ['waterfall', 'pro_rata'], description: 'Default waterfall. pro_rata only where the LPA treats this distribution that way.' },
+        lines: {
+          type: 'array',
+          description: 'Hand-typed per-LP amounts instead of a computed split: no waterfall, no carry lines. They must add up to total.',
+          items: {
+            type: 'object',
+            required: ['lp', 'amount'],
+            properties: { lp: { type: 'string', description: 'LP entity id or name.' }, amount: { type: 'number' } },
+          },
+        },
       },
     },
   },

@@ -327,7 +327,7 @@ LP identities, commitments, capital accounts, snapshots, the live report. Anyone
 | `capital_accounts` |  |  | Per-LP capital-account roll-forward (beginning, contributions, distributions, fees, gains, ending) plus fund NAV. |
 | `capital_settlements` |  |  | The money that has moved against a vehicle's capital calls (kind call) or distributions (kind distribution), by partner and date, and the settlement decisions already recorded: who has paid, and wh... |
 | `credit_facilities` |  |  | A vehicle's credit facilities (subscription lines and other borrowing): each one's kind, lender, size and dates, what is drawn, repaid and outstanding, interest and fees paid, what is left to draw,... |
-| `declare_distribution` | Yes | Always waits for a person, even from a script | Ask for a fund-wide distribution to be declared in a vehicle, split through its waterfall (or pro-rata). |
+| `declare_distribution` | Yes | Always waits for a person, even from a script | Ask for a fund-wide distribution to be declared in a vehicle, split through its waterfall (or pro-rata), or with hand-typed per-LP amounts in lines (no waterfall, no carry lines). |
 | `delete_lp_positions` | Yes | Admin approves; only offered when the deployment turns deletes on | Delete a whole dated set of LP positions (one as-of column) from a capital-tracking vehicle: every LP's commitment, called capital, distributions and NAV on that date. |
 | `distribution_admin_check` | Yes | Waits for approval | Check the administrator's distribution file against the books before anyone is paid: each partner's distribution, carried interest and (when the file gives them) return of capital, preferred return... |
 | `distribution_payout_sheet` |  |  | The payout sheet for a declared distribution, by link (Excel): each partner's capital and carry, gross, deductions, net, paid and left to pay, with their verified bank details in full, and what to ... |
@@ -335,7 +335,7 @@ LP identities, commitments, capital accounts, snapshots, the live report. Anyone
 | `distribution_workbook` |  |  | A distribution's calculation as an Excel workbook, by link: the terms, the tiers, the waterfall's position before and after, each partner's line as return of capital, preferred return, profit and c... |
 | `ilpa_notice_data` |  |  | An issued capital call or declared distribution as the data the ILPA Capital Call & Distribution Template (v. |
 | `ilpa_reporting_template` |  |  | One partner's quarter as the ILPA Reporting Template (v. |
-| `issue_capital_call` | Yes | Always waits for a person, even from a script | Ask for a fund-wide capital call to be issued in a vehicle, split across its partners pro-rata by commitment. |
+| `issue_capital_call` | Yes | Always waits for a person, even from a script | Ask for a capital call to be issued in a vehicle: split across its partners pro-rata by commitment, or with per-LP amounts in lines (a per-LP call). |
 | `list_distributions` |  |  | The distributions declared in a vehicle, newest first, from the register: date, description, total, how it was split (waterfall, pro-rata or manual), the tiers, the K-1 character, paid and unpaid, ... |
 | `list_entities` |  |  | List LP entities with committed capital. |
 | `list_lps` |  |  | LP positions per vehicle: commitment, paid-in, distributions, NAV and multiples for each partner. |

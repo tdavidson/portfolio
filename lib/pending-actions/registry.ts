@@ -144,7 +144,7 @@ export const WRITE_ACTIONS: Record<ActionType, WriteAction> = {
   issue_capital_call: {
     entity: 'required',
     domain: 'lp_capital',
-    description: 'Issue a fund-wide capital call, split across LPs pro-rata by commitment.',
+    description: 'Issue a capital call, split across LPs pro-rata by commitment, or with per-LP amounts (lines).',
     inputSchema: {
       type: 'object',
       required: ['callDate', 'total'],
@@ -167,6 +167,15 @@ export const WRITE_ACTIONS: Record<ActionType, WriteAction> = {
               basis: { type: 'string', description: 'Management fee: rate, base and period, as the user stated them. Never invented.' },
               date: { type: 'string', description: 'YYYY-MM-DD the money is needed for this purpose, e.g. a closing.' },
             },
+          },
+        },
+        lines: {
+          type: 'array',
+          description: 'Per-LP amounts instead of the pro-rata split (a per-LP call). They must add up to total. Omit for pro-rata.',
+          items: {
+            type: 'object',
+            required: ['lp', 'amount'],
+            properties: { lp: { type: 'string', description: 'LP entity id or name.' }, amount: { type: 'number' } },
           },
         },
         noticePeriodDays: { type: 'number', description: 'The LPA notice period the user stated. The vehicle\'s recorded term is checked as well.' },
@@ -194,8 +203,8 @@ export const WRITE_ACTIONS: Record<ActionType, WriteAction> = {
     domain: 'lp_capital',
     description:
       'Declare a fund-wide distribution, split through the vehicle\'s waterfall (LP lines, the GP\'s own capital and its ' +
-      'carried interest apart) or pro-rata by capital. Split again from the live books on approval; refused while the checks ' +
-      'show a blocker.',
+      'carried interest apart) or pro-rata by capital, or with hand-typed per-LP lines. A computed split is worked out again ' +
+      'from the live books on approval; refused while the checks show a blocker.',
     inputSchema: {
       type: 'object',
       required: ['distributionDate', 'total'],
@@ -205,6 +214,15 @@ export const WRITE_ACTIONS: Record<ActionType, WriteAction> = {
         total: { type: 'number', description: 'Fund-wide amount to distribute.' },
         description: { type: 'string' },
         method: { type: 'string', enum: ['waterfall', 'pro_rata'], description: 'Default waterfall. pro_rata only where the LPA treats this distribution that way.' },
+        lines: {
+          type: 'array',
+          description: 'Hand-typed per-LP amounts instead of a computed split: no waterfall, no carry lines. They must add up to total.',
+          items: {
+            type: 'object',
+            required: ['lp', 'amount'],
+            properties: { lp: { type: 'string', description: 'LP entity id or name.' }, amount: { type: 'number' } },
+          },
+        },
       },
     },
     preview: previewDeclareDistribution,

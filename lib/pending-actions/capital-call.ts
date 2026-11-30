@@ -19,6 +19,61 @@ export interface IssueCapitalCallInput {
   noticePeriodBasis?: NoticePeriodBasis | null
   /** LP figures the user stated; compared with the register, never used for the split. */
   statedPartners?: StatedPartner[] | null
+  /**
+   * Per-LP amounts instead of the pro-rata split, as the Capital Calls page's per-LP call takes
+   * them (scope per_lp). They must add up to total.
+   */
+  lines?: { lp: string; amount: number }[] | null
+}
+
+const roundCents = (n: number) => Math.round(n * 100) / 100
+
+/** The caller's per-LP lines resolved to this vehicle's partners, or null for a pro-rata call. */
+async function explicitLines(deps: ActionDeps, group: string, input: IssueCapitalCallInput): Promise<{ lpEntityId: string; amount: number }[] | null> {
+  if (!Array.isArray(input.lines) || input.lines.length === 0) return null
+  const names = await loadEntityNames(deps.admin, deps.fundId, group)
+  const entries = Array.from(names.entries())
+  const out = new Map<string, number>()
+  for (const l of input.lines) {
+    const ref = String(l?.lp ?? '').trim()
+    const amount = Number(l?.amount)
+    if (!ref) throw new Error('Each line names an LP.')
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error(`The line for ${ref} needs an amount above zero.`)
+    const lower = ref.toLowerCase()
+    let hits = entries.filter(([id, name]) => id === ref || name.toLowerCase() === lower)
+    if (hits.length === 0) hits = entries.filter(([, name]) => name.toLowerCase().includes(lower))
+    if (hits.length === 0) throw new Error(`No partner of ${group} matching "${ref}".`)
+    if (hits.length > 1) throw new Error(`"${ref}" matches ${hits.length} partners of ${group} (${hits.map(h => h[1]).join(', ')}). Pass one.`)
+    out.set(hits[0][0], roundCents((out.get(hits[0][0]) ?? 0) + amount))
+  }
+  const lines = Array.from(out, ([lpEntityId, amount]) => ({ lpEntityId, amount }))
+  const sum = roundCents(lines.reduce((s, l) => s + l.amount, 0))
+  if (Math.abs(sum - roundCents(Number(input.total))) >= 0.005) throw new Error(`The lines add up to ${sum}, not the total ${input.total}.`)
+  return lines
+}
+
+/**
+ * The checks judge a pro-rata split. For per-LP lines, the uncalled-commitment check is redone
+ * against the amounts actually asked of each partner.
+ */
+function withLineChecks(checked: Awaited<ReturnType<typeof checkCapitalCall>>, lines: { lpEntityId: string; amount: number }[] | null) {
+  if (!lines) return checked
+  const byLp = new Map(checked.lines.map(l => [l.lpEntityId, l]))
+  const flags = checked.flags.filter(f => f.code !== 'exceeds_uncalled_commitment')
+  for (const l of lines) {
+    const facts = byLp.get(l.lpEntityId)
+    if (!facts) {
+      flags.push({ code: 'no_commitment', severity: 'warning', subject: l.lpEntityId, message: `A line goes to a partner with no recorded commitment (${l.lpEntityId}).` } as any)
+      continue
+    }
+    if (facts.calledToDate != null && roundCents(facts.commitment - facts.calledToDate - l.amount) < -0.005) {
+      flags.push({
+        code: 'exceeds_uncalled_commitment', severity: 'blocker', subject: l.lpEntityId,
+        message: `${facts.name}'s line (${l.amount.toFixed(2)}) is more than their uncalled commitment (${roundCents(facts.commitment - facts.calledToDate).toFixed(2)}).`,
+      } as any)
+    }
+  }
+  return { ...checked, flags }
 }
 
 /**
@@ -47,12 +102,14 @@ async function checkInput(deps: ActionDeps, group: string, input: IssueCapitalCa
 export async function previewIssueCapitalCall(deps: ActionDeps, input: IssueCapitalCallInput): Promise<PreviewResult> {
   const group = await resolveVehicle(deps.admin, deps.fundId, input.vehicle, { access: deps.access })
 
-  const [lines, owners, names, checked] = await Promise.all([
-    proRataCall(deps.admin, deps.fundId, group, input.total),
+  const explicit = await explicitLines(deps, group, input)
+  const [lines, owners, names, rawChecked] = await Promise.all([
+    explicit ?? proRataCall(deps.admin, deps.fundId, group, input.total),
     loadOwnership(deps.admin, deps.fundId, group),
     loadEntityNames(deps.admin, deps.fundId, group),
     checkInput(deps, group, input),
   ])
+  const checked = withLineChecks(rawChecked, explicit)
   const commitmentByLp = new Map(owners.map(o => [o.lpEntityId, o.commitment]))
   const perLp = lines.map(l => ({
     lp: names.get(l.lpEntityId) ?? l.lpEntityId,
@@ -62,9 +119,9 @@ export async function previewIssueCapitalCall(deps: ActionDeps, input: IssueCapi
   const total = lines.reduce((s, l) => s + l.amount, 0)
 
   return {
-    summary: `Issue a ${input.total} capital call across ${lines.length} LP${lines.length === 1 ? '' : 's'} on ${input.callDate}`,
+    summary: `Issue a ${input.total} capital call across ${lines.length} LP${lines.length === 1 ? '' : 's'} on ${input.callDate}${explicit ? ' (per-LP amounts)' : ''}`,
     details: {
-      vehicle: group, callDate: input.callDate, dueDate: input.dueDate ?? null, total, perLp,
+      vehicle: group, callDate: input.callDate, scope: explicit ? 'per_lp' : 'fund_wide', dueDate: input.dueDate ?? null, total, perLp,
       purposes: checked.purposes, earliestDueDate: checked.earliestDueDate,
       missing: checked.missing, flags: checked.flags,
     },
@@ -80,15 +137,17 @@ export async function previewIssueCapitalCall(deps: ActionDeps, input: IssueCapi
  */
 export async function executeIssueCapitalCall(deps: ActionDeps, input: IssueCapitalCallInput): Promise<{ callId: string }> {
   const group = await resolveVehicle(deps.admin, deps.fundId, input.vehicle, { access: deps.access })
-  const checked = await checkInput(deps, group, input)
+  const explicit = await explicitLines(deps, group, input)
+  const checked = withLineChecks(await checkInput(deps, group, input), explicit)
   const blockers = checked.flags.filter(f => f.severity === 'blocker')
   if (blockers.length > 0) throw new Error(blockers.map(f => f.message).join(' '))
-  const lines = await proRataCall(deps.admin, deps.fundId, group, input.total)
+  // Per-LP lines are the caller's; a pro-rata split is recomputed from live commitments.
+  const lines = explicit ?? await proRataCall(deps.admin, deps.fundId, group, input.total)
   const result = await issueCapitalCall(deps.admin, deps.fundId, group, deps.userId, {
     callDate: input.callDate,
     dueDate: input.dueDate ?? null,
     description: input.description ?? null,
-    scope: 'fund_wide',
+    scope: explicit ? 'per_lp' : 'fund_wide',
     lines,
   })
   if ('error' in result) throw new Error(result.error)

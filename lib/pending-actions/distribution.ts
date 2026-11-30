@@ -4,6 +4,7 @@ import { declareDistribution } from '@/lib/accounting/distributions'
 import { previewWithChecks, ISO_DATE } from '@/lib/accounting/distribution-review'
 import { voidDistribution, voidDistributionPlan } from '@/lib/accounting/distribution-void'
 import { mayTouchInvestments } from '@/lib/accounting/investment-access'
+import { loadEntityNames } from '@/lib/accounting/load'
 
 export interface DeclareDistributionActionInput {
   vehicle?: string
@@ -13,6 +14,35 @@ export interface DeclareDistributionActionInput {
   description?: string | null
   /** 'pro_rata' forces the capital-balance split even when the vehicle has carry terms. */
   method?: 'waterfall' | 'pro_rata' | null
+  /**
+   * Hand-typed per-LP amounts, as the Capital accounts page's manual split takes them: no waterfall,
+   * no carry lines. They must add up to total.
+   */
+  lines?: { lp: string; amount: number }[] | null
+}
+
+/** The caller's hand-typed lines resolved to this vehicle's partners, or null for a computed split. */
+async function manualLines(deps: ActionDeps, group: string, input: DeclareDistributionActionInput, total: number) {
+  if (!Array.isArray(input.lines) || input.lines.length === 0) return null
+  const names = await loadEntityNames(deps.admin, deps.fundId, group)
+  const entries = Array.from(names.entries())
+  const out = new Map<string, number>()
+  for (const l of input.lines) {
+    const ref = String(l?.lp ?? '').trim()
+    const amount = Number(l?.amount)
+    if (!ref) throw new Error('Each line names an LP.')
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error(`The line for ${ref} needs an amount above zero.`)
+    const lower = ref.toLowerCase()
+    let hits = entries.filter(([id, name]) => id === ref || name.toLowerCase() === lower)
+    if (hits.length === 0) hits = entries.filter(([, name]) => name.toLowerCase().includes(lower))
+    if (hits.length === 0) throw new Error(`No partner of ${group} matching "${ref}".`)
+    if (hits.length > 1) throw new Error(`"${ref}" matches ${hits.length} partners of ${group} (${hits.map(h => h[1]).join(', ')}). Pass one.`)
+    out.set(hits[0][0], Math.round(((out.get(hits[0][0]) ?? 0) + amount) * 100) / 100)
+  }
+  const lines = Array.from(out, ([lpEntityId, amount]) => ({ lpEntityId, amount }))
+  const sum = Math.round(lines.reduce((s, l) => s + l.amount, 0) * 100) / 100
+  if (Math.abs(sum - total) >= 0.005) throw new Error(`The lines add up to ${sum}, not the total ${total}.`)
+  return { lines, names }
 }
 
 function validate(input: DeclareDistributionActionInput) {
@@ -29,6 +59,21 @@ function validate(input: DeclareDistributionActionInput) {
 export async function previewDeclareDistribution(deps: ActionDeps, input: DeclareDistributionActionInput): Promise<PreviewResult> {
   const { total, method } = validate(input)
   const group = await resolveVehicle(deps.admin, deps.fundId, input.vehicle, { access: deps.access })
+  const manual = await manualLines(deps, group, input, total)
+  if (manual) {
+    return {
+      summary: `Declare a ${total} distribution in ${group} on ${input.distributionDate}, with hand-typed per-LP amounts`,
+      details: {
+        vehicle: group,
+        distributionDate: input.distributionDate,
+        description: input.description ?? null,
+        total,
+        method: 'manual',
+        perPartner: manual.lines.map(l => ({ partner: manual.names.get(l.lpEntityId) ?? l.lpEntityId, line: 'distribution', amount: l.amount })),
+        note: 'Hand-typed lines: no waterfall, no carried interest lines.',
+      },
+    }
+  }
   const p = await previewWithChecks(deps.admin, deps.fundId, group, total, input.distributionDate, method)
   const breakdown = new Map(p.lineBreakdown.map(b => [b.lpEntityId, b]))
   const name = (id: string) => p.names[id] ?? id
@@ -61,6 +106,19 @@ export async function previewDeclareDistribution(deps: ActionDeps, input: Declar
 export async function executeDeclareDistribution(deps: ActionDeps, input: DeclareDistributionActionInput): Promise<{ distributionId: string }> {
   const { total, method } = validate(input)
   const group = await resolveVehicle(deps.admin, deps.fundId, input.vehicle, { access: deps.access })
+  const manual = await manualLines(deps, group, input, total)
+  if (manual) {
+    const result = await declareDistribution(deps.admin, deps.fundId, group, deps.userId, {
+      requestKey: `agent:${deps.userId}:${group}:${input.distributionDate}:${total}:manual`.slice(0, 100),
+      distributionDate: input.distributionDate,
+      description: input.description ?? null,
+      scope: 'per_lp',
+      lines: manual.lines,
+      splitMethod: 'manual',
+    })
+    if ('error' in result) throw new Error(result.error)
+    return { distributionId: result.distributionId }
+  }
   const p = await previewWithChecks(deps.admin, deps.fundId, group, total, input.distributionDate, method)
   const blockers = p.checks.flags.filter(f => f.severity === 'blocker')
   if (blockers.length > 0) throw new Error(blockers.map(f => f.message).join(' '))
