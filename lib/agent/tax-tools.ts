@@ -17,6 +17,10 @@ import {
   loadTaxFormStanding,
 } from '@/lib/tax/k1-reads'
 import { lpToolScope } from '@/lib/agent/lp-tools'
+import { resolveEntity } from '@/lib/agent/lp-record-tools'
+import { writeK1Delivery } from '@/lib/tax/k1-delivery-writes'
+import { adminOnlyDenial } from '@/lib/access/admin-only'
+import { unwrap } from '@/lib/service-outcome'
 
 function taxYearOf(raw: unknown): number {
   const year = Number(raw)
@@ -131,6 +135,34 @@ export const TAX_HANDLERS: Record<string, AgentToolHandler> = {
   k_one_delivery_plan: async (ctx, input) => {
     const pkg = await resolvePackage(ctx, input)
     return { vehicle: ctx.portfolioGroup, ...(await loadK1DeliveryPlan(ctx.admin, ctx.fundId, pkg)) }
+  },
+
+  record_k_one_consent: async (ctx, input) => {
+    if (!ctx.userId) throw new Error('This needs a signed-in member; this credential has no user.')
+    const lp = await resolveEntity(ctx, input?.lp)
+    const action = input?.status === 'withdrawn' ? 'withdraw' : input?.status === 'granted' ? 'consent' : null
+    if (!action) throw new Error('status is granted or withdrawn.')
+    const row = unwrap(await writeK1Delivery(ctx.admin, ctx.fundId, ctx.userId, lp.entityId, {
+      action,
+      consentedAt: input?.consentedAt,
+      disclosureText: input?.disclosureText,
+      formatDescription: input?.formatDescription,
+      evidenceNote: input?.evidenceNote,
+      evidenceDocumentId: input?.evidenceDocumentId,
+    }))
+    return { lp: lp.entityName, status: input.status, consentId: row?.id ?? null }
+  },
+
+  deliver_k_one: async (ctx, input) => {
+    const denied = adminOnlyDenial(ctx.access.role, 'deliver K-1s to LPs')
+    if (denied) throw new Error(denied)
+    if (!ctx.userId) throw new Error('This needs a signed-in member; this credential has no user.')
+    const pkg = await resolvePackage(ctx, input)
+    const lp = await resolveEntity(ctx, input?.lp)
+    const row = unwrap(await writeK1Delivery(ctx.admin, ctx.fundId, ctx.userId, lp.entityId, {
+      action: 'deliver', packageId: pkg.id, method: input?.method, notes: input?.notes,
+    }))
+    return { vehicle: ctx.portfolioGroup, lp: lp.entityName, packageId: pkg.id, taxYear: pkg.tax_year, method: row?.method ?? input?.method, deliveredAt: row?.delivered_at ?? null }
   },
 
   state_tax_worklist: async (ctx, input) => {

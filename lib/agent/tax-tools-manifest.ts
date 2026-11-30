@@ -117,6 +117,51 @@ export const TAX_TOOL_MANIFEST: AgentToolMeta[] = [
     inputSchema: { type: 'object', properties: { packageId: PACKAGE, taxYear: TAX_YEAR }, additionalProperties: false },
   },
   {
+    name: 'record_k_one_consent',
+    description:
+      "Record a partner's consent to electronic K-1 delivery, or its withdrawal, as the fund received it (a signed form, " +
+      'an email reply). The disclosure they agreed to is stored verbatim; the default one unless you pass the text. Note or ' +
+      'attach the evidence. From a chat it waits for approval.',
+    scope: 'write',
+    accessDomain: 'tax',
+    accessFeature: 'tax_reporting',
+    inputSchema: {
+      type: 'object',
+      required: ['lp', 'status'],
+      properties: {
+        lp: { type: 'string', description: 'The partner (LP entity name or id).' },
+        status: { type: 'string', enum: ['granted', 'withdrawn'] },
+        consentedAt: { type: 'string', description: 'YYYY-MM-DD the partner consented, when not today.' },
+        disclosureText: { type: 'string', description: 'The disclosure they agreed to, when not the default.' },
+        formatDescription: { type: 'string', description: 'The format consented to. Default PDF.' },
+        evidenceNote: { type: 'string', description: 'Where the consent is recorded, e.g. the form or email.' },
+        evidenceDocumentId: { type: 'string', description: 'An LP document of this fund holding the evidence (lp_documents).' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'deliver_k_one',
+    description:
+      "Record one partner's K-1 from an issued package as furnished: by portal or email (needs their e-delivery consent) " +
+      'or on paper. k_one_delivery_plan says who is which. Admin only, as on the Tax page.',
+    scope: 'write',
+    accessDomain: 'tax',
+    accessFeature: 'tax_reporting',
+    inputSchema: {
+      type: 'object',
+      required: ['lp', 'method'],
+      properties: {
+        lp: { type: 'string', description: 'The partner (LP entity name or id).' },
+        method: { type: 'string', enum: ['portal', 'email', 'paper'] },
+        packageId: PACKAGE,
+        taxYear: TAX_YEAR,
+        notes: { type: 'string' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'state_tax_worklist',
     description:
       "Which states a K-1 package's partners are in and how much income was allocated to each, with partners whose state " +

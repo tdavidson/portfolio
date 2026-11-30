@@ -25,7 +25,7 @@ A connection lists only the tools its member may use: the areas they can read, t
 - [GP economics](#gp-economics) (13)
 - [LP Docs](#lp-docs) (50)
 - [Compliance](#compliance) (2)
-- [Tax](#tax) (15)
+- [Tax](#tax) (17)
 - [Audit](#audit) (3)
 - [Administration](#administration) (7)
 
@@ -510,6 +510,7 @@ Book-to-tax adjustments, the tax-year close, K-1 packages, partner tax forms and
 | --- | --- | --- | --- |
 | `amend_k_one_package` | Yes | Waits for approval; admin only | Start an amended K-1 package for a year whose package was already issued: a new version from the tax book as it now stands, to finalize in turn. |
 | `close_tax_year` | Yes | Waits for approval | Close this vehicle's tax year, the tax book's own lock (the Tax page's Close year). |
+| `deliver_k_one` | Yes | Waits for approval; admin only | Record one partner's K-1 from an issued package as furnished: by portal or email (needs their e-delivery consent) or on paper. |
 | `finalize_k_one_package` | Yes | Waits for approval; admin only | Issue (finalize) a draft K-1 package, so its K-1s can be furnished to the partners. |
 | `generate_k_one_package` | Yes | Waits for approval | Generate a draft K-1 package for this vehicle and tax year from its tax book (the Tax page's Generate). |
 | `holding_k_ones` |  |  | The K-1s this vehicle's fund holdings owe it for a tax year: outstanding (the chase list), amended upstream, how many arrived, and whether the outstanding ones hold up closing the tax year. |
@@ -517,6 +518,7 @@ Book-to-tax adjustments, the tax-year close, K-1 packages, partner tax forms and
 | `k_one_packages` |  |  | This vehicle's K-1 packages: each year and version, its status (draft or final), when it was finalized, and its warnings, with the blockers that stop it being finalized. |
 | `mark_holding_k_one` | Yes | Waits for approval | Record what became of a K-1 a fund holding owes this vehicle: received (with the date), amended, not_expected, or back to expected. |
 | `post_tax_adjustments` | Yes | Waits for approval | Post a tax year's book-to-tax adjustments to this vehicle's tax book (the Tax page's Post): the same set tax_adjustments previews, including each fund holding's K-1 pass-through. |
+| `record_k_one_consent` | Yes | Waits for approval | Record a partner's consent to electronic K-1 delivery, or its withdrawal, as the fund received it (a signed form, an email reply). |
 | `reopen_tax_year` | Yes | Waits for approval; admin only | Reopen a closed tax year with a reason, so its tax book can change again. |
 | `schedule_k_pdf` |  |  | A download link to one partner's Schedule K-1 figures as a PDF, from the vehicle's K-1 package for a tax year (the latest version; it says whether that is final or a draft). |
 | `state_tax_worklist` |  |  | Which states a K-1 package's partners are in and how much income was allocated to each, with partners whose state is unknown. |

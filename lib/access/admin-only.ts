@@ -181,6 +181,7 @@ export const ADMIN_ONLY_TOOLS: Record<string, { label: string; when?: (input: an
   reopen_tax_year: { label: 'reopen a closed tax year' },
   finalize_k_one_package: { label: 'finalize or amend K-1s' },
   amend_k_one_package: { label: 'finalize or amend K-1s' },
+  deliver_k_one: { label: 'deliver K-1s to LPs' },
 
   // As api/lps/live-report/share (the route checks the role) and api/lps/documents DELETE.
   lp_share_live_report: { label: 'share the live LP report' },

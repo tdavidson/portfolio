@@ -117,6 +117,8 @@ const PAIRS: Pair[] = [
   { what: 'finalize a K-1 package', route: 'api/accounting/k1-packages', method: 'POST', body: { action: 'finalize' }, tool: 'finalize_k_one_package' },
   { what: 'amend a K-1 package', route: 'api/accounting/k1-packages', method: 'POST', body: { action: 'amend' }, tool: 'amend_k_one_package' },
   { what: 'read a K-1 delivery plan', route: 'api/accounting/k1-deliveries', method: 'GET', tool: 'k_one_delivery_plan' },
+  { what: 'record e-K-1 consent', route: 'api/accounting/k1-deliveries', method: 'POST', body: { action: 'consent' }, tool: 'record_k_one_consent' },
+  { what: 'deliver a K-1', route: 'api/accounting/k1-deliveries', method: 'POST', body: { action: 'deliver' }, tool: 'deliver_k_one' },
   { what: 'read the state tax worklist', route: 'api/accounting/state-worklist', method: 'GET', tool: 'state_tax_worklist' },
   { what: "read partners' tax forms", route: 'api/accounting/tax-forms', method: 'GET', tool: 'tax_forms' },
   { what: 'read realized gains', route: 'api/accounting/realized-gains', method: 'GET', tool: 'realized_gains' },
