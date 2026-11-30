@@ -148,6 +148,15 @@ const PAIRS: Pair[] = [
   { what: 'edit a vendor', route: 'api/accounting/vendors', method: 'PATCH', tool: 'update_vendor' },
   { what: 'read the 1099 worksheet', route: 'api/accounting/vendor-payments', method: 'GET', tool: 'vendor_payments' },
   { what: 'rename or hide an account', route: 'api/accounting/chart', method: 'PATCH', tool: 'update_account' },
+  { what: 'read the management company overview', route: 'api/manco/overview', method: 'GET', tool: 'manco_overview' },
+  { what: 'read intercompany charges', route: 'api/manco/intercompany', method: 'GET', tool: 'intercompany_charges' },
+  { what: 'record an intercompany charge', route: 'api/manco/intercompany', method: 'POST', body: { action: 'charge' }, tool: 'record_intercompany_charge' },
+  { what: 'settle an intercompany charge', route: 'api/manco/intercompany', method: 'POST', body: { action: 'settle' }, tool: 'settle_intercompany_charge' },
+  { what: 'read deal-by-deal carry', route: 'api/accounting/deal-carry', method: 'GET', tool: 'deal_carry' },
+  { what: 'read LP closings', route: 'api/accounting/closings', method: 'GET', tool: 'lp_closings' },
+  { what: 'add an LP closing', route: 'api/accounting/closings', method: 'POST', tool: 'add_lp_closing' },
+  { what: 'change an LP closing', route: 'api/accounting/closings', method: 'PATCH', tool: 'update_lp_closing' },
+  { what: 'delete an LP closing', route: 'api/accounting/closings', method: 'DELETE', tool: 'delete_lp_closing' },
 ]
 
 /** The web door: the proxy's gate (ROUTE_DOMAINS, then ADMIN_ONLY_ROUTES), then the handler's own checks. */

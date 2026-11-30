@@ -12,13 +12,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { assertReadAccess } from '@/lib/api-helpers'
 import { resolveGroupOr400 } from '@/lib/accounting/http-vehicle'
-import { loadCarryTerms } from '@/lib/accounting/carry'
-import { loadCapitalPostings } from '@/lib/accounting/capital-source'
-import { computeCapitalAccounts } from '@/lib/accounting/capital-account'
-import { txnsForVehicle } from '@/lib/accounting/soi'
-import { computeSummary } from '@/lib/investments'
-import { dealByDealCarry, type DealResult } from '@/lib/accounting/american-carry'
-import { roundCents } from '@/lib/accounting/ledger'
+import { loadDealCarry } from '@/lib/accounting/deal-carry-load'
 
 export async function GET(req: NextRequest) {
   const supabase = await createClient()
@@ -30,49 +24,5 @@ export async function GET(req: NextRequest) {
   const group = await resolveGroupOr400(admin, gate, req.nextUrl.searchParams.get('group'))
   if (group instanceof NextResponse) return group
 
-  const terms = await loadCarryTerms(admin, gate.fundId, group)
-
-  const [{ data: txns }, { data: companies }, capital] = await Promise.all([
-    admin.from('investment_transactions' as any).select('*').eq('fund_id', gate.fundId),
-    admin.from('companies' as any).select('id, name, status').eq('fund_id', gate.fundId),
-    // Fund expenses allocated across deals: total the durable managementFees + expenses buckets on
-    // the capital accounts (the P&L accounts get zeroed at close, these persist). 0 if not on a ledger.
-    loadCapitalPostings(admin, gate.fundId, group).catch(() => null),
-  ])
-
-  const allTxns = (txns as any[]) ?? []
-  const byCompany = new Map<string, any[]>()
-  for (const t of allTxns) {
-    const list = byCompany.get(t.company_id) ?? []
-    list.push(t)
-    byCompany.set(t.company_id, list)
-  }
-
-  const deals: DealResult[] = []
-  for (const c of ((companies as any[]) ?? [])) {
-    const relevant = txnsForVehicle(byCompany.get(c.id) ?? [], group)
-    if (!relevant.some(t => t.transaction_type === 'investment' && t.portfolio_group === group)) continue
-    const s = computeSummary(relevant, c.status)
-    if (s.totalInvested <= 0) continue
-    deals.push({
-      companyId: c.id,
-      name: c.name,
-      costBasis: roundCents(s.totalInvested),
-      proceeds: roundCents(s.totalRealized),
-      remainingValue: roundCents(s.unrealizedValue),
-    })
-  }
-
-  const totalExpenses = capital
-    ? roundCents(-Array.from(computeCapitalAccounts(capital.postings).values()).reduce((sum, a) => sum + a.managementFees + a.expenses, 0))
-    : 0
-
-  const result = dealByDealCarry(deals, { carryRate: terms.carryRate, totalExpenses })
-
-  return NextResponse.json({
-    group,
-    kind: terms.kind,
-    carryRate: terms.carryRate,
-    ...result,
-  })
+  return NextResponse.json(await loadDealCarry(admin, gate.fundId, group))
 }

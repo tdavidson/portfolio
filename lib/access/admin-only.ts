@@ -191,6 +191,10 @@ export const ADMIN_ONLY_TOOLS: Record<string, { label: string; when?: (input: an
   link_carry_payment: { label: 'change GP economics' },
   record_carry_payment: { label: 'change GP economics' },
   delete_carry_payment: { label: 'change GP economics' },
+
+  // As api/accounting/closings POST and DELETE.
+  add_lp_closing: { label: 'add a closing' },
+  delete_lp_closing: { label: 'delete a closing' },
 }
 
 /** Analyst write actions that are admin-only to approve (lib/pending-actions/registry.ts). */
