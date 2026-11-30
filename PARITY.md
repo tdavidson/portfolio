@@ -1,6 +1,6 @@
 # Headless parity: the app vs MCP and the API
 
-Re-audited 2026-11-30 against `main` at aa70377. The rule this file checks: anything a member can do in the web app, they can do over MCP and the REST agent API, with the same access rules.
+Re-audited 2026-11-30 against `main` at aa70377, then updated as the tools in "Closed on 2026-11-30" landed. The rule this file checks: anything a member can do in the web app, they can do over MCP and the REST agent API, with the same access rules.
 
 The headless surface is one tool registry, served at `/api/mcp` and `/api/agent` (`lib/accounting/agent-tools.ts` and `lib/agent/*-tools.ts`). MCP and REST expose the same tools, so the comparison is app vs registry. The LP portal has its own MCP (`lib/portal/mcp-tools.ts`), and its rows are judged against that.
 
@@ -14,19 +14,19 @@ This file lists only what is still missing. What was closed since the last audit
 
 ## Access rules
 
-The same answer from all three doors (web route, MCP, REST) is pinned by `tests/three-door-parity.test.ts`, which runs every access preset, an admin, the demo viewer and a member with nothing through 33 route/tool pairs. Each tool also carries its route's domain in its manifest (`domain`, `accessDomain`). This audit is about missing capability: it did not re-derive every tool's access by hand beyond what that test pins. A tool that mirrors a route should add its pair there.
+The same answer from all three doors (web route, MCP, REST) is pinned by `tests/three-door-parity.test.ts`, which runs every access preset, an admin, the demo viewer and a member with nothing through 70 route/tool pairs. Each tool also carries its route's domain in its manifest (`domain`, `accessDomain`). This audit is about missing capability: it did not re-derive every tool's access by hand beyond what that test pins. A tool that mirrors a route should add its pair there.
 
 ## Summary
 
 | Area | Gap | Partial | Rows |
 |---|---:|---:|---:|
-| Accounting: ledger, bank, close, statements | 19 | 13 | 32 |
-| LP capital, carry, tax, LP relations, management company | 29 | 12 | 41 |
+| Accounting: ledger, bank, close, statements | 16 | 11 | 27 |
+| LP capital, carry, tax, LP relations, management company | 12 | 13 | 25 |
 | Portfolio: companies, updates, metrics, emails, compliance | 26 | 15 | 41 |
 | Deal flow and diligence | 22 | 10 | 32 |
 | Settings, team, approvals, AI usage | 21 | 10 | 31 |
 | Investor portal (portal MCP) | 1 | 1 | 2 |
-| **Total** | **118** | **61** | **179** |
+| **Total** | **98** | **60** | **158** |
 
 A row can group related actions on one screen (view, add, edit and delete a metric definition, say), so these counts are not directly comparable with the earlier audit's 297 gaps and partials. Most of the drop comes from tools added since; a dozen rows are features added after that audit (carry escrow, portfolio-company fee offsets, engagements, fund connections, letter sync from Word or Google Docs, and others).
 
@@ -34,10 +34,10 @@ A row can group related actions on one screen (view, add, edit and delete a metr
 
 Ranked by how often each blocks a chat- or script-driven workflow, not by count.
 
-1. **Tax season.** No tools for the tax-year close or reopen, K-1 packages (list, generate, finalize, amend), partners' tax forms (W-9/W-8), K-1 delivery consent, realized gains by lot, or the state tax worklist. Book-to-tax adjustments and the received-K-1 chase list are covered.
-2. **LP relations.** The LP inbox (read, reply, resolve), LP onboarding (checklist, review items, request outstanding items, required documents), which LPs see the live report, and the report card header and footer are all app-only. So is publishing capital account statements to the portal and sending call receipts.
-3. **GP economics and the management company.** Carry payments to GP members, GP ownership and carry weights, carry held in escrow, intercompany charges and their settlement, and the management company overview have no tools.
-4. **Vendors and the journal.** No vendor list or 1099 worksheet, `post_entry` cannot set a vendor, reference or adjusting flag, and `list_journal` has no status, search or tax-book filter. Accounts cannot be renamed or hidden.
+1. **Tax season.** The tax-year lock, K-1 packages, the delivery plan, tax forms, realized gains and the state worklist now have tools. Still app-only: recording e-K-1 consent and delivering K-1s, a draft K-1 workbook, and recording a tax form outside onboarding.
+2. **LP relations and notices.** The inbox, onboarding, live report sharing and settings and LP documents now have tools. Still app-only: publishing capital account statements to the portal, emailing call notices, call receipts, onboarding facts and history, and the portal activity log.
+3. **The management company.** GP economics, carry escrow and portfolio-company fees now have tools. Intercompany charges and their settlement, the management company overview and deal-by-deal carry do not.
+4. **Books upkeep.** Vendors, the 1099 worksheet, journal filters and account edits now have tools. Still app-only: firm-wide drafts and bank, LP closings, the entity's wire instructions and notice period, the statement workpaper, and posted bank rows (unpost, ignore).
 5. **Company upkeep.** Metric definitions and fund default metrics, notes (read, edit, delete, general notes), price feeds, crypto wallets, deleting documents and data points, and the compliance profile and filing status are app-only.
 6. **Inbound email.** There is no general inbox: an email that was not waiting for a keyless fund cannot be opened, assigned, rerouted, reprocessed or reviewed.
 7. **Team and access.** Per-member grants, fund default access, join requests, revoking an entity grant, removing a sender, the signup allow-list, engagements and turning a product off are app-only.
@@ -49,8 +49,6 @@ Ranked by how often each blocks a chat- or script-driven workflow, not by count.
 
 | Action | App route | Status | Nearest tool today | What is missing |
 |---|---|---|---|---|
-| Browse the journal with filters | `accounting/journal (GET)` | partial | `list_journal`, `query_ledger` | Status (draft, posted, void), search text, adjusting, tax book, one entry by id |
-| Create a journal entry with vendor, reference or adjusting flag | `accounting/journal (POST)` | partial | `post_entry`, `post_ledger_text` | `vendorId`, `reference`, `adjusting` |
 | Create suggested draft entries for an open period | `accounting/periods (POST createSuggestedDrafts)` | gap | - | Wrap `createSuggestedDrafts` |
 | Backfill investment entries into the ledger | `accounting/investments (POST backfill)` | gap | - | Wrap `backfillDerivedEntries` / `backfillAllVehicles` with dry run |
 | Tracked positions vs what the ledger carries | `accounting/investments (GET)` | partial | `portfolio_summary` | The ledger-vs-tracker gap to book |
@@ -67,13 +65,10 @@ Ranked by how often each blocks a chat- or script-driven workflow, not by count.
 | Dated LP positions grid (tracking vehicles): view, edit one, import | `accounting/positions (GET/PUT)`, `positions/import (POST)` | gap | `lp_capital_summary`, `delete_lp_positions` | View, edit and import the grid |
 | Account register with balance carried in and running balance | `accounting/ledger (GET)` | partial | `query_ledger` | Carried-in and running balance |
 | Allocation entries a closed period posted | `accounting/periods (GET entriesFor)` | partial | `list_journal` by date | Direct lookup |
-| Rename an account; hide or show it | `accounting/chart (PATCH)` | gap | `add_account` | Edit an existing account |
 | Seed the default chart onto an existing entity | `accounting/chart (POST)` | partial | `setup_fund` (new entities only) | `ensureVehicleAccounts` for an existing entity |
 | Book per-LP opening capital balances | `accounting/opening-balances (POST)` | partial | `post_entry` by hand | A tool that ensures capital accounts and books the cutover |
 | Statement workpaper (.xlsx) | `accounting/statements/export (GET)` | gap | `financial_statements_pdf` | The Excel workpaper |
 | Audit trail of accounting changes (CSV) | `accounting/audit-log (GET)` | partial | `audit_log` (outside firms), `verify_audit_trail` | The full trail of who changed what (`loadAuditTrail`) |
-| Vendors: list, create, update (1099 eligible, TIN on file) | `accounting/vendors (GET/POST/PATCH)` | gap | - | Vendor tools |
-| 1099 vendor payments worksheet | `accounting/vendor-payments (GET)` | gap | - | Wrap `loadVendorPayments` |
 | QuickBooks: create cost accounts for discovered companies | `accounting/quickbooks/mapping/discover (POST)` | gap | `journal_import_accounts` | Discover and create |
 | QuickBooks: import history | `accounting/quickbooks/import (GET)` | gap | - | List past imports |
 | QuickBooks: tie out the trial balance | `accounting/quickbooks/tie-out (POST)` | gap | - | TB vs QuickBooks TB |
@@ -86,38 +81,22 @@ Ranked by how often each blocks a chat- or script-driven workflow, not by count.
 
 | Action | App route | Status | Nearest tool today | What is missing |
 |---|---|---|---|---|
-| Issue a capital call with per-LP lines, charges, advances or imported payments | `accounting/capital-calls (POST issue)` | partial | `issue_capital_call` (fund-wide pro-rata) | Per-LP lines, charges, applied advances |
-| Preview a pro-rata call split | `accounting/capital-calls (POST preview)` | gap | `issue_capital_call` shows it once staged | A preview that stages nothing |
+| Issue a capital call with charges, advances or imported payments | `accounting/capital-calls (POST issue)` | partial | `issue_capital_call` (pro-rata or per-LP lines) | Charges collected with the call, applied advances, imported payments |
+| Preview a pro-rata call split | `accounting/capital-calls (POST preview)` | partial | `issue_capital_call` shows it once staged | A preview that stages nothing |
 | Preview a proposed call's notice PDF for one partner | `accounting/proposed-calls/pdf (GET)` | gap | `lp_proposed_calls` | The notice PDF |
 | Email call notices | `accounting/notices/publish (POST)` | partial | `publish_call_notices` (portal only), `publish_distribution_notices` (portal and email) | Email for call notices |
 | Send capital-call receipts for funded lines | `accounting/notices/receipt (POST)` | gap | - | Preview, portal and email |
-| Declare a distribution with hand-typed lines, deductions or imported payments | `accounting/distributions (POST declare)` | partial | `declare_distribution` (waterfall or pro-rata) | Hand-typed lines, deductions, imported payments |
+| Declare a distribution with deductions or imported payments | `accounting/distributions (POST declare)` | partial | `declare_distribution` (waterfall, pro-rata or hand-typed lines) | Deductions, imported payments, character on hand-typed lines |
 | Publish capital account statements to LP portals | `accounting/lp-statement/publish (POST)` | gap | `lp_statement_pdf` | Publish per partner |
 | Capital-account roll-forward with period column, IRR, advances, stranded capital | `accounting/capital-accounts (GET)` | partial | `capital_accounts` (inception to date), `lp_statement` (one LP) | All partners for a period |
 | Switch a partner between GP and LP class | `accounting/lps (PATCH)` | gap | `add_partner` sets class on add only | Change class |
-| GP and associate economics: view ownership, carry points, accrued, paid | `accounting/gp-economics (GET)` | gap | `waterfall_terms`, `allocation_terms` | Wrap the economics view |
-| Set a GP member's ownership or carry weight | `accounting/gp-economics (PUT)` | gap | - | |
-| Record or delete a carry payment to a GP member | `accounting/gp-economics (POST/DELETE)` | gap | - | |
-| Carry held in escrow: view, add deposit or release, delete | `accounting/carry-escrow (GET/POST/DELETE)` | gap | `ilpa_reporting_template` reads the balance | Wrap `loadEscrowEvents`, `addEscrowEvent`, `deleteEscrowEvent` |
 | Deal-by-deal (American) carry entitlement | `accounting/deal-carry (GET)` | gap | `run_waterfall` (European only) | |
-| Fees from portfolio companies that offset the management fee: view, add, delete | `accounting/portfolio-fees (GET/POST/DELETE)` | gap | `fee_schedule` (offset shares) | Wrap `loadPortfolioFees`, `addPortfolioFee`, `deletePortfolioFee` |
-| Close or reopen a tax year; see what a close is waiting on | `accounting/tax-year (GET/POST)` | gap | `tax_adjustments` | |
-| K-1 packages: list, generate a draft, finalize, amend | `accounting/k1-packages (GET/POST)` | gap | `schedule_k_pdf` (one partner's latest) | |
 | K-1 workbook for the preparer | `accounting/k1-packages/export (GET)` | partial | `tax_package_zip` (final packages only) | Standalone or draft workbook |
-| K-1 furnishing plan (electronic vs paper, consent) | `accounting/k1-deliveries (GET)` | gap | - | |
-| Partners' tax forms (W-9/W-8): view standing, record one | `accounting/tax-forms (GET/POST)` | gap | - | |
-| Realized gains by lot (Schedule D / 8949 input) | `accounting/realized-gains (GET)` | partial | `tax_package_zip` (in the file) | The data |
-| State tax worklist | `accounting/state-worklist (GET)` | gap | - | |
+| Record a partner's e-K-1 consent or its withdrawal; deliver a package's K-1s | `accounting/k1-deliveries (POST consent, withdraw, deliver)` | gap | `k_one_delivery_plan` (who gets what) | Record consent on the fund's side, and deliver (admin-only) |
+| Record a partner's tax form (W-9/W-8) | `accounting/tax-forms (POST)` | partial | `tax_forms` (standing), `lp_onboarding_review` (records one when verifying a tax_form item) | Record or replace one outside onboarding |
 | Intercompany charges: view register, post, settle | `manco/intercompany (GET/POST)` | gap | `post_entry` (one vehicle) | |
 | Management company overview (cash, quarterly cycle, expenses, intercompany) | `manco/overview (GET)` | partial | `financial_statements`, `query_ledger` | The assembled overview |
-| LP inbox: read messages, reply, mark resolved | `lps/messages (GET/POST/PATCH)` | gap | - | |
-| LP onboarding: checklist, facts, history | `lps/onboarding (GET)` | gap | `whats_due` (count only) | |
-| Review an onboarding item (verify, reject, waive, attach, record tax form) | `lps/onboarding (PATCH)` | gap | - | |
-| Set the fund's required onboarding documents | `lps/onboarding (PUT)` | gap | - | |
-| Email LPs for outstanding onboarding items | `lps/onboarding/request (POST)` | gap | - | Staged, preview first |
-| Set which LPs see the live report in their portal | `lps/live-report/share (GET/POST)` | gap | - | |
-| Live report card header and footer | `lps/live-settings (GET/PUT)` | gap | - | |
-| LP documents: list, delete | `lps/documents (GET/DELETE)` | gap | `lp_add_document` (add only) | |
+| LP onboarding facts and history | `lps/onboarding/facts`, `lps/onboarding/history (GET)` | gap | `lp_onboarding` (the checklist) | Extracted facts and the item history |
 | Preview the portal as an investor | `lps/preview (GET)` | partial | `lp_report_card_pdf`, `lp_snapshot_pdf` | What this LP sees, uploaded-document download |
 | Portal activity log (logins, views, downloads) | `lp-activity (GET)` | gap | `lp_delivery_log` (emails only) | |
 | Export all LP investors and positions to Excel | `lps/export/excel (POST)` | partial | `lp_live_report`, `query_lps` | The .xlsx |
@@ -270,11 +249,28 @@ Destructive admin changes (deleting a company, investor, entity, commitment, dea
 | Settings | Connect a deal connector, linked sign-ins, connected apps | OAuth consent happens in the browser |
 | Settings | Fund logo, sign-in screen, theme, own nav layout | Cosmetic; image payloads |
 | Portfolio | Save email attachments to Google Drive | Needs the fund's Google OAuth; an assistant has its own Drive connector |
-| LP capital | Enter, verify or reveal partners' bank details | Verified by a person on a callback; `lp_bank_details` returns them masked and `request_bank_details` asks partners for them |
 | LP relations | Sort a batch of uploaded onboarding documents | Browser upload batch |
 | Portal (LP) | Upload or withdraw an onboarding document | A file is not something to hand an assistant |
 | Portal (LP) | Give e-K-1 delivery consent | Legal consent given by the person |
 | Portal (LP) | Remove an authorized user on my account | Access control; `request_authorized_user` asks the fund to add one |
+
+## Known differences
+
+These behave differently on purpose and are not gaps.
+
+| Area | Action | In the app | Headless |
+|---|---|---|---|
+| LP capital | Enter, verify or reveal partners' bank details | A person enters them, verifies them on a callback and can reveal them | `lp_bank_details` returns them masked, and `request_bank_details` asks partners to enter their own. Bank details are paid against, so they stay with a person on a callback |
+
+## Closed on 2026-11-30 (this pass)
+
+Each tool calls the same `lib` function as its route (moved out of the route where it lived there), carries the route's domain and feature, and is admin-only where the route is. Each has its route/tool pair in `tests/three-door-parity.test.ts`.
+
+- **Tax:** `tax_year_status`, `close_tax_year`, `reopen_tax_year`, `k_one_packages`, `generate_k_one_package`, `finalize_k_one_package`, `amend_k_one_package`, `k_one_delivery_plan`, `state_tax_worklist`, `tax_forms`, `realized_gains`. The K-1 tools also need GP economics read, as the K-1 routes check.
+- **LP relations:** `lp_messages`, `lp_message_reply`, `lp_message_status`, `lp_onboarding`, `lp_onboarding_review`, `lp_onboarding_set_kinds`, `lp_onboarding_request` (preview runs at once, the send waits for approval), `lp_live_report_sharing`, `lp_share_live_report`, `lp_live_report_settings`, `set_lp_live_report_settings`, `lp_documents`, `lp_delete_document`.
+- **GP economics:** `gp_economics`, `set_gp_member_weights`, `record_carry_payment`, `link_carry_payment`, `delete_carry_payment`, `carry_escrow`, `record_carry_escrow`, `delete_carry_escrow`, `portfolio_fees`, `record_portfolio_fee`, `delete_portfolio_fee`.
+- **Books:** `vendors`, `save_vendor`, `update_vendor`, `vendor_payments`, `update_account`; `list_journal` takes status, search, adjusting, the tax book and one entry by id; `post_entry` takes vendor, reference and adjusting.
+- **Calls and distributions:** `issue_capital_call` takes per-LP lines (a per-LP call, each line checked against the partner's uncalled commitment); `declare_distribution` takes hand-typed per-LP lines.
 
 ## Closed since the 2026-10-14 audit
 
