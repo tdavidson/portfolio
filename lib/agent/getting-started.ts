@@ -49,6 +49,7 @@ export const AREAS: Area[] = [
       'Pull up the balance sheet for our main fund, last quarter.',
       'What were our largest expenses this year?',
       'Does cash in the books tie to the bank?',
+      'What does the management company owe the funds, and what do they owe it?',
     ],
   },
   {
@@ -62,6 +63,9 @@ export const AREAS: Area[] = [
       'Show LP capital as of the last quarter end.',
       "What is each investor's DPI and TVPI?",
       "Give me a PDF of an investor's capital account statement for last quarter.",
+      'Email the notices for the latest capital call.',
+      'Send receipts to the partners who have funded the last call.',
+      "Publish last quarter's capital account statements to the portal.",
     ],
   },
   {
