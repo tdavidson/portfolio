@@ -34,7 +34,7 @@ export const recordedViewHrefs = (_s: DemoSnapshot, _p: DemoPages, api?: DemoApi
  */
 export const SECTION_SLUGS = [
   'status', 'bank', 'receipts', 'partnership-expenses', 'capital-accounts', 'journal', 'text', 'ledger', 'periods',
-  'schedule-of-investments', 'performance', 'construction', 'forecast', 'statements', 'tax', 'migrate', 'opening-balances',
+  'schedule-of-investments', 'performance', 'construction', 'forecast', 'statements', 'review', 'tax', 'migrate', 'opening-balances',
 ]
 /**
  * The firm-wide `/funds/<slug>` landings (pick an entity for this section). `text` has none: the
