@@ -111,7 +111,7 @@ export async function GET() {
     googleDriveFolderName: settings?.google_drive_folder_name ?? null,
     hasGoogleCredentials: hasCredential(settings, 'google_client_id') && hasCredential(settings, 'google_client_secret'),
     googleClientId: settings?.google_client_id ?? '',
-    // Outlook (Microsoft 365) sending; the columns ship in 20261202120000_outlook_and_company_followups.sql.
+    // Outlook (Microsoft 365) sending; the columns ship in 20261202150000_outlook_and_company_followups.sql.
     outlookConnected: !!settings?.microsoft_refresh_token_encrypted,
     outlookAccountEmail: settings?.microsoft_account_email ?? null,
     outlookSendAs: settings?.outlook_send_as ?? null,

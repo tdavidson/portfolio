@@ -17,7 +17,7 @@ export async function GET() {
     return NextResponse.json(await loadFollowupState(admin, access.fundId))
   } catch (err) {
     console.error('[requests-followups]', err)
-    return NextResponse.json({ error: 'Could not load follow-ups. If this is a new install, the 20261202120000 migration may not be applied yet.' }, { status: 500 })
+    return NextResponse.json({ error: 'Could not load follow-ups. If this is a new install, the 20261202150000 migration may not be applied yet.' }, { status: 500 })
   }
 }
 

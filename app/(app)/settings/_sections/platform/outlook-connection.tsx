@@ -48,6 +48,9 @@ function SetupGuide() {
         <li>Certificates &amp; secrets: add a client secret and copy its <strong>Value</strong> (not the secret id).</li>
         <li>Paste the Application (client) id, the secret and the Directory (tenant) id above, then Connect Outlook.</li>
       </ol>
+      <p className="text-xs text-muted-foreground">
+        Full steps, Send as and troubleshooting: <a href="https://github.com/tdavidson/portfolio/blob/main/DOCS.md#optional-outlook-microsoft-365" target="_blank" rel="noopener noreferrer" className="underline">Outlook setup in the docs</a>.
+      </p>
     </div>
   )
 }
