@@ -16,6 +16,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useFeatureVisibility, useIsAdmin } from '@/components/feature-visibility-context'
 import { LpShareControl } from '@/components/lp-share-control'
+import { RecordChecklists } from '@/components/checklists/record-checklists'
 import { sanitizeLetterHtml } from '@/lib/sanitize'
 import { fromLetter, type LetterContent, type LetterSection } from '@/lib/lp-letters/content'
 import type { LetterFlag } from '@/lib/lp-letters/review'
@@ -439,6 +440,9 @@ export default function LetterEditorPage() {
           <button onClick={() => setError(null)} className="hover:text-foreground" aria-label="Dismiss"><X className="h-3.5 w-3.5" /></button>
         </div>
       )}
+
+      {/* The fund's LP letter checklist for this letter, worked before it is marked final. */}
+      <RecordChecklists recordType="lp_letter" subjectId={letterId} className="mb-4 space-y-2" />
 
       {/* Guidance for this letter */}
       <div className="rounded-card border mb-4">

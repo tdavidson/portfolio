@@ -47,9 +47,20 @@ const EVIDENCE_MAX = 20
 
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
 
-/** The checklist's page in the app. */
-export function checklistLink(id: string): string {
-  return `/checklists/${id}`
+/**
+ * Where the checklist is worked in the app: its record's own page, with `?checklist=<id>` to open
+ * it there. A call or distribution on the vehicle's capital accounts, a close on its periods, a
+ * quarter's statements on its statement review, a letter in its editor. Pure.
+ */
+export function checklistLink(row: { id: string; record_type: string; subject_id?: string | null; vehicle_id?: string | null }): string {
+  const q = `?checklist=${row.id}`
+  const fund = row.vehicle_id ? `/funds/${row.vehicle_id}` : null
+  switch (row.record_type) {
+    case 'lp_letter': return row.subject_id ? `/letters/${row.subject_id}${q}` : '/letters'
+    case 'period_close': return fund ? `${fund}/periods${q}` : '/funds'
+    case 'lp_statements': return fund ? `${fund}/review${q}` : '/funds'
+    default: return fund ? `${fund}/capital-accounts${q}` : '/funds'
+  }
 }
 
 async function vehicleNames(admin: SupabaseClient, fundId: string): Promise<Map<string, string>> {
@@ -96,7 +107,7 @@ function toChecklist(r: any, names: Map<string, string>, items: ChecklistItem[] 
       ? { by: r.reviewed_by ?? null, at: r.reviewed_at, comment: r.review_comment ?? null, selfApproved: r.self_approved === true, openAtApproval: r.open_at_approval ?? 0 }
       : null,
     createdAt: r.created_at,
-    link: checklistLink(r.id),
+    link: checklistLink(r),
     ...(items ? { items } : {}),
   }
 }

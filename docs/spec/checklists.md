@@ -1,7 +1,7 @@
 # Checklists
 
 Status: first version built (templates, checklists on five kinds of record, automatic checks, review,
-the Checklists pages, MCP tools). K-1 packages are next.
+checklist panels on record pages, MCP tools). K-1 packages are next.
 
 `lib/checklists` holds the rules, `checklist_templates`, `checklists` and `checklist_items` hold the
 data (`20261202120000_checklists.sql`, service role only), `/api/checklists` serves the app, and the
@@ -66,9 +66,14 @@ Every start, item change, check run, review and template save is written to the 
 
 ## Where it shows
 
-- **Checklists** in the sidebar, for anyone who can read one of the areas above: outstanding, approved and
-  all checklists, and starting one on a record.
-- **Checklist templates**: write, reorder and archive templates, starting from a generic one per record type.
+- **On the record itself**: a call or distribution's card on the vehicle's capital accounts, a close in
+  the periods page (in the close preview, and under a closed period), a quarter's statements in the
+  statement review, and a letter in its editor. Each checklist opens there to be worked and reviewed, and
+  a member who can work that area starts one from the fund's templates. A record page shows nothing until
+  the fund has a template for that kind of record. A checklist's `link` is its record's page with
+  `?checklist=<id>`, which opens it.
+- **Settings → Checklist templates** (`/settings/checklists`): write, reorder and archive templates,
+  starting from a generic one per record type. There is no sidebar entry.
 - **MCP**: `checklist_templates`, `checklist_template_save`, `checklists`, `checklist_start`,
   `checklist_update_item`, `checklist_run_checks`, `checklist_review`, and `help` topic `checklists`.
 - The in-app Analyst can read checklists and templates.
@@ -76,7 +81,6 @@ Every start, item change, check run, review and template save is written to the 
 ## Next
 
 - K-1 packages as a record type.
-- A checklist panel on the close, call, distribution, statement review and letter pages.
 - Outstanding checklists on the Status page and in what's due.
 - Linking the existing sign-offs (close approval, distribution sign-off, statement review sign-off) to the
   checklist's review.

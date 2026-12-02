@@ -6,7 +6,8 @@ import { Loader2, Lock, Unlock, AlertTriangle, ChevronRight, Download } from 'lu
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useCurrency, formatCurrencyPrice } from '@/components/currency-context'
-import { useLedgerFetch, useVehicleBase } from '@/components/accounting-vehicle'
+import { useLedgerFetch, useVehicle, useVehicleBase } from '@/components/accounting-vehicle'
+import { RecordChecklists } from '@/components/checklists/record-checklists'
 
 interface CloseCheck { check_key: string; section: string; label: string; status: string; detail: string | null; sort_order: number }
 interface CloseReview { id: string; status: string; approved_at: string | null; attestation: string | null; close_review_checks: CloseCheck[] }
@@ -92,6 +93,8 @@ export function PeriodsView() {
   const [entriesById, setEntriesById] = useState<Record<string, CloseEntry[] | 'loading'>>({})
   const lf = useLedgerFetch()
   const vehicleBase = useVehicleBase()
+  const { vehicleId: closeVehicleId, group: closeGroup } = useVehicle()
+  const closeVehicle = closeVehicleId ?? closeGroup
   const fundJournalHref = vehicleBase ? `${vehicleBase}/journal` : '/funds/journal'
 
   const load = useCallback(() => {
@@ -274,6 +277,9 @@ export function PeriodsView() {
               {' '}Confirming preserves the review record, snapshot, and approval before locking the books.
             </p>
           </div>
+
+          {/* The fund's close checklist for this period end, worked alongside the preview. */}
+          <RecordChecklists recordType="period_close" vehicle={closeVehicle} periodEnd={preview.end} className="px-4 py-3 border-b space-y-2" />
 
           {/* Blockers, not warnings: closing over unposted work silently strands its
               P&L, and the lock then prevents posting it into the period. */}
@@ -589,6 +595,7 @@ export function PeriodsView() {
                               </div>
                             </div>
                           )}
+                          <RecordChecklists recordType="period_close" vehicle={closeVehicle} periodEnd={p.period_end} className="mb-3 space-y-2" />
                           {entries === undefined || entries === 'loading' ? (
                             <div className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" />Loading transactions…</div>
                           ) : entries.length === 0 ? (

@@ -301,6 +301,15 @@ export default function SettingsPage() {
                 Go to fund status
               </Link>
             </Section>
+            <Section title="Checklists">
+              <p className="text-xs text-muted-foreground mb-3">
+                The fund&apos;s checklist templates for closes, capital calls, distributions, LP statements and LP letters.
+                Each checklist is worked on the record it is for.
+              </p>
+              <Link href="/settings/checklists" className="text-xs underline underline-offset-2 hover:text-foreground">
+                Edit checklist templates
+              </Link>
+            </Section>
           </ProductGroup>
         </AdminSectionContext.Provider>
       )}

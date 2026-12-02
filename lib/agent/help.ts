@@ -263,6 +263,7 @@ export function buildHelp(input: HelpInput): HelpResult {
         'An assistant can tick an item when it attaches what it checked, or when the item\'s automatic check passes. Not applicable and flagged need a reason.',
         'A reviewer approves or declines with a comment. Whoever worked items cannot approve while someone else in the fund could. Open items warn; an item marked required blocks approval.',
         'Every tick, note and review is kept with who did it and through which door: the app, an assistant or the API.',
+        'In the app, a checklist sits on its record: a call or distribution on the vehicle\'s capital accounts, a close on the periods page, a quarter\'s statements on the statement review, a letter in its editor. Templates are under Settings.',
       ]))
       forAssistant = 'checklists with status outstanding answers "what is left"; checklists given one id reads it; checklist_update_item works an item ' +
         'with evidence; checklist_run_checks re-runs the automatic checks; checklist_templates and checklist_template_save read and edit the templates; ' +

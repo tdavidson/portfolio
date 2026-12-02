@@ -44,6 +44,10 @@ export default function ChecklistTemplatesPage() {
   const [error, setError] = useState<string | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [showArchived, setShowArchived] = useState(false)
+  // `?type=capital_call`, from a record page's "Set up a checklist" link, picks the type to start.
+  const [initialType] = useState<string | null>(() => {
+    try { return new URLSearchParams(window.location.search).get('type') } catch { return null }
+  })
 
   const load = useCallback(() => {
     fetch(`/api/checklists/templates${showArchived ? '?archived=1' : ''}`)
@@ -64,13 +68,16 @@ export default function ChecklistTemplatesPage() {
   return (
     <div className="p-4 md:p-8">
       <div className="max-w-4xl space-y-4">
-        <Link href="/checklists" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="h-4 w-4" />Checklists
+        <Link href="/settings" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+          <ArrowLeft className="h-4 w-4" />Settings
         </Link>
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">Checklist templates</h1>
           <p className="text-sm text-muted-foreground">
             Write each control once: what has to be true, what proves it, and how to complete it, so a person and an assistant work it the same way. Saving makes a new version; checklists already started keep theirs.
+          </p>
+          <p className="text-sm text-muted-foreground">
+            Checklists are worked on the record they are for: a call or distribution on its vehicle&apos;s capital accounts, a close on the periods page, a quarter&apos;s statements on the statement review, a letter in its editor.
           </p>
         </div>
 
@@ -84,7 +91,7 @@ export default function ChecklistTemplatesPage() {
           />
         ) : (
           <>
-            {data.writable.length > 0 && <NewTemplate recordTypes={data.recordTypes.filter(r => data.writable.includes(r.key))} onPick={setDraft} />}
+            {data.writable.length > 0 && <NewTemplate recordTypes={data.recordTypes.filter(r => data.writable.includes(r.key))} initialType={initialType} onPick={setDraft} />}
             <label className="flex items-center gap-2 text-sm text-muted-foreground">
               <Switch checked={showArchived} onCheckedChange={setShowArchived} />Show archived
             </label>
@@ -116,8 +123,8 @@ export default function ChecklistTemplatesPage() {
   )
 }
 
-function NewTemplate({ recordTypes, onPick }: { recordTypes: Payload['recordTypes']; onPick: (d: Draft) => void }) {
-  const [type, setType] = useState<RecordType>(recordTypes[0].key)
+function NewTemplate({ recordTypes, initialType, onPick }: { recordTypes: Payload['recordTypes']; initialType: string | null; onPick: (d: Draft) => void }) {
+  const [type, setType] = useState<RecordType>(recordTypes.find(r => r.key === initialType)?.key ?? recordTypes[0].key)
   return (
     <div className="flex flex-wrap items-end gap-2 rounded-card border bg-card p-4">
       <div className="min-w-48 flex-1 space-y-1.5">

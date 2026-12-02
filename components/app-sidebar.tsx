@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Building2, ClipboardCheck, Mail, Upload, Send, Settings, LifeBuoy, PanelLeftClose, PanelLeftOpen, Monitor, Sun, Moon, BarChart3, TrendingUp, Lock, Users, Handshake, ArrowDownCircle, FileText, Crown, ShieldCheck, Lightbulb, Microscope, BookOpen, Sparkles, ListChecks, BadgeCheck, Archive, View, ListTodo } from 'lucide-react'
+import { Building2, ClipboardCheck, Mail, Upload, Send, Settings, LifeBuoy, PanelLeftClose, PanelLeftOpen, Monitor, Sun, Moon, BarChart3, TrendingUp, Lock, Users, Handshake, ArrowDownCircle, FileText, Crown, ShieldCheck, Lightbulb, Microscope, BookOpen, Sparkles, ListChecks, BadgeCheck, Archive, View } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import { useTheme } from 'next-themes'
@@ -14,7 +14,6 @@ import { domainForFeature, type Domain } from '@/lib/access/domains'
 import { useAccess } from '@/components/access-context'
 import type { AccessLevel } from '@/lib/access/effective'
 import { useSetupComplete } from '@/components/getting-started-banner'
-import { RECORD_TYPE_META } from '@/lib/checklists/types'
 
 const THEME_CYCLE = ['system', 'light', 'dark'] as const
 const THEME_ICONS = { system: Monitor, light: Sun, dark: Moon }
@@ -46,8 +45,6 @@ interface NavItem {
   /** Only where the featureKey can't imply it (or there is no featureKey). */
   domain?: Domain
   beta?: boolean
-  /** Shown when ANY of these is readable, for a page that spans areas (Checklists). */
-  anyOf?: { domain: Domain; feature?: FeatureKey }[]
   children?: NavChild[]
 }
 
@@ -65,12 +62,11 @@ interface NavItem {
  * request 403s is worse than no link, and a link to data the user shouldn't have is worse still.
  */
 export function canSee(
-  entry: { adminOnly?: boolean; featureKey?: FeatureKey; domain?: Domain; anyOf?: { domain: Domain; feature?: FeatureKey }[] },
+  entry: { adminOnly?: boolean; featureKey?: FeatureKey; domain?: Domain },
   isAdmin: boolean,
   access: (domain: Domain, feature?: FeatureKey) => AccessLevel,
 ): boolean {
   if (entry.adminOnly && !isAdmin) return false
-  if (entry.anyOf) return entry.anyOf.some(a => access(a.domain, a.feature) !== 'none')
 
   const domain = entry.domain ?? (entry.featureKey ? domainForFeature(entry.featureKey) : undefined)
   // No domain and no feature: an always-available entry (Settings, Support).
@@ -158,13 +154,6 @@ const NAV_ITEMS: NavItem[] = [
     // on top of that also hid it from the read-only demo viewer, who should see the books.
     href: '/funds', label: 'Financials', icon: BookOpen, featureKey: 'accounting',
     children: ACCOUNTING_SECTIONS.map(({ href, label, domain, requiresFof, feature }) => ({ href, label, domain, requiresFof, featureKey: feature })),
-  },
-  // Checklists on closes, calls, distributions, statements and letters (lib/checklists). A checklist's
-  // area is its record's, so the entry shows for anyone who can read one of those areas, and
-  // /api/checklists trims every row to the record types the person can see.
-  {
-    href: '/checklists', label: 'Checklists', icon: ListTodo,
-    anyOf: Object.values(RECORD_TYPE_META).map(m => ({ domain: m.domain, feature: m.feature })),
   },
   { href: '/usage', label: 'Usage', icon: Users, adminOnly: true, domain: 'admin' },
   // The automatic log of outside firms (lib/audit-log). Shown when the fund has Audit on and the

@@ -9,6 +9,7 @@ import { AlertTriangle, Ban, Check, Info, Loader2, Minus, Upload } from 'lucide-
 import { useCurrency, formatCurrencyPrice } from '@/components/currency-context'
 import { useLedgerFetch, useVehicle } from '@/components/accounting-vehicle'
 import { Button } from '@/components/ui/button'
+import { RecordChecklists } from '@/components/checklists/record-checklists'
 import { Input } from '@/components/ui/input'
 import { EmptyState } from '@/components/ui/empty-state'
 import { useCanWrite } from '@/components/access-context'
@@ -253,6 +254,9 @@ function VehicleReview({ vehicleId }: { vehicleId: string | null }) {
           </div>
 
           <ReviewWorkflowBar review={selected} canEdit={canEditSettings} onSaved={(r: Review) => { setSelected(r); load(false) }} />
+
+          {/* The fund's LP statements checklist for this vehicle and quarter. */}
+          <RecordChecklists recordType="lp_statements" vehicle={vehicleId} periodEnd={selected.periodEnd} className="space-y-2" />
 
           {!!selected.package?.readingWarnings?.length && (
             <div className="rounded-md border border-warning/40 bg-warning-subtle p-3 text-sm space-y-1">

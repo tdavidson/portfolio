@@ -11,7 +11,7 @@ import { CHECKS } from './check-catalogue'
 import { RUNNER_KEYS } from './checks'
 import { STARTERS } from './starters'
 import { keyFrom, parseItems } from './templates'
-import { itemChangeProblem, parseEvidence, reviewProblem, visibleTo } from './index'
+import { checklistLink, itemChangeProblem, parseEvidence, reviewProblem, visibleTo } from './index'
 import { periodKey, quarterEnd } from './subjects'
 import { RECORD_TYPES, checklistAccessProblem, countItems, readableRecordTypes, writableRecordTypes } from './types'
 import type { AccessContext, AccessLevel } from '@/lib/access/effective'
@@ -176,6 +176,21 @@ describe('the tool door', () => {
   it('ticks run at once from a chat; the review waits for a person', () => {
     expect(getTool('checklist_update_item')!.runsDirectly).toBe(true)
     expect(getTool('checklist_review')!.runsDirectly).toBeUndefined()
+  })
+})
+
+describe('where a checklist is worked', () => {
+  const V = '00000000-0000-4000-8000-000000000001'
+  const S = '00000000-0000-4000-8000-000000000002'
+  it('links to the record\'s own page, opening the checklist there', () => {
+    expect(checklistLink({ id: 'c1', record_type: 'capital_call', subject_id: S, vehicle_id: V })).toBe(`/funds/${V}/capital-accounts?checklist=c1`)
+    expect(checklistLink({ id: 'c1', record_type: 'distribution', subject_id: S, vehicle_id: V })).toBe(`/funds/${V}/capital-accounts?checklist=c1`)
+    expect(checklistLink({ id: 'c1', record_type: 'period_close', vehicle_id: V })).toBe(`/funds/${V}/periods?checklist=c1`)
+    expect(checklistLink({ id: 'c1', record_type: 'lp_statements', vehicle_id: V })).toBe(`/funds/${V}/review?checklist=c1`)
+    expect(checklistLink({ id: 'c1', record_type: 'lp_letter', subject_id: S, vehicle_id: null })).toBe(`/letters/${S}?checklist=c1`)
+  })
+  it('falls back to the funds page when the record has no vehicle', () => {
+    expect(checklistLink({ id: 'c1', record_type: 'capital_call', subject_id: S, vehicle_id: null })).toBe('/funds')
   })
 })
 

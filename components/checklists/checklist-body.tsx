@@ -1,90 +1,59 @@
 'use client'
 
-import { use, useCallback, useEffect, useState } from 'react'
-import Link from 'next/link'
-import { ArrowLeft, Check, Flag, Loader2, MinusCircle, RefreshCw, RotateCcw, Zap } from 'lucide-react'
+import { useState } from 'react'
+import { Check, Flag, Loader2, MinusCircle, RefreshCw, RotateCcw, Zap } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { ChecklistStatusBadge, ItemStatusBadge, VIA_LABEL, progressLabel } from '@/components/checklists/badges'
+import { ItemStatusBadge, VIA_LABEL } from '@/components/checklists/badges'
 import type { Checklist, ChecklistItem, ItemStatus } from '@/lib/checklists/types'
 
 /**
- * One checklist (lib/checklists). A client page, so it declares nothing in page-domains.ts:
+ * One checklist's items and review, worked in place on its record's page (record-checklists.tsx).
  * /api/checklists/[id] checks read on the checklist's record type to open it and write to work or
  * review it.
  */
-export default function ChecklistPage(props: { params: Promise<{ id: string }> }) {
-  const { id } = use(props.params)
-  const [checklist, setChecklist] = useState<Checklist | null>(null)
-  const [canWork, setCanWork] = useState(false)
+export function ChecklistBody({ checklist, canWork, onChange }: {
+  checklist: Checklist
+  canWork: boolean
+  onChange: (c: Checklist) => void
+}) {
   const [error, setError] = useState<string | null>(null)
   const [details, setDetails] = useState(false)
   const [running, setRunning] = useState(false)
 
-  const load = useCallback(() => {
-    fetch(`/api/checklists/${id}`)
-      .then(async r => {
-        const body = await r.json()
-        if (!r.ok) throw new Error(body.error ?? 'Could not load the checklist.')
-        setChecklist(body.checklist)
-        setCanWork(body.canWork === true)
-      })
-      .catch(e => setError((e as Error).message))
-  }, [id])
-  useEffect(() => { load() }, [load])
-
   async function runChecks() {
     setRunning(true)
-    const r = await fetch(`/api/checklists/${id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'run_checks' }) })
+    const r = await fetch(`/api/checklists/${checklist.id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'run_checks' }) })
     const body = await r.json().catch(() => ({}))
     setRunning(false)
     if (!r.ok) { setError(body.error ?? 'The checks could not run.'); return }
-    setChecklist(body.checklist)
+    onChange(body.checklist)
   }
-
-  if (error && !checklist) return <div className="p-4 md:p-8"><p className="text-sm text-destructive">{error}</p></div>
-  if (!checklist) return <div className="p-4 md:p-8"><p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Loading…</p></div>
 
   const items = checklist.items ?? []
   const editable = canWork && checklist.status !== 'approved'
   const hasChecks = items.some(i => i.autoCheck)
 
   return (
-    <div className="p-4 md:p-8">
-      <div className="max-w-4xl space-y-4">
-        <Link href="/checklists" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="h-4 w-4" />Checklists
-        </Link>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1">
-            <h1 className="text-2xl font-semibold tracking-tight">{checklist.title}</h1>
-            <p className="text-sm text-muted-foreground">
-              {checklist.templateName}, version {checklist.templateVersion} · <span className="tabular-nums">{progressLabel(checklist.counts)}</span> settled
-              {checklist.counts.flagged > 0 && <> · <span className="text-warning">{checklist.counts.flagged} flagged</span></>}
-            </p>
-          </div>
-          <ChecklistStatusBadge status={checklist.status} />
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" onClick={() => setDetails(d => !d)}>{details ? 'Hide details' : 'Show details'}</Button>
-          {editable && hasChecks && (
-            <Button variant="outline" size="sm" onClick={runChecks} disabled={running}>
-              {running ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-1.5 h-4 w-4" />}Run automatic checks
-            </Button>
-          )}
-        </div>
-        {error && <p className="text-sm text-destructive">{error}</p>}
-
-        <ol className="divide-y rounded-card border bg-card">
-          {items.map((item, i) => (
-            <ItemRow key={item.id} index={i + 1} item={item} checklistId={checklist.id} details={details} editable={editable}
-              onChange={c => { setChecklist(c); setError(null) }} onError={setError} />
-          ))}
-        </ol>
-
-        <ReviewPanel checklist={checklist} canWork={canWork} onChange={setChecklist} />
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" size="sm" onClick={() => setDetails(d => !d)}>{details ? 'Hide details' : 'Show details'}</Button>
+        {editable && hasChecks && (
+          <Button variant="outline" size="sm" onClick={runChecks} disabled={running}>
+            {running ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-1.5 h-4 w-4" />}Run automatic checks
+          </Button>
+        )}
       </div>
+      {error && <p className="text-sm text-destructive">{error}</p>}
+
+      <ol className="divide-y rounded-card border bg-background">
+        {items.map((item, i) => (
+          <ItemRow key={item.id} index={i + 1} item={item} checklistId={checklist.id} details={details} editable={editable}
+            onChange={c => { onChange(c); setError(null) }} onError={setError} />
+        ))}
+      </ol>
+
+      <ReviewPanel checklist={checklist} canWork={canWork} onChange={onChange} />
     </div>
   )
 }
@@ -118,7 +87,7 @@ function ItemRow({ index, item, checklistId, details, editable, onChange, onErro
   const needsNote = pending === 'not_applicable' || pending === 'flagged'
 
   return (
-    <li className="space-y-2 p-4">
+    <li className="space-y-2 p-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-0.5">
           <p className="font-medium">
@@ -219,8 +188,8 @@ function ReviewPanel({ checklist, canWork, onChange }: { checklist: Checklist; c
 
   const r = checklist.review
   return (
-    <section className="space-y-3 rounded-card border bg-card p-4">
-      <h2 className="text-base font-semibold">Review</h2>
+    <section className="space-y-3 rounded-card border bg-background p-3">
+      <h3 className="text-sm font-medium">Review</h3>
       {r && (
         <p className="text-sm">
           {checklist.status === 'approved' ? 'Approved' : checklist.status === 'declined' ? 'Declined' : 'Reopened'} by {r.byEmail ?? 'a member'}
