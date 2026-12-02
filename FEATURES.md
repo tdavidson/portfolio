@@ -295,7 +295,9 @@ The system ships with a curated registry of compliance items covering SEC filing
 
 ## Asks
 
-Asks lets you send reporting request emails to portfolio companies. Compose a message, select which companies should receive it, and send it out. The system tracks each request so you know what was sent and when.
+Asks lets you send reporting request emails to portfolio companies. Compose a message, select which companies should receive it, and send it out. The system tracks each request so you know what was sent and when. Requests can go out through Resend, Postmark, or a person's own Gmail or Outlook (Microsoft 365) mailbox, so replies land in their inbox.
+
+**Follow-ups, if you want them.** Turn on follow-up emails and the companies that haven't responded get a reminder on the schedule you set: so many days before the due date, on the day, and every so often after it, up to a limit. You write the subject and the text, with placeholders for the company, period, due date and fund. A company that reports stops getting them. You can also send a follow-up by hand after reviewing each email, and send yourself a test first.
 
 The email composer supports a customizable subject and body, plus optional CC and BCC lists (comma-separated) that are copied on every email in the send. Each request is logged with its recipient list, the CC/BCC used, send timestamp, and delivery results. When companies reply to your ask email with their report, those replies flow into the Inbound pipeline automatically.
 

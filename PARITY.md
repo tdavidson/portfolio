@@ -133,7 +133,9 @@ Ranked by how often each blocks a chat- or script-driven workflow, not by count.
 | Reprocess an email | `emails/[id]/reprocess (POST)` | partial | `reprocess_company_update` (saved updates) | Other routes |
 | Approve or reject all reviews for an email; view them | `emails/[id]/reviews (GET/POST)` | gap | `review_queue`, `resolve_review` (one at a time) | |
 | Accept an inbound email into a data room; dismiss the proposal | `emails/[id]/accept-to-diligence (POST/DELETE)` | partial | `diligence_add_documents` | From the email by index; dismiss |
-| Data request: draft, recipients, send | `requests (GET/POST)`, `requests/send (POST)` | gap | `data_request_status` (status only) | |
+| Data request: draft, recipients, send | `requests (GET/POST)`, `requests/send (POST)` | partial | `data_request_send` (preview, test, send), `data_request_status` | Saved drafts (`requests POST`) |
+| Company follow-up emails: settings, schedule, due date, send now | `requests/followups (GET/PATCH)`, `requests/followups/send (POST)` | full | `company_followups`, `set_company_followups`, `send_company_followups` | |
+| Connect Outlook for sending | `auth/microsoft`, `settings/outlook (DELETE)` | known difference | `environment_status` (mailboxes), `update_fund_connections` (provider, client id, tenant, send-as) | Connecting is a Microsoft sign-in in the browser |
 | Mark a company's data-request response | `requests/responses (PATCH)` | gap | - | |
 | Compliance profile questionnaire | `compliance/profile (POST)` | gap | `compliance_calendar` | |
 | Set which filings apply; mark one filed, not applicable or dismissed | `compliance/settings (POST/PATCH)` | gap | `compliance_calendar` (read) | |

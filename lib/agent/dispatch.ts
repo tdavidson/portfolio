@@ -128,6 +128,10 @@ const DRAFT_ONLY: Record<string, (input: Record<string, unknown>) => boolean> = 
   lp_announce: input => input.preview === true || input.test === true,
   lp_send_item: input => input.preview === true || input.test === true,
   test_notice_email: () => true,
+  // The Asks tools (lib/agent/asks-tools.ts): a preview sends nothing and a test goes only to the
+  // person's own address and is not recorded. The real send stages.
+  data_request_send: input => input.preview === true || input.test === true,
+  send_company_followups: input => input.preview === true || input.test === true,
   lp_portal_invite_bulk: input => input.commit !== true,
   // Onboarding requests: the preview lists recipients and items and sends nothing; the send stages.
   lp_onboarding_request: input => input.preview === true,

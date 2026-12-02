@@ -14,6 +14,7 @@ export const CRON_WORKERS = [
   'affinity-sync',
   'access-expiry',
   'ops-reminders',
+  'company-followups',
   'deals-digest',
   'fee-periods',
   'recurring-entries',

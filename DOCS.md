@@ -33,7 +33,7 @@ Designed as a single-tenant deployment per fund. You control your own data, your
 
 | Service | What it does | When you need it |
 |---------|-------------|-----------------|
-| Outbound email provider | Sends quarterly reporting requests and system notifications | If you want to email portfolio companies from the app. Choose **Resend**, **Postmark**, or **Gmail**. |
+| Outbound email provider | Sends quarterly reporting requests and system notifications | If you want to email portfolio companies from the app. Choose **Resend**, **Postmark**, **Gmail** or **Outlook** (Microsoft 365). |
 | [Google Cloud](https://console.cloud.google.com) (OAuth) | Google Drive archiving + Gmail sending | If you want to save emails/attachments to Drive or send via Gmail |
 
 ### The quick way: `npm run setup`
@@ -402,8 +402,23 @@ To send quarterly reporting requests or system notifications, configure an outbo
 - **Resend** — enter your API key
 - **Postmark** — enter your server token (can reuse the same Postmark account as inbound)
 - **Gmail** — connect via Google OAuth (requires Google Cloud setup below)
+- **Outlook** (Microsoft 365) — connect a work or school mailbox through Microsoft Graph (requires the Entra app below)
 
-You can set different providers for system emails and portfolio asks.
+You can set different providers for system emails and portfolio asks. A common setup is a transactional provider (Resend or Postmark) for system email and Gmail or Outlook for asks, so data requests and follow-ups go out from a person's own mailbox and replies come back to it.
+
+**Sign-in codes and account emails are not sent through these providers.** Supabase sends them through its own SMTP setting, which is one setting for the whole project and takes only an SMTP username and password. Use a transactional provider there (Resend or Postmark SMTP), not a Gmail or Outlook mailbox: a personal mailbox has low send limits and no bounce handling, Microsoft 365 is retiring password-based SMTP, and one fund's mailbox would end up sending codes for every fund on the deployment.
+
+**Outlook (Microsoft 365).** One admin connects a mailbox per fund; the app keeps an encrypted refresh token and sends through Microsoft Graph `sendMail` as that mailbox, so each email is saved in its Sent Items. To set it up:
+1. In the [Microsoft Entra admin center](https://entra.microsoft.com), go to **App registrations > New registration**. Supported account types: this organization only (or any organization, if one deployment serves several firms).
+2. Add a **Web** redirect URI: `https://your-app.com/api/auth/microsoft/callback`.
+3. Under **API permissions**, add Microsoft Graph delegated permissions `Mail.Send`, `User.Read` and `offline_access`, then **Grant admin consent**. Most company tenants stop users approving apps themselves; without consent the sign-in ends with "needs admin approval", and Settings shows an **Admin approval** button that opens Microsoft's consent screen for an IT admin.
+4. Under **Certificates & secrets**, create a client secret and copy its value.
+5. In **Settings > Outbound email**, pick Outlook, enter the Application (client) id, the secret and (optionally) the Directory (tenant) id, then **Connect Outlook**. On a self-hosted deployment you can set `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` and `MICROSOFT_TENANT_ID` in the environment instead.
+6. Optional: **Send as** a shared mailbox (a reporting inbox, for example) that the connected account has Send As rights on in Exchange.
+
+Microsoft 365 limits a mailbox to roughly 30 messages a minute and 10,000 recipients a day, which is plenty for asks and notices. Attachments over about 2.5 MB are uploaded to a draft first and then sent.
+
+**Follow-up emails to companies.** On the Asks page, an admin can turn on follow-ups for the latest data request (off by default). The fund sets the subject, the text (placeholders `{{company}}`, `{{period}}`, `{{dueDate}}`, `{{fund}}`), the responses-due date, the days before it to send, whether to send on the day, and how often and how many times after it. A daily job (only started when a fund has follow-ups on) emails each company that still has not responded, through the asks provider, at most once per step; a company that reports, or that the team marks N/A or stopped, gets nothing more. **Send follow-up now** sends to chosen companies after a review of every email, and **Send a test to me** sends one copy to you. Over MCP: `company_followups`, `set_company_followups`, `send_company_followups`, and `data_request_send` for the request itself.
 
 ### Optional: Google Drive
 

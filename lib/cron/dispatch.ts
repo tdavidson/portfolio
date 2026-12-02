@@ -83,6 +83,12 @@ export const GATES: Gate[] = [
     due: admin => exists(admin.from('fund_settings').select('fund_id').eq('reminders_enabled', true).limit(1)),
   },
   {
+    // Only funds that turned on follow-up emails to companies that haven't answered the data request.
+    worker: 'company-followups',
+    daily: true,
+    due: admin => exists(admin.from('fund_settings').select('fund_id').eq('company_followup_enabled', true).limit(1)),
+  },
+  {
     // Only vehicles whose management fee schedule books its own periods on their due dates, or
     // whose monthly fee spread (a recurring entry) drafts or posts its months.
     worker: 'fee-periods',

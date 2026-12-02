@@ -16,7 +16,11 @@ vi.mock('postmark', () => ({
 }))
 
 // Gmail: stub credential plumbing; lib/google/gmail's real sendEmail runs against a stubbed fetch.
-vi.mock('@/lib/crypto', () => ({ decrypt: (v: string) => v }))
+vi.mock('@/lib/crypto', () => ({ decrypt: (v: string) => v, encrypt: (v: string) => `enc:${v}` }))
+vi.mock('@/lib/microsoft/oauth', () => ({
+  getMicrosoftCredentials: async () => ({ clientId: 'c', clientSecret: 's', tenant: 'organizations' }),
+  refreshMicrosoftToken: async () => ({ accessToken: 'token', refreshToken: 'rotated' }),
+}))
 vi.mock('@/lib/google/credentials', () => ({ getGoogleCredentials: async () => ({ clientId: 'c', clientSecret: 's' }) }))
 vi.mock('@/lib/google/drive', () => ({ getAccessToken: async () => 'token' }))
 
@@ -67,5 +71,33 @@ describe('sendOutboundEmail throws when the provider reports a failure', () => {
       from: () => ({ select: () => ({ eq: () => ({ single: async () => ({ data: { google_refresh_token_encrypted: 'r', encryption_key_encrypted: 'e' } }) }) }) }),
     } as unknown as SupabaseClient
     await expect(sendOutboundEmail({ provider: 'gmail', admin, fundId: 'f' }, params)).rejects.toThrow(/Failed to send email/)
+  })
+
+  describe('outlook', () => {
+    const updates: Record<string, unknown>[] = []
+    const admin = {
+      from: () => ({
+        select: () => ({ eq: () => ({ single: async () => ({ data: { microsoft_refresh_token_encrypted: 'r', encryption_key_encrypted: 'e', outlook_send_as: null } }) }) }),
+        update: (u: Record<string, unknown>) => { updates.push(u); return { eq: async () => ({ error: null }) } },
+      }),
+    } as unknown as SupabaseClient
+
+    it('sends through Graph sendMail and keeps the rotated refresh token', async () => {
+      const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response(null, { status: 202 }))
+      vi.stubGlobal('fetch', fetchMock)
+      await expect(sendOutboundEmail({ provider: 'outlook', admin, fundId: 'f' }, params)).resolves.toEqual({})
+      const [url, init] = fetchMock.mock.calls[0]
+      expect(url).toBe('https://graph.microsoft.com/v1.0/me/sendMail')
+      const body = JSON.parse(String(init?.body))
+      expect(body.message.toRecipients).toEqual([{ emailAddress: { address: 'gp@example.com' } }])
+      // A typed From is ignored: Outlook sends as the connected mailbox.
+      expect(body.message.from).toBeUndefined()
+      expect(updates).toContainEqual({ microsoft_refresh_token_encrypted: 'enc:rotated' })
+    })
+
+    it('a Graph error throws with a readable message', async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => new Response('{"error":{"code":"ErrorSendAsDenied","message":"x"}}', { status: 403 })))
+      await expect(sendOutboundEmail({ provider: 'outlook', admin, fundId: 'f' }, params)).rejects.toThrow(/Send As rights/)
+    })
   })
 })
