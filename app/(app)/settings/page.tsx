@@ -234,6 +234,14 @@ export default function SettingsPage() {
               googleConnected={settings.googleDriveConnected}
               hasGoogleCredentials={settings.hasGoogleCredentials}
               googleClientId={settings.googleClientId}
+              outlook={{
+                connected: settings.outlookConnected,
+                accountEmail: settings.outlookAccountEmail,
+                sendAs: settings.outlookSendAs,
+                hasCredentials: settings.hasMicrosoftCredentials,
+                clientId: settings.microsoftClientId,
+                tenantId: settings.microsoftTenantId,
+              }}
               onSaved={load}
             />
             <RemindersSection />

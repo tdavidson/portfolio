@@ -355,6 +355,7 @@ export const TABLE_RULES: Record<string, TableRule> = {
   received_k1s: { scope: 'service', note: 'K-1s received from underlying funds, gating the close.' },
   k1_deliveries: { scope: 'service', note: 'Electronic K-1 delivery records.' },
   k1_delivery_consents: { scope: 'service', note: 'A partner’s consent to electronic delivery — a legal fact, never manufacturable from a browser.' },
+  company_followup_sends: { scope: 'service', note: 'Which follow-up emails went to which portfolio company; read and written only by the Asks routes, MCP tools and cron with the service-role key.' },
   reminder_deliveries: { scope: 'service', note: 'Which reminder thresholds were emailed; the ops-reminders cron is the only reader and writer.' },
   // ---- Deliberately public -------------------------------------------------------------------
   site_content: { scope: 'public', note: 'Legacy: the in-app marketing page that read it moved to hemrock.com (tdavidson/content). Table kept; nothing reads or writes it.' },

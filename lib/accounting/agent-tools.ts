@@ -87,6 +87,8 @@ import { QUERY_TOOL_MANIFEST } from '@/lib/agent/query-tools-manifest'
 import { QUERY_HANDLERS } from '@/lib/agent/query-tools'
 import { ENTITY_OPERATIONS_TOOL_MANIFEST, OPERATIONS_TOOL_MANIFEST } from '@/lib/agent/operations-tools-manifest'
 import { OPERATIONS_HANDLERS } from '@/lib/agent/operations-tools'
+import { ASKS_TOOL_MANIFEST } from '@/lib/agent/asks-tools-manifest'
+import { ASKS_HANDLERS } from '@/lib/agent/asks-tools'
 import { DESTRUCTIVE_LEDGER_TOOL_MANIFEST, DESTRUCTIVE_TOOL_MANIFEST } from '@/lib/agent/destructive-tools-manifest'
 import { DESTRUCTIVE_HANDLERS } from '@/lib/agent/destructive-tools'
 
@@ -853,6 +855,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   ...bind(MEMO_TOOL_MANIFEST, MEMO_HANDLERS),
   ...bind(QUERY_TOOL_MANIFEST, QUERY_HANDLERS),
   ...bind(OPERATIONS_TOOL_MANIFEST, OPERATIONS_HANDLERS),
+  ...bind(ASKS_TOOL_MANIFEST, ASKS_HANDLERS),
   ...bind(LP_PORTAL_TOOL_MANIFEST, LP_PORTAL_HANDLERS),
   ...bind(LP_RELATIONS_TOOL_MANIFEST, LP_RELATIONS_HANDLERS),
   ...bind(RECORD_TOOL_MANIFEST, RECORD_HANDLERS),

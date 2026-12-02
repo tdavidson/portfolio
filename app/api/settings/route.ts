@@ -7,6 +7,7 @@ import { assertWriteAccess } from '@/lib/api-helpers'
 import { APP_VERSION } from '@/lib/version'
 import { getUpdateAvailable } from '@/lib/cache/layout'
 import { encrypt } from '@/lib/crypto'
+import { OUTBOUND_PROVIDERS } from '@/lib/email'
 import { randomBytes } from 'crypto'
 import { dbError } from '@/lib/api-error'
 import { logActivity } from '@/lib/activity'
@@ -110,6 +111,13 @@ export async function GET() {
     googleDriveFolderName: settings?.google_drive_folder_name ?? null,
     hasGoogleCredentials: hasCredential(settings, 'google_client_id') && hasCredential(settings, 'google_client_secret'),
     googleClientId: settings?.google_client_id ?? '',
+    // Outlook (Microsoft 365) sending; the columns ship in 20261202150000_outlook_and_company_followups.sql.
+    outlookConnected: !!settings?.microsoft_refresh_token_encrypted,
+    outlookAccountEmail: settings?.microsoft_account_email ?? null,
+    outlookSendAs: settings?.outlook_send_as ?? null,
+    hasMicrosoftCredentials: hasCredential(settings, 'microsoft_client_id') && hasCredential(settings, 'microsoft_client_secret'),
+    microsoftClientId: settings?.microsoft_client_id ?? '',
+    microsoftTenantId: settings?.microsoft_tenant_id ?? '',
     aiSummaryPrompt: settings?.ai_summary_prompt ?? null,
     outboundEmailProvider: settings?.outbound_email_provider ?? null,
     asksEmailProvider: settings?.asks_email_provider ?? null,
@@ -172,7 +180,7 @@ export async function PATCH(req: NextRequest) {
   if (!membership) return NextResponse.json({ error: 'No fund found' }, { status: 404 })
 
   const body = await req.json()
-  const { fundName, fundLogo, fundAddress, fundContactEmail, signInLogo, signInTitle, postmarkInboundAddress, claudeApiKey, claudeModel, retainResolvedReviews, resolvedReviewsTtlDays, googleClientId, googleClientSecret, aiSummaryPrompt, displayName, outboundEmailProvider, asksEmailProvider, approvalEmailSubject, approvalEmailBody, systemEmailFromName, systemEmailFromAddress, resendApiKey, postmarkServerToken, inboundEmailProvider, resendInboundDomain, resendWebhookSecret, fileStorageProvider, openaiApiKey, openaiModel, defaultAIProvider, openrouterApiKey, openrouterModel, openrouterBaseUrl, aiMode, analyticsFathomSiteId, analyticsGaMeasurementId, analyticsCustomHeadScript, currency, lotMethod, disableUserTracking, featureVisibility, dealThesis, dealScreeningPrompt, dealIntakeEnabled, dealsDefaultVehicleId, lpPortalEnabled, affinityMcpEnabled, agentApiEnabled, lpAgentEnabled, lpPortalShowIrr } = body
+  const { fundName, fundLogo, fundAddress, fundContactEmail, signInLogo, signInTitle, postmarkInboundAddress, claudeApiKey, claudeModel, retainResolvedReviews, resolvedReviewsTtlDays, googleClientId, googleClientSecret, aiSummaryPrompt, displayName, outboundEmailProvider, asksEmailProvider, approvalEmailSubject, approvalEmailBody, systemEmailFromName, systemEmailFromAddress, resendApiKey, postmarkServerToken, microsoftClientId, microsoftClientSecret, microsoftTenantId, outlookSendAs, inboundEmailProvider, resendInboundDomain, resendWebhookSecret, fileStorageProvider, openaiApiKey, openaiModel, defaultAIProvider, openrouterApiKey, openrouterModel, openrouterBaseUrl, aiMode, analyticsFathomSiteId, analyticsGaMeasurementId, analyticsCustomHeadScript, currency, lotMethod, disableUserTracking, featureVisibility, dealThesis, dealScreeningPrompt, dealIntakeEnabled, dealsDefaultVehicleId, lpPortalEnabled, affinityMcpEnabled, agentApiEnabled, lpAgentEnabled, lpPortalShowIrr } = body
 
   // Update display name on fund_members (any user can do this)
   if (displayName !== undefined) {
@@ -187,7 +195,8 @@ export async function PATCH(req: NextRequest) {
     aiSummaryPrompt !== undefined || outboundEmailProvider !== undefined || asksEmailProvider !== undefined ||
     approvalEmailSubject !== undefined || approvalEmailBody !== undefined ||
     systemEmailFromName !== undefined || systemEmailFromAddress !== undefined || resendApiKey !== undefined ||
-    postmarkServerToken !== undefined || inboundEmailProvider !== undefined || resendInboundDomain !== undefined ||
+    postmarkServerToken !== undefined || inboundEmailProvider !== undefined ||
+    microsoftClientId !== undefined || microsoftClientSecret !== undefined || microsoftTenantId !== undefined || outlookSendAs !== undefined || resendInboundDomain !== undefined ||
     resendWebhookSecret !== undefined ||
     fileStorageProvider !== undefined ||
     openaiApiKey !== undefined || openaiModel !== undefined || defaultAIProvider !== undefined ||
@@ -329,13 +338,47 @@ export async function PATCH(req: NextRequest) {
     }
   }
 
+  // Microsoft (Outlook) app registration: id and tenant in the clear, the secret encrypted like Google's.
+  if (microsoftClientId !== undefined) {
+    settingsUpdates.microsoft_client_id = typeof microsoftClientId === 'string' && microsoftClientId.trim() ? microsoftClientId.trim() : null
+  }
+  if (microsoftTenantId !== undefined) {
+    const tenant = typeof microsoftTenantId === 'string' ? microsoftTenantId.trim() : ''
+    if (tenant && !/^[A-Za-z0-9.-]+$/.test(tenant)) {
+      return NextResponse.json({ error: 'Tenant must be a tenant id, a domain, or "organizations".' }, { status: 400 })
+    }
+    settingsUpdates.microsoft_tenant_id = tenant || null
+  }
+  if (microsoftClientSecret !== undefined) {
+    if (typeof microsoftClientSecret !== 'string' || !microsoftClientSecret.trim()) {
+      settingsUpdates.microsoft_client_secret_encrypted = null
+    } else {
+      const dek = await fundDek()
+      if (!dek) return MISSING_KEK()
+      settingsUpdates.microsoft_client_secret_encrypted = encrypt(microsoftClientSecret.trim(), dek)
+    }
+  }
+  if (outlookSendAs !== undefined) {
+    const sendAs = typeof outlookSendAs === 'string' ? outlookSendAs.trim() : ''
+    if (sendAs && !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(sendAs)) {
+      return NextResponse.json({ error: 'The send-as mailbox is not a valid email address.' }, { status: 400 })
+    }
+    settingsUpdates.outlook_send_as = sendAs || null
+  }
+
   // Update outbound email provider
   if (outboundEmailProvider !== undefined) {
+    if (outboundEmailProvider && !(OUTBOUND_PROVIDERS as readonly string[]).includes(outboundEmailProvider)) {
+      return NextResponse.json({ error: `Unknown email provider: ${outboundEmailProvider}` }, { status: 400 })
+    }
     settingsUpdates.outbound_email_provider = outboundEmailProvider || null
   }
 
   // Update asks email provider
   if (asksEmailProvider !== undefined) {
+    if (asksEmailProvider && !(OUTBOUND_PROVIDERS as readonly string[]).includes(asksEmailProvider)) {
+      return NextResponse.json({ error: `Unknown email provider: ${asksEmailProvider}` }, { status: 400 })
+    }
     settingsUpdates.asks_email_provider = asksEmailProvider || null
   }
 

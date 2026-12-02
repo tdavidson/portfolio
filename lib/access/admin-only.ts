@@ -131,6 +131,10 @@ export const ADMIN_ONLY_TOOLS: Record<string, { label: string; when?: (input: an
   lp_authorized_user_add: { label: 'grant an authorized user portal access' },
   lp_authorized_user_remove: { label: 'revoke an authorized user' },
   lp_announce: { label: 'announce to LPs' },
+  // The Asks page sends the data request and follow-ups for admins only (app/api/requests/send, followups).
+  data_request_send: { label: 'send the data request' },
+  set_company_followups: { label: 'change the company follow-ups' },
+  send_company_followups: { label: 'send follow-ups to companies' },
   lp_send_item: { label: 'send to LPs' },
   lp_portal_settings: { label: 'change the LP portal settings' },
   // As the proposed-calls route (ADMIN_ONLY_ROUTES above): approving issues the call, and proposing,

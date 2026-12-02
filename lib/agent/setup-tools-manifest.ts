@@ -117,7 +117,8 @@ export const SETUP_TOOL_MANIFEST: AgentToolMeta[] = [
     description:
       "Which of the fund's credentials are set, and where: saved in Settings, set in the deployment's environment (a .env file " +
       'or the host\'s environment variables), or missing. Lists the variable name for each (ANTHROPIC_API_KEY, POSTMARK_SERVER_TOKEN, ' +
-      'GOOGLE_CLIENT_SECRET and the rest), and the non-secret connection settings update_fund_connections changes. Never returns a ' +
+      'GOOGLE_CLIENT_SECRET and the rest), the non-secret connection settings update_fund_connections changes, and whether a Gmail ' +
+      'or Outlook mailbox is connected for sending (an admin connects one by signing in at the connectUrl; it cannot be done from chat). Never returns a ' +
       'value. When the person needs a key, tell them which variable to add to their .env (or host settings) and to redeploy; never ' +
       'ask them to paste a key into the chat.',
     scope: 'read',
@@ -129,7 +130,7 @@ export const SETUP_TOOL_MANIFEST: AgentToolMeta[] = [
     name: 'update_fund_connections',
     description:
       'Choose the AI provider and model, the outbound and inbound email providers, and their non-secret details (sender name and ' +
-      'address, Postmark inbound address, Resend inbound domain, Google client id). Keys and secrets are refused here: they go in the ' +
+      'address, Postmark inbound address, Resend inbound domain, Google client id, Microsoft client id and tenant, Outlook send-as mailbox). Keys and secrets are refused here: they go in the ' +
       'deployment\'s environment (environment_status lists the variable names) or in Settings. ' +
       'An empty string clears a field. The same checks as the Settings page. There is no default model: AI features stop until the ' +
       'provider in use has a model chosen, so set the model with the provider (setup_status ai.model says what is chosen and flags a ' +
@@ -145,14 +146,17 @@ export const SETUP_TOOL_MANIFEST: AgentToolMeta[] = [
         openaiModel: { type: 'string', description: 'A model id from OpenAI\'s current model list. Required before OpenAI runs.' },
         openrouterModel: { type: 'string', description: 'An OpenRouter model id. Required before OpenRouter runs.' },
         openrouterBaseUrl: { type: 'string', description: 'Default https://openrouter.ai/api/v1' },
-        outboundEmailProvider: { type: 'string', description: 'resend, postmark or gmail; "" for none. Sends system email (invites, approvals, LP notices).' },
-        asksEmailProvider: { type: 'string', description: 'resend, postmark or gmail; "" for none. Sends the quarterly data requests to companies.' },
+        outboundEmailProvider: { type: 'string', description: 'resend, postmark, gmail or outlook; "" for none. Sends system email (invites, approvals, LP notices). gmail and outlook send from the mailbox an admin connected in Settings (environment_status mailboxes says whether one is).' },
+        asksEmailProvider: { type: 'string', description: 'resend, postmark, gmail or outlook; "" for none. Sends the quarterly data requests and the follow-ups to companies.' },
         systemEmailFromName: { type: 'string' },
         systemEmailFromAddress: { type: 'string' },
         inboundEmailProvider: { type: 'string', description: 'postmark or resend; "" for none. Receives forwarded company updates and other inbound mail.' },
         postmarkInboundAddress: { type: 'string', description: 'The address Postmark gives the fund\'s inbound server.' },
         resendInboundDomain: { type: 'string', description: 'The domain with receiving turned on in Resend; mail to any address on it comes to the fund.' },
         googleClientId: { type: 'string', description: 'Google OAuth client id for Drive. The secret goes in GOOGLE_CLIENT_SECRET.' },
+        microsoftClientId: { type: 'string', description: 'Microsoft Entra app (client) id for sending through Outlook. The secret goes in MICROSOFT_CLIENT_SECRET or Settings.' },
+        microsoftTenantId: { type: 'string', description: 'The Microsoft tenant to sign in to: a tenant id or domain. Default organizations (any work or school account).' },
+        outlookSendAs: { type: 'string', description: 'Optional: send Outlook email as this mailbox (a shared mailbox the connected account has Send As rights on). "" to send as the account itself.' },
       },
       additionalProperties: false,
     },

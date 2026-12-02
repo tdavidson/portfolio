@@ -421,6 +421,8 @@ export const ROUTE_DOMAINS: Record<string, RouteAccess> = {
   'api/requests': { domain: 'portfolio', feature: 'asks' },
   'api/requests/responses': { domain: 'portfolio', feature: 'asks' },
   'api/requests/send': { domain: 'portfolio', feature: 'asks' },
+  'api/requests/followups': { domain: 'portfolio', feature: 'asks' },
+  'api/requests/followups/send': { domain: 'portfolio', feature: 'asks' },
   'api/review': { domain: 'portfolio' },
   'api/review/[id]/resolve': { domain: 'portfolio' },
 
@@ -550,6 +552,9 @@ export const ROUTE_DOMAINS: Record<string, RouteAccess> = {
   'api/settings/drive/folders': { domain: 'admin' },
   'api/auth/google': { domain: 'admin' },
   'api/auth/google/callback': { domain: 'admin' },
+  'api/auth/microsoft': { domain: 'admin' },
+  'api/auth/microsoft/callback': { domain: 'admin' },
+  'api/settings/outlook': { domain: 'admin' },
   'api/settings/senders': { domain: 'admin' },
   'api/settings/senders/[id]': { domain: 'admin' },
   // The control panel for who can see what: reading it maps the fund's data.
@@ -706,6 +711,7 @@ export const UNGATED_ROUTES: Record<string, string> = {
   'api/cron/company-updates-backfill': 'Cron: CRON_SECRET.',
   'api/cron/document-hashes': 'Cron: CRON_SECRET.',
   'api/cron/ops-reminders': 'Cron: CRON_SECRET.',
+  'api/cron/company-followups': 'Cron: CRON_SECRET.',
   'api/cron/access-expiry': 'Cron: CRON_SECRET.',
   'api/cron/tick': 'Cron: CRON_SECRET.',
 

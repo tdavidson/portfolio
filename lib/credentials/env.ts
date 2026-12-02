@@ -24,6 +24,8 @@ export type EnvCredential =
   | 'resend_webhook'
   | 'google_client_id'
   | 'google_client_secret'
+  | 'microsoft_client_id'
+  | 'microsoft_client_secret'
 
 interface EnvCredentialSpec {
   /** The variables read, first set wins. */
@@ -43,6 +45,8 @@ export const ENV_CREDENTIALS: Record<EnvCredential, EnvCredentialSpec> = {
   resend_webhook: { vars: ['RESEND_WEBHOOK_SECRET'], label: 'Resend webhook signing secret (inbound email)', column: 'resend_webhook_secret_encrypted' },
   google_client_id: { vars: ['GOOGLE_CLIENT_ID'], label: 'Google OAuth client id (Google Drive)', column: 'google_client_id' },
   google_client_secret: { vars: ['GOOGLE_CLIENT_SECRET'], label: 'Google OAuth client secret (Google Drive)', column: 'google_client_secret_encrypted' },
+  microsoft_client_id: { vars: ['MICROSOFT_CLIENT_ID'], label: 'Microsoft app (client) id (sending through Outlook)', column: 'microsoft_client_id' },
+  microsoft_client_secret: { vars: ['MICROSOFT_CLIENT_SECRET'], label: 'Microsoft client secret (sending through Outlook)', column: 'microsoft_client_secret_encrypted' },
 }
 
 /** The AI providers, keyed as fund_settings.default_ai_provider names them. */

@@ -13,6 +13,8 @@ import { useFeatureVisibility } from '@/components/feature-visibility-context'
 import type { ResponseStatus } from '@/lib/requests/response-status'
 import { lastEndedQuarter } from '@/lib/requests/response-status'
 import { isoDate } from '@/lib/reminders/dates'
+import { sendsFromMailbox } from '@/lib/email-providers-shared'
+import { FollowupsCard } from './followups-card'
 
 interface Company {
   id: string
@@ -377,14 +379,14 @@ export default function RequestsPage() {
         <div className="rounded-card border border-dashed p-4 text-center space-y-1">
           <p className="text-sm text-muted-foreground">Set up an outbound email provider in Settings to enable sending emails.</p>
           <p className="text-xs text-muted-foreground">
-            Choose from Gmail, Resend, or Postmark in Settings &gt; Outbound Email.
+            Choose from Gmail, Outlook, Resend, or Postmark in Settings &gt; Outbound Email.
           </p>
         </div>
       )}
 
       {/* Compose */}
       <div className="rounded-card border bg-card p-5 space-y-3">
-        {settings?.asksEmailProvider && settings.asksEmailProvider !== 'gmail' && (
+        {settings?.asksEmailProvider && !sendsFromMailbox(settings.asksEmailProvider) && (
           <div className="grid grid-cols-2 gap-3">
             <div>
               <Label>From name</Label>
@@ -424,7 +426,7 @@ export default function RequestsPage() {
             <Label htmlFor="request-due">Responses due</Label>
             <Input id="request-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
             <p className="text-xs text-muted-foreground mt-1">
-              Optional. With a date set, operational reminders chase companies that haven&apos;t responded.
+              Optional. With a date set, operational reminders flag companies that haven&apos;t responded, and follow-up emails (below) can go to them.
             </p>
           </div>
         </div>
@@ -627,6 +629,8 @@ export default function RequestsPage() {
           </div>
         </div>
       )}
+
+      <FollowupsCard hasEmailProvider={hasEmailProvider} />
     </div>
     <PortfolioNotesPanel />
     <AnalystPanel />
