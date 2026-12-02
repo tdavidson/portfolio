@@ -17,11 +17,14 @@ export interface EmailParams {
   attachments?: EmailAttachment[]
 }
 
+import type { OutboundProvider } from '@/lib/email-providers-shared'
+export { OUTBOUND_PROVIDERS, sendsFromMailbox, type OutboundProvider } from '@/lib/email-providers-shared'
+
 export interface OutboundConfig {
-  provider: 'resend' | 'postmark' | 'gmail'
+  provider: OutboundProvider
   apiKey?: string       // resend
   serverToken?: string  // postmark
-  // gmail uses admin + fundId
+  // gmail and outlook use admin + fundId (the fund's connected mailbox)
   admin?: SupabaseClient
   fundId?: string
 }
@@ -96,6 +99,47 @@ async function sendViaGmail(admin: SupabaseClient, fundId: string, params: Email
   return { id: result.id }
 }
 
+async function sendViaOutlook(admin: SupabaseClient, fundId: string, params: EmailParams) {
+  const { decrypt, encrypt } = await import('@/lib/crypto')
+  const { getMicrosoftCredentials, refreshMicrosoftToken } = await import('@/lib/microsoft/oauth')
+  const { sendGraphMail } = await import('@/lib/microsoft/graph-mail')
+
+  const { data: settings } = await (admin as any)
+    .from('fund_settings')
+    .select('microsoft_refresh_token_encrypted, outlook_send_as, encryption_key_encrypted')
+    .eq('fund_id', fundId)
+    .single()
+
+  if (!settings?.microsoft_refresh_token_encrypted || !settings?.encryption_key_encrypted) {
+    throw new Error('Outlook not connected. An admin can connect it in Settings > Outbound email.')
+  }
+  const kek = process.env.ENCRYPTION_KEY
+  if (!kek) throw new Error('ENCRYPTION_KEY not set')
+  const creds = await getMicrosoftCredentials(admin, fundId)
+  if (!creds) throw new Error('Microsoft app credentials not configured')
+
+  const dek = decrypt(settings.encryption_key_encrypted, kek)
+  const tokens = await refreshMicrosoftToken(decrypt(settings.microsoft_refresh_token_encrypted, dek), creds)
+  // Microsoft rotates refresh tokens; keep the newest so the connection doesn't age out.
+  if (tokens.refreshToken) {
+    await (admin as any).from('fund_settings')
+      .update({ microsoft_refresh_token_encrypted: encrypt(tokens.refreshToken, dek) })
+      .eq('fund_id', fundId)
+  }
+
+  // A typed From is ignored, as with Gmail: the email goes from the connected mailbox, or from the
+  // fund's chosen "send as" mailbox when the account has rights on it.
+  return sendGraphMail(tokens.accessToken, {
+    to: params.to,
+    subject: params.subject,
+    html: params.html,
+    cc: params.cc,
+    bcc: params.bcc,
+    from: settings.outlook_send_as || undefined,
+    attachments: params.attachments,
+  })
+}
+
 /**
  * Normalize a user-typed Cc/Bcc field into a header-safe address list.
  *
@@ -138,6 +182,9 @@ export async function sendOutboundEmail(config: OutboundConfig, params: EmailPar
   } else if (config.provider === 'gmail') {
     if (!config.admin || !config.fundId) throw new Error('Gmail requires admin client and fundId')
     result = await sendViaGmail(config.admin, config.fundId, params)
+  } else if (config.provider === 'outlook') {
+    if (!config.admin || !config.fundId) throw new Error('Outlook requires admin client and fundId')
+    result = await sendViaOutlook(config.admin, config.fundId, params)
   } else {
     throw new Error(`Unknown provider: ${config.provider}`)
   }
@@ -175,10 +222,10 @@ export async function getOutboundConfig(
     return null
   }
 
-  const provider = selectedProvider as 'resend' | 'postmark' | 'gmail'
+  const provider = selectedProvider as OutboundProvider
   console.log(`[outbound-email] Using provider "${provider}" for purpose "${purpose}" (fund ${fundId})`)
 
-  if (provider === 'gmail') {
+  if (provider === 'gmail' || provider === 'outlook') {
     return { provider, admin, fundId }
   }
 

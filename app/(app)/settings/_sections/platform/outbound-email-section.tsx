@@ -8,6 +8,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { Check, ChevronDown, ChevronRight, Loader2 } from 'lucide-react'
 import { Section } from '@/components/settings/section'
 import { GoogleConnectionUI } from './google-drive-section'
+import { OutlookConnectionUI, type OutlookState } from './outlook-connection'
+import { sendsFromMailbox } from '@/lib/email-providers-shared'
 
 export function OutboundEmailSection({
   provider,
@@ -21,6 +23,7 @@ export function OutboundEmailSection({
   googleConnected,
   hasGoogleCredentials,
   googleClientId,
+  outlook,
   onSaved,
 }: {
   provider: string | null
@@ -34,6 +37,7 @@ export function OutboundEmailSection({
   googleConnected: boolean
   hasGoogleCredentials: boolean
   googleClientId: string
+  outlook: OutlookState
   onSaved: () => void
 }) {
   const defaultSubject = "You've been approved to join {{fundName}}"
@@ -118,6 +122,7 @@ export function OutboundEmailSection({
             <option value="resend">Resend</option>
             <option value="postmark">Postmark</option>
             <option value="gmail">Gmail</option>
+            <option value="outlook">Outlook (Microsoft 365)</option>
           </select>
         </div>
 
@@ -149,14 +154,14 @@ export function OutboundEmailSection({
                 <div>
                   <Label>From address</Label>
                   <p className="text-xs text-muted-foreground mt-0.5 mb-1.5">
-                    Must be a verified sender address for your email provider.{systemProvider === 'gmail' ? ' Ignored when using Gmail, emails are sent from your connected Google account.' : ''}
+                    Must be a verified sender address for your email provider.{sendsFromMailbox(systemProvider) ? ` Ignored when using ${systemProvider === 'outlook' ? 'Outlook' : 'Gmail'}: emails are sent from the connected mailbox.` : ''}
                   </p>
                   <Input
                     type="email"
                     value={fromAddress}
                     onChange={(e) => setFromAddress(e.target.value)}
                     placeholder="notifications@yourdomain.com"
-                    disabled={systemProvider === 'gmail'}
+                    disabled={sendsFromMailbox(systemProvider)}
                   />
                 </div>
                 <div>
@@ -191,7 +196,7 @@ export function OutboundEmailSection({
         <div>
           <Label>Asks emails</Label>
           <p className="text-xs text-muted-foreground mb-1.5">
-            Quarterly reporting requests from the Asks page.
+            Quarterly reporting requests and follow-ups from the Asks page. Gmail or Outlook sends them from your own mailbox, so replies come back to you.
           </p>
           <select
             className={selectClass}
@@ -202,6 +207,7 @@ export function OutboundEmailSection({
             <option value="resend">Resend</option>
             <option value="postmark">Postmark</option>
             <option value="gmail">Gmail</option>
+            <option value="outlook">Outlook (Microsoft 365)</option>
           </select>
         </div>
 
@@ -259,6 +265,16 @@ export function OutboundEmailSection({
               clientId={googleClientId}
               onChanged={onSaved}
             />
+          </div>
+        )}
+
+        {activeProviders.has('outlook') && (
+          <div className="space-y-2">
+            <Label>Outlook connection</Label>
+            <p className="text-xs text-muted-foreground">
+              Emails are sent through Microsoft 365 from the connected mailbox and saved in its Sent Items. Sign-in codes and other account emails are not affected: those are sent by your Supabase email settings.
+            </p>
+            <OutlookConnectionUI state={outlook} onChanged={onSaved} />
           </div>
         )}
 

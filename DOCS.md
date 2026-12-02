@@ -33,8 +33,9 @@ Designed as a single-tenant deployment per fund. You control your own data, your
 
 | Service | What it does | When you need it |
 |---------|-------------|-----------------|
-| Outbound email provider | Sends quarterly reporting requests and system notifications | If you want to email portfolio companies from the app. Choose **Resend**, **Postmark**, or **Gmail**. |
+| Outbound email provider | Sends quarterly reporting requests and system notifications | If you want to email portfolio companies from the app. Choose **Resend**, **Postmark**, **Gmail** or **Outlook** (Microsoft 365). |
 | [Google Cloud](https://console.cloud.google.com) (OAuth) | Google Drive archiving + Gmail sending | If you want to save emails/attachments to Drive or send via Gmail |
+| [Microsoft Entra](https://entra.microsoft.com) app registration | Outlook (Microsoft 365) sending | If you want to send asks, follow-ups or notices from a company Microsoft 365 mailbox. See [Optional: Outlook](#optional-outlook-microsoft-365) |
 
 ### The quick way: `npm run setup`
 
@@ -371,15 +372,15 @@ see [AI without a server key](#ai-without-a-server-key).
 instead be set as an environment variable on the deployment: in `.env` for a self-hosted install, or
 in your host's environment settings (on Vercel, Project → Settings → Environment Variables). The
 variables are `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `RESEND_API_KEY`,
-`POSTMARK_SERVER_TOKEN`, `RESEND_WEBHOOK_SECRET`, `GOOGLE_CLIENT_ID` and
-`GOOGLE_CLIENT_SECRET` (all listed in `.env.example`). A key saved in Settings wins, and the environment
+`POSTMARK_SERVER_TOKEN`, `RESEND_WEBHOOK_SECRET`, `GOOGLE_CLIENT_ID`,
+`GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` and `MICROSOFT_TENANT_ID` (all listed in `.env.example`). A key saved in Settings wins, and the environment
 fills in when Settings has none. The variables apply to every fund on the deployment and take effect
 after a redeploy.
 
 From chat, `environment_status` tells an admin which credentials are set and where (Settings, the
 environment, or missing), with the variable name for each, and never a value. `update_fund_connections`
 sets the non-secret half: the AI provider and model, the outbound and inbound email providers, the sender
-name and address, the Postmark inbound address, the Resend inbound domain and the Google client id. It refuses
+name and address, the Postmark inbound address, the Resend inbound domain, the Google client id, and the Microsoft client id, tenant id and Send as address. It refuses
 anything that looks like a key. So a fund can be connected end to end by adding variables to `.env` and
 asking the assistant to do the rest.
 
@@ -402,8 +403,85 @@ To send quarterly reporting requests or system notifications, configure an outbo
 - **Resend** — enter your API key
 - **Postmark** — enter your server token (can reuse the same Postmark account as inbound)
 - **Gmail** — connect via Google OAuth (requires Google Cloud setup below)
+- **Outlook** (Microsoft 365) — connect a work or school mailbox through Microsoft Graph (requires the Entra app below)
 
-You can set different providers for system emails and portfolio asks.
+You can set different providers for system emails and portfolio asks. A common setup is a transactional provider (Resend or Postmark) for system email and Gmail or Outlook for asks, so data requests and follow-ups go out from a person's own mailbox and replies come back to it.
+
+**Sign-in codes and account emails are not sent through these providers.** Supabase sends them through its own SMTP setting, which is one setting for the whole project and takes only an SMTP username and password. Use a transactional provider there (Resend or Postmark SMTP), not a Gmail or Outlook mailbox: a personal mailbox has low send limits and no bounce handling, Microsoft 365 is retiring password-based SMTP, and one fund's mailbox would end up sending codes for every fund on the deployment.
+
+**Outlook (Microsoft 365).** See [Optional: Outlook (Microsoft 365)](#optional-outlook-microsoft-365) below for the Microsoft setup.
+
+**Follow-up emails to companies.** On the Asks page, an admin can turn on follow-ups for the latest data request (off by default). The fund sets the subject, the text (placeholders `{{company}}`, `{{period}}`, `{{dueDate}}`, `{{fund}}`), the responses-due date, the days before it to send, whether to send on the day, and how often and how many times after it. A daily job (only started when a fund has follow-ups on) emails each company that still has not responded, through the asks provider, at most once per step; a company that reports, or that the team marks N/A or stopped, gets nothing more. **Send follow-up now** sends to chosen companies after a review of every email, and **Send a test to me** sends one copy to you. Over MCP: `company_followups`, `set_company_followups`, `send_company_followups`, and `data_request_send` for the request itself.
+
+### Optional: Outlook (Microsoft 365)
+
+Outlook sends app email from a work or school Microsoft 365 mailbox through Microsoft Graph, instead of Gmail. One admin connects one mailbox per fund. The app keeps an encrypted refresh token and sends through Graph `sendMail` as that mailbox, so every email shows up in its **Sent Items** and replies come back to it. It uses delegated permissions only: the app can send as the person who signed in (or a mailbox they may send as), never read their mail, and never send as anyone else in the company.
+
+Personal Outlook.com accounts are not supported; it needs a Microsoft 365 work or school account. Sign-in codes and account emails still go through Supabase's SMTP setting, not this (see [Optional: Outbound email](#optional-outbound-email)).
+
+**What you need:** someone who can register an app in the company's Microsoft Entra ID (formerly Azure AD), and an IT admin to grant consent if the company stops users approving apps themselves (most do). It takes about ten minutes.
+
+#### 1. Register the app in Microsoft Entra
+
+1. Sign in to the [Microsoft Entra admin center](https://entra.microsoft.com) and go to **Identity > Applications > App registrations > New registration**.
+2. **Name:** anything your team will recognise, e.g. `Portfolio email`.
+3. **Supported account types:**
+   - **Accounts in this organizational directory only** (single tenant) when the deployment serves one firm. This is the usual choice.
+   - **Accounts in any organizational directory** (multitenant) when one deployment serves several firms, each with its own Microsoft 365. Each firm's IT admin then consents once for their own tenant.
+4. **Redirect URI:** platform **Web** (not "Single-page application"), URI `https://your-app.com/api/auth/microsoft/callback`, using your deployment's address. It must match `NEXT_PUBLIC_APP_URL` exactly, including `https://` and no trailing slash. For local development add a second Web redirect URI, `http://localhost:3000/api/auth/microsoft/callback`.
+5. Select **Register**. On the app's **Overview** page, copy the **Application (client) ID** and the **Directory (tenant) ID**.
+
+#### 2. Add the Microsoft Graph permissions
+
+1. Open **API permissions > Add a permission > Microsoft Graph > Delegated permissions**.
+2. Add `Mail.Send`, `User.Read`, `offline_access`, `openid` and `email`.
+3. Select **Grant admin consent for <your organization>**. This needs a Global Administrator, Privileged Role Administrator or Cloud Application Administrator. Every permission should show a green check under **Status**.
+
+Don't add application permissions (such as application `Mail.Send`): they would let the app send as any mailbox in the company, which this feature does not need.
+
+If you can't grant consent yourself, skip it: when the connect step reaches Microsoft and the tenant needs admin approval, Settings shows an **Admin approval** button. Send that link to your IT admin; once they approve, connect again.
+
+#### 3. Create a client secret
+
+1. Open **Certificates & secrets > Client secrets > New client secret**.
+2. Give it a description and an expiry. Microsoft allows up to 24 months.
+3. Copy the secret's **Value** right away (not the Secret ID). Microsoft shows it only once.
+
+Put the expiry date in your calendar. When the secret expires, sending fails with a Microsoft sign-in error until you create a new secret and paste it into Settings; the mailbox does not need reconnecting.
+
+#### 4. Connect the mailbox in the app
+
+1. In **Settings > Outbound email**, choose **Outlook** for system emails, portfolio asks, or both.
+2. Enter the **Application (client) ID**, the **client secret** and the **Directory (tenant) ID**, and save. The tenant ID is optional: leave it blank to accept any work or school account (`organizations`), or enter your tenant ID or domain (e.g. `fund.example`) to allow only your company's accounts. With a single-tenant app, enter it.
+3. Select **Connect Outlook** and sign in as the mailbox that should send. Settings then shows the connected account.
+4. Optional: **Send as** a shared mailbox (a reporting inbox, for example). The connected account needs **Send As** permission on it in Exchange, which an Exchange admin grants in the Exchange admin center (**Recipients > Mailboxes >** the shared mailbox **> Delegation > Send as**) or with PowerShell: `Add-RecipientPermission -Identity reporting@fund.example -Trustee person@fund.example -AccessRights SendAs`. Permission changes can take up to an hour to apply.
+5. Send yourself a test: on the Asks page, use **Send a test to me** in the follow-ups card.
+
+With Gmail or Outlook selected, emails always go out from the connected mailbox (or its Send as address); the From address typed elsewhere in Settings is ignored for that provider.
+
+**Environment variables instead of Settings.** On a self-hosted deployment, or to share one app registration across every fund on the deployment, set `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` and (optionally) `MICROSOFT_TENANT_ID` in the environment (listed in `.env.example`) and redeploy. Values saved in Settings win; the environment fills in where Settings is blank. Each fund still connects its own mailbox. Over MCP, `update_fund_connections` sets the client ID, tenant ID and Send as address (never the secret), and `environment_status` shows whether the credentials are set and which mailbox is connected.
+
+**Limits.** Microsoft 365 limits a mailbox to about 30 messages a minute and 10,000 recipients a day, which is plenty for asks, follow-ups and LP notices. Attachments over about 2.5 MB are uploaded to a draft first and then sent; Graph's limit is 150 MB per message, though most receiving servers refuse much less.
+
+**Disconnecting.** **Disconnect** in Settings deletes the stored token. To revoke access on Microsoft's side as well, remove the app under the person's [My Apps](https://myapps.microsoft.com) or, as an admin, delete its consent under **Enterprise applications**.
+
+#### Troubleshooting
+
+| Message in Settings or from Microsoft | What it means and what to do |
+|---|---|
+| "Your organization only lets IT admins approve apps" | The tenant needs admin consent. Send the **Admin approval** link to an IT admin, or grant consent under **API permissions** (step 2), then connect again. |
+| "The Microsoft sign-in was cancelled or refused" | The person chose Cancel on Microsoft's consent screen. Connect again and accept. |
+| "Microsoft refused the sign-in. Check the client id, secret and tenant" | Usually a wrong or expired client secret, the Secret ID pasted instead of its value, a tenant ID that doesn't match the app, or the redirect URI registered as "Single-page application" instead of "Web". Check steps 1 and 3. |
+| "Microsoft returned no lasting sign-in" | `offline_access` is missing from the API permissions. Add it, grant consent, connect again. |
+| "Add the Microsoft app credentials first" | Settings has no client ID or secret and the environment has none either. Do step 4.2. |
+| "The sign-in expired or was started in another browser" | More than ten minutes passed between **Connect Outlook** and finishing the sign-in, or it finished in a different browser. Try again in one browser. |
+| "Only an admin of this fund can connect Outlook" | Connecting a mailbox is admin-only. Ask a fund admin. |
+| AADSTS50011 (redirect URI mismatch), shown by Microsoft | The redirect URI in Entra differs from `NEXT_PUBLIC_APP_URL` + `/api/auth/microsoft/callback`. Make them identical. |
+| AADSTS50020 (account not in tenant), shown by Microsoft | Someone signed in with an account outside the tenant of a single-tenant app. Sign in with a company account, or make the app multitenant. |
+| Sending fails with ErrorSendAsDenied | The connected account lacks Send As on the **Send as** mailbox. Grant it (step 4.4) or clear Send as. |
+| Sending fails after months of working | The client secret expired, or an admin revoked consent or signed the person out everywhere. Paste a new secret, or connect again. |
+
+Company security policies (Conditional Access, such as requiring a managed device) apply at sign-in. If the sign-in is blocked, ask IT to allow the app registration or sign in from a compliant device; sending afterwards uses the stored token and is not affected.
 
 ### Optional: Google Drive
 

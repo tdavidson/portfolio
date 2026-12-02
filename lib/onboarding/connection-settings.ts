@@ -1,7 +1,7 @@
 // The non-secret half of a fund's connections, settable from chat: which AI provider and model
 // run, which email providers send and receive, and the addresses and domains they use.
 //
-// The secrets themselves (API keys, server tokens, signing keys, the Google client secret) are never
+// The secrets themselves (API keys, server tokens, signing keys, the Google and Microsoft client secrets) are never
 // accepted here. They are saved in Settings, or set in the deployment's environment
 // (lib/credentials/env.ts), and `environment_status` says which are set without showing any.
 //
@@ -13,7 +13,8 @@ import { expireTag } from '@/lib/cache/tags'
 import { logActivity } from '@/lib/activity'
 
 export const AI_PROVIDERS = ['anthropic', 'openai', 'openrouter'] as const
-export const OUTBOUND_PROVIDERS = ['resend', 'postmark', 'gmail'] as const
+export { OUTBOUND_PROVIDERS } from '@/lib/email-providers-shared'
+import { OUTBOUND_PROVIDERS } from '@/lib/email-providers-shared'
 export const INBOUND_PROVIDERS = ['postmark', 'resend'] as const
 
 /** Field → fund_settings column. `null` input clears a field (the provider is then "none"). */
@@ -31,6 +32,9 @@ const FIELDS = {
   postmarkInboundAddress: 'postmark_inbound_address',
   resendInboundDomain: 'resend_inbound_domain',
   googleClientId: 'google_client_id',
+  microsoftClientId: 'microsoft_client_id',
+  microsoftTenantId: 'microsoft_tenant_id',
+  outlookSendAs: 'outlook_send_as',
 } as const
 
 export type ConnectionField = keyof typeof FIELDS
@@ -73,8 +77,11 @@ export async function parseConnectionUpdate(
     if (field === 'inboundEmailProvider' && v && !(INBOUND_PROVIDERS as readonly string[]).includes(v)) {
       return { error: `inboundEmailProvider must be one of ${INBOUND_PROVIDERS.join(', ')}, or null for none.` }
     }
-    if ((field === 'systemEmailFromAddress' || field === 'postmarkInboundAddress') && v && !EMAIL.test(v)) {
+    if ((field === 'systemEmailFromAddress' || field === 'postmarkInboundAddress' || field === 'outlookSendAs') && v && !EMAIL.test(v)) {
       return { error: `${field} is not a valid email address.` }
+    }
+    if (field === 'microsoftTenantId' && v && !/^[A-Za-z0-9.-]+$/.test(v)) {
+      return { error: 'microsoftTenantId must be a tenant id (GUID), a domain, or organizations / common.' }
     }
     if (field === 'openrouterBaseUrl' && v) {
       const check = await checkBaseUrl(v)

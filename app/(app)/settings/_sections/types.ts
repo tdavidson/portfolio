@@ -35,6 +35,12 @@ export interface SettingsData {
   googleDriveFolderName: string | null
   hasGoogleCredentials: boolean
   googleClientId: string
+  outlookConnected: boolean
+  outlookAccountEmail: string | null
+  outlookSendAs: string | null
+  hasMicrosoftCredentials: boolean
+  microsoftClientId: string
+  microsoftTenantId: string
   fileStorageProvider: string | null
   aiSummaryPrompt: string | null
   outboundEmailProvider: string | null

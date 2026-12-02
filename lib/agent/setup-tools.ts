@@ -86,13 +86,25 @@ export const SETUP_HANDLERS: Record<string, AgentToolHandler> = {
     }
   },
 
-  environment_status: async ({ admin, fundId }) => {
+  environment_status: async ({ admin, fundId, origin }) => {
     const { data: settings } = await (admin as any).from('fund_settings').select('*').eq('fund_id', fundId).maybeSingle()
     const credentials = credentialSources(settings)
+    const base = (origin ?? siteOrigin()).replace(/\/$/, '')
     return {
       credentials,
       missing: credentials.filter(c => !c.source).map(c => c.variables[0]),
       connections: connectionSettingsOf(settings),
+      // The mailboxes gmail and outlook send from. Connecting one is a sign-in an admin does in the
+      // browser (the link), never something done from chat.
+      mailboxes: {
+        gmail: { connected: !!settings?.google_refresh_token_encrypted, connectUrl: `${base}/settings` },
+        outlook: {
+          connected: !!settings?.microsoft_refresh_token_encrypted,
+          account: settings?.microsoft_account_email ?? null,
+          sendAs: settings?.outlook_send_as ?? null,
+          connectUrl: `${base}/settings`,
+        },
+      },
       note: 'A key saved in Settings wins over the environment. Environment variables apply to every fund on this deployment ' +
         'and take effect after a redeploy (or restart, self-hosted). Never ask the person to paste a key into the chat.',
     }

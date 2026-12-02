@@ -26,7 +26,12 @@ alter table fund_settings
 alter table fund_settings drop constraint if exists fund_settings_outbound_email_provider_check;
 alter table fund_settings
   add constraint fund_settings_outbound_email_provider_check
-  check (outbound_email_provider in ('resend', 'postmark', 'gmail'));
+  check (outbound_email_provider in ('resend', 'postmark', 'gmail', 'outlook'));
+
+alter table fund_settings drop constraint if exists fund_settings_asks_email_provider_check;
+alter table fund_settings
+  add constraint fund_settings_asks_email_provider_check
+  check (asks_email_provider in ('resend', 'postmark', 'gmail', 'outlook')) not valid;
 
 alter table fund_settings
   drop column if exists mailgun_inbound_domain,
