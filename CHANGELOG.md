@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Checklists for fund operations
+- **The fund's own controls, worked by people and assistants.** A checklist template lists, for each item, the control, the evidence that proves it, how to complete it, an optional automatic check, and whether it is required before approval. Templates cover a period close, a capital call, a distribution, a quarter's LP statements and an LP letter, start from a generic one per type, and are versioned: a checklist keeps the version it began with. Call and distribution templates can start on every new one.
+- **Automatic checks** tick what the app already records: period closed, close approved, no draft entries, statement review clear and signed off, call issued, posted and with positive lines, distribution declared, posted, signed off and with positive lines, letter final. They run when a checklist starts and on request.
+- **Who did what.** Each tick, note and review records the person and the door (the app, an assistant, the API or an automatic check). Not applicable and flagged need a reason. An assistant marks an item done only with evidence or a passing check.
+- **Review.** Approve, decline with a comment, or reopen. Whoever worked items cannot approve while someone else in the fund could; open items warn, required items block, and an API key never reviews.
+- **Where.** Checklists in the sidebar (with Templates), and over MCP: `checklist_templates`, `checklist_template_save`, `checklists`, `checklist_start`, `checklist_update_item`, `checklist_run_checks`, `checklist_review`, plus `help` topic `checklists`. Access follows each checklist's record: accounting, LP capital or LP relations.
+- Migration `20261202120000_checklists.sql` adds `checklist_templates`, `checklists` and `checklist_items` (service role only).
+
 ### Choosing an AI model in one step
 - **One picker everywhere.** Settings and onboarding share a model dropdown: the newest model of each family first under "Latest", everything else under "All models", retiring models marked with their date and listed after current ones, and "Choose a model" until one is picked. Non-chat models (embeddings, speech, images) are left out.
 - **Onboarding asks for the model with the key.** Testing a key now lists its models, and Next tests the key itself if needed, so a new fund leaves onboarding with a model chosen. OpenRouter takes the model id as text.

@@ -8,6 +8,7 @@
 export const GP_APP_SEGMENTS: ReadonlySet<string> = new Set([
   'accounting',
   'audit',
+  'checklists',
   'companies',
   'company-updates',
   'compliance',

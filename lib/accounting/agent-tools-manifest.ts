@@ -84,6 +84,13 @@ export interface AgentToolMeta {
    * still carry write to file, and the read-only demo files nothing. `accessDomain` is unused.
    */
   areaInput?: true
+  /**
+   * A checklist tool (lib/checklists): its area is the record type the call touches (accounting for
+   * a period close, LP capital for calls, distributions and statements, LP relations for a letter),
+   * which the handler checks. Listed for anyone who can see checklists on some record type, and a
+   * write for anyone who can work them on one. `accessDomain` is unused.
+   */
+  checklistInput?: true
   inputSchema: Record<string, any>
 }
 

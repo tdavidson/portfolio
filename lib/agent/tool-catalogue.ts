@@ -67,7 +67,7 @@ export function toolCatalogueGroups(): Group[] {
     const dash = tool as DashboardTool
     if (dash.ui || dash.personal || DASHBOARD_NAMES.has(tool.name)) { dashboards.push(row(tool, fromChat(tool))); continue }
     const t = tool as AgentTool
-    const domain = t.areaInput ? 'records' : accessDomainFor(t)
+    const domain = t.areaInput ? 'records' : t.checklistInput ? 'Checklists' : accessDomainFor(t)
     const list = byDomain.get(domain) ?? []
     list.push(row(tool, fromChat(tool)))
     byDomain.set(domain, list)
@@ -96,11 +96,18 @@ export function toolCatalogueGroups(): Group[] {
     groups.push({ title: DOMAIN_META[domain].label, intro: DOMAIN_META[domain].description, rows })
     byDomain.delete(domain)
   }
-  for (const [domain, rows] of Array.from(byDomain.entries())) groups.push({ title: domain, intro: '', rows })
+  for (const [domain, rows] of Array.from(byDomain.entries())) {
+    groups.push({ title: domain, intro: domain === 'Checklists' ? CHECKLISTS_INTRO : '', rows })
+  }
 
   for (const g of groups) g.rows.sort((a, b) => a.name.localeCompare(b.name))
   return groups
 }
+
+/** Checklists answer to the area of the record they sit on, so they have a group of their own. */
+const CHECKLISTS_INTRO =
+  'Listed for a member who can see checklists on some kind of record. Each call is checked against the record\'s own area: ' +
+  'accounting for a period close, LP capital for calls, distributions and LP statements, LP relations for an LP letter.'
 
 /** Dashboard-family tools that are neither drawn nor personal (help, the custom-view tools). */
 const DASHBOARD_NAMES = new Set(['help'])

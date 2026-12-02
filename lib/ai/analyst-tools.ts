@@ -8,6 +8,7 @@ import {
   toolListedFor,
 } from '@/lib/accounting/agent-tools'
 import { recordAccessProblem } from '@/lib/records/areas'
+import { checklistAccessProblem } from '@/lib/checklists/types'
 import { hasAccess, type AccessContext } from '@/lib/access/effective'
 import type { ToolDefinition, ToolExecutor, ToolInvocation } from '@/lib/ai/types'
 import { WRITE_ACTIONS, getWriteAction } from '@/lib/pending-actions/registry'
@@ -211,7 +212,9 @@ export function buildAnalystTools(deps: AnalystToolDeps): { tools: ToolDefinitio
     }
     const denied = tool.areaInput
       ? recordAccessProblem(deps.access, { area: (call.input as any)?.area, filing: false }) !== null
-      : !hasAccess(deps.access, accessDomainForCall(tool, call.input), 'read', accessFeatureFor(tool))
+      : tool.checklistInput
+        ? checklistAccessProblem(deps.access, { recordType: (call.input as any)?.record_type, need: 'read' }) !== null
+        : !hasAccess(deps.access, accessDomainForCall(tool, call.input), 'read', accessFeatureFor(tool))
     if (denied) {
       return JSON.stringify({ error: 'Access denied' })
     }

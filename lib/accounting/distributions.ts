@@ -1,3 +1,4 @@
+import { attachOnCreate } from '@/lib/checklists'
 import { capitalOperationKey, validCapitalDate, validCapitalAmounts } from './capital-operation-key'
 import { distributionDeductions } from './call-extras'
 import { loadSettlementReviews } from './settlement-reviews'
@@ -372,6 +373,8 @@ export async function declareDistribution(
     }
     return { error: `Distribution remains a draft: ${finalizeError.message}` }
   }
+  // The fund's auto-attach checklists for a distribution (lib/checklists). Never fails it.
+  await attachOnCreate(admin, fundId, 'distribution', distributionId, userId)
   return { entryId: entryId ?? carryEntryId ?? '', carryEntryId, distributionId }
 }
 

@@ -24,6 +24,7 @@ export type AuditAction =
   | 'agent.write' | 'agent.write_skipped'
   | 'lp_change.approve' | 'lp_change.reject'
   | 'lp_wire.save' | 'lp_wire.verify' | 'lp_wire.reveal' | 'distribution.payout_sheet' | 'lp_profile.contact_change'
+  | 'checklist_template.save' | 'checklist.start' | 'checklist.item' | 'checklist.checks' | 'checklist.review'
 
 export interface AuditEvent {
   fundId: string

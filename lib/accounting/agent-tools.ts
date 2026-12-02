@@ -130,6 +130,9 @@ import { ADMIN_REPORTING_TOOL_MANIFEST } from '@/lib/agent/admin-reporting-tools
 import { ADMIN_REPORTING_HANDLERS } from '@/lib/agent/admin-reporting-tools'
 import { STATEMENT_REVIEW_TOOL_MANIFEST } from '@/lib/agent/statement-review-tools-manifest'
 import { STATEMENT_REVIEW_HANDLERS } from '@/lib/agent/statement-review-tools'
+import { CHECKLIST_TOOL_MANIFEST } from '@/lib/agent/checklist-tools-manifest'
+import { CHECKLIST_HANDLERS } from '@/lib/agent/checklist-tools'
+import { checklistAccessProblem } from '@/lib/checklists/types'
 import { RECORD_TOOL_MANIFEST } from '@/lib/agent/record-tools-manifest'
 import { RECORD_HANDLERS } from '@/lib/agent/record-tools'
 import { canFileRecords, isRecordArea, readableAreas, recordAccessProblem } from '@/lib/records/areas'
@@ -856,6 +859,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   ...bind(LP_PORTAL_TOOL_MANIFEST, LP_PORTAL_HANDLERS),
   ...bind(LP_RELATIONS_TOOL_MANIFEST, LP_RELATIONS_HANDLERS),
   ...bind(RECORD_TOOL_MANIFEST, RECORD_HANDLERS),
+  ...bind(CHECKLIST_TOOL_MANIFEST, CHECKLIST_HANDLERS),
 
   // Offered only with AGENT_DESTRUCTIVE_ACTIONS=true, and always staged for an admin (lib/agent/destructive.ts).
   ...bindLedger(DESTRUCTIVE_LEDGER_TOOL_MANIFEST, DESTRUCTIVE_HANDLERS), ...bind(DESTRUCTIVE_TOOL_MANIFEST, DESTRUCTIVE_HANDLERS),
@@ -913,6 +917,9 @@ export function toolListedFor(access: AccessContext, tool: AgentToolMeta): boole
   // An area tool (fund records) is for anyone with read on Records who reads some area; filing
   // also needs write on Records, which the read-only demo never has.
   if (tool.areaInput) return readableAreas(access).length > 0 && (tool.scope === 'read' || canFileRecords(access))
+  // A checklist tool: some record type this person can see (read) or work (write); the call's own
+  // record type is checked in lib/checklists.
+  if (tool.checklistInput) return checklistAccessProblem(access, { need: tool.scope }) === null
   const need = tool.scope === 'write' && tool.proposable === true ? 'propose' : tool.scope
   return hasAccess(access, accessDomainFor(tool), need, accessFeatureFor(tool))
 }
@@ -952,6 +959,10 @@ export function authorizeToolCall(
   if (tool.areaInput) {
     if (tool.scope === 'write' && !auth.scopes.includes('write')) return 'This credential is read-only.'
     return recordAccessProblem(access, { area: (input as any)?.area, filing: tool.scope === 'write' })
+  }
+  if (tool.checklistInput) {
+    if (tool.scope === 'write' && !auth.scopes.includes('write')) return 'This credential is read-only.'
+    return checklistAccessProblem(access, { recordType: (input as any)?.record_type, need: tool.scope })
   }
   return authorizeToolUse(tool.scope, auth, access, accessDomainForCall(tool, input), accessFeatureFor(tool), opts.proposals !== false && tool.proposable === true)
 }
