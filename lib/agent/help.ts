@@ -25,6 +25,7 @@ const TOPIC_BLURB: Record<HelpTopic, string> = {
   charts: 'charting figures, and the chart types a view can use',
   exports: 'PDFs and Excel files',
   approvals: 'why a change can wait for approval, and how to approve it',
+  checklists: 'checklists for a close, calls, distributions, statements and letters, and who signs them off',
   funds: 'working in more than one fund',
   portfolio: 'companies, positions, marks, KPIs and documents',
   books: 'statements, the ledger, the bank and fund performance',
@@ -74,6 +75,7 @@ export function helpTopic(raw: unknown): HelpTopic {
   if (!t) return 'overview'
   if ((HELP_TOPICS as readonly string[]).includes(t)) return t as HelpTopic
   const alias: [RegExp, HelpTopic][] = [
+    [/checklist|sign ?off|maker|checker/, 'checklists'],
     [/who am i|whoami|signed in|logged in|access|permission|my role|credential|api key|refus|denied/, 'access'],
     [/starter|template|common|example|gallery/, 'starters'],
     [/view/, 'views'],
@@ -130,7 +132,7 @@ export function buildHelp(input: HelpInput): HelpResult {
       lines.push(`Their custom views: ${list(input.savedViews, 'none saved yet')}.`)
       if (input.starters.length) lines.push(`Starter views to begin from: ${input.starters.map(s => s.name).join(', ')}.`)
       lines.push('', 'Tips:', ...bullet(DASHBOARD_TIPS))
-      lines.push('', 'Ask for help on a topic for more: access, views, starters, charts, exports, approvals, or any area above.')
+      lines.push('', 'Ask for help on a topic for more: access, views, starters, charts, exports, approvals, checklists, or any area above.')
       result.saved_views = input.savedViews
       if (input.connection) result.connection = input.connection
       result.saved_dashboards = input.savedDashboards
@@ -251,6 +253,21 @@ export function buildHelp(input: HelpInput): HelpResult {
       ]))
       forAssistant = 'list_pending_actions lists them; approve_action applies one only after the user says yes; reject_action declines; ' +
         'stage_run groups several changes. Never approve on your own judgement.'
+      break
+    }
+    case 'checklists': {
+      lines.push('A checklist is the fund\'s own list of controls for a recurring job: a period close, a capital call, a distribution, a quarter\'s LP statements or an LP letter. The fund writes a template once; each item says what has to be true, what proves it and how to complete it, so a person and an assistant work it the same way.')
+      lines.push(...bullet([
+        'Start a template on a record, or set it to start on every new call or distribution. It keeps the template version it began with.',
+        'Items the app can confirm itself (the period is closed, the review is signed off, the call is posted) are ticked by automatic checks.',
+        'An assistant can tick an item when it attaches what it checked, or when the item\'s automatic check passes. Not applicable and flagged need a reason.',
+        'A reviewer approves or declines with a comment. Whoever worked items cannot approve while someone else in the fund could. Open items warn; an item marked required blocks approval.',
+        'Every tick, note and review is kept with who did it and through which door: the app, an assistant or the API.',
+        'In the app, a checklist sits on its record: a call or distribution on the vehicle\'s capital accounts, a close on the periods page, a quarter\'s statements on the statement review, a letter in its editor. Templates are under Settings.',
+      ]))
+      forAssistant = 'checklists with status outstanding answers "what is left"; checklists given one id reads it; checklist_update_item works an item ' +
+        'with evidence; checklist_run_checks re-runs the automatic checks; checklist_templates and checklist_template_save read and edit the templates; ' +
+        'checklist_start starts one on a record. checklist_review is the person\'s decision: call it only when they say so.'
       break
     }
     case 'funds': {

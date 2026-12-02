@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Checklists for fund operations
+- **The fund's own controls, worked by people and assistants.** A checklist template lists, for each item, the control, the evidence that proves it, how to complete it, an optional automatic check, and whether it is required before approval. Templates cover a period close, a capital call, a distribution, a quarter's LP statements and an LP letter, start from a generic one per type, and are versioned: a checklist keeps the version it began with. Call and distribution templates can start on every new one.
+- **Automatic checks** tick what the app already records: period closed, close approved, no draft entries, statement review clear and signed off, call issued, posted and with positive lines, distribution declared, posted, signed off and with positive lines, letter final. They run when a checklist starts and on request.
+- **Who did what.** Each tick, note and review records the person and the door (the app, an assistant, the API or an automatic check). Not applicable and flagged need a reason. An assistant marks an item done only with evidence or a passing check.
+- **Review.** Approve, decline with a comment, or reopen. Whoever worked items cannot approve while someone else in the fund could; open items warn, required items block, and an API key never reviews.
+- **Where.** On the record itself: a call or distribution's card on the capital accounts page, a close in the periods page, a quarter's statements in the statement review, a letter in its editor. Templates are under Settings, and a record page shows nothing until the fund has a template for it. Over MCP: `checklist_templates`, `checklist_template_save`, `checklists`, `checklist_start`, `checklist_update_item`, `checklist_run_checks`, `checklist_review`, plus `help` topic `checklists`. Access follows each checklist's record: accounting, LP capital or LP relations.
+- Migration `20261202120000_checklists.sql` adds `checklist_templates`, `checklists` and `checklist_items` (service role only).
+
 ### Send through Outlook, and follow up with companies
 - **Outlook (Microsoft 365) as an email provider.** Pick Outlook for system email or asks in Settings → Outbound email, enter a Microsoft Entra app's client id and secret (or `MICROSOFT_CLIENT_ID` / `MICROSOFT_CLIENT_SECRET` / `MICROSOFT_TENANT_ID`), and connect a mailbox. Email goes out through Microsoft Graph as that mailbox and is saved in its Sent Items; an optional send-as address uses a shared mailbox the account has rights on. When a tenant needs IT approval, Settings links to Microsoft's admin-consent screen. Large attachments go through an upload session.
 - **Sign-in codes stay on Supabase's SMTP.** The docs now say why a Gmail or Outlook mailbox should not send auth emails, and recommend a transactional provider there.

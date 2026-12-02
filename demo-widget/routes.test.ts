@@ -34,6 +34,7 @@ const NOT_IN_DEMO: Record<string, string> = {
   'settings/memo-agent/style-anchors': 'admin only',
   'settings/memo-agent/style-anchors/[id]': 'admin only',
   'manco/[[...rest]]': 'redirect into /funds',
+  'settings/checklists': 'checklist templates: the demo viewer is read-only and the recorded data has none',
 }
 
 function pages(dir = APP_DIR, prefix = ''): string[] {

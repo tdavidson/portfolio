@@ -22,6 +22,7 @@ import { DistributionWorkbookLink, DistributionSignOff, DistributionVoid, Distri
 import { PartnerBankDetails, DistributionPayoutLink } from '@/components/accounting/partner-bank-details'
 import { ReceiptAction } from '@/components/accounting/receipt-action'
 import { CallActivity } from '@/components/accounting/call-activity'
+import { RecordChecklists } from '@/components/checklists/record-checklists'
 import { ReconciliationPanel } from './reconciliation-panel'
 import { GpPanel } from './gp-panel'
 import { CreditFacilityPanel } from './credit-facility-panel'
@@ -844,6 +845,7 @@ export function CapitalAccountsView() {
                     fileName={`${(fundName ?? 'Fund').replace(/[^\w .,-]/g, '')} - Capital Call ${c.dueDate ? `Due ${c.dueDate}` : c.callDate}.xlsx`}
                   />
                 )}
+                <RecordChecklists recordType="capital_call" subjectId={c.id} />
               </div>
             ))}
           </div>
@@ -893,6 +895,7 @@ export function CapitalAccountsView() {
                   <IlpaDownload kind="distribution" id={d.distributionId} />
                   {isAdmin && <DistributionVoid id={d.distributionId} paid={d.lines.reduce((s, l) => s + l.settled, 0)} onChanged={load} />}
                 </div>
+                <RecordChecklists recordType="distribution" subjectId={d.distributionId} />
               </div>
             ))}
           </div>

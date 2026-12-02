@@ -1,3 +1,4 @@
+import { attachOnCreate } from '@/lib/checklists'
 import { capitalOperationKey, validCapitalDate, validCapitalAmounts } from './capital-operation-key'
 import { loadSettlementReviews } from './settlement-reviews'
 import { loadReportingCapital } from './reporting-capital'
@@ -158,6 +159,8 @@ export async function issueCapitalCall(
     p_lines: Array.from(perLp.entries()).map(([lpEntityId, amount]) => ({ lpEntityId, amount })),
   })
   if (finalizeError) return { error: `Call remains a draft: ${finalizeError.message}` }
+  // The fund's auto-attach checklists for a call (lib/checklists). Never fails the call.
+  await attachOnCreate(admin, fundId, 'capital_call', callId, userId)
   return { callId, entryId }
 }
 

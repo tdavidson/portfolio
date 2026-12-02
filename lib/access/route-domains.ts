@@ -686,6 +686,12 @@ export const UNGATED_ROUTES: Record<string, string> = {
   'api/pending-actions/[id]/reject': 'Domain resolved from the row; write enforced in-handler.',
   'api/pending-actions/[id]/undo': "A run's domains resolved from the row; write in each enforced in-handler, as approve.",
 
+  // A checklist's area is its record's (accounting for a close, LP capital for calls,
+  // distributions and statements, LP relations for a letter), so the route can't name one.
+  'api/checklists': 'Checklists span record types; each row filtered by its record type\'s read access in lib/checklists, start needs write on the template\'s.',
+  'api/checklists/[id]': 'Area resolved from the checklist\'s record type; read to open, write to work or review, enforced in lib/checklists.',
+  'api/checklists/templates': 'Templates span record types; read on each record type to list, write on its own to save, enforced in lib/checklists/templates.ts.',
+
   'api/mcp': 'MCP: authenticates by API key/OAuth token; gated per tool by domain.',
   'api/agent/reports/[token]': 'Signed, one-hour link an agent tool issued (lib/agent/report-links.ts); re-checks the member\'s live membership, lp_capital grant and entities in-handler; an investor connector link (portal_statement) re-checks the LP account and the fund\'s portal and connector switches instead.',
   'api/agent/call-notices/publish': 'Called by this deployment\'s own agent functions, not a browser: authenticated by a signed five-minute token naming the fund, the member and the exact publish (lib/agent/notice-publish-link.ts); re-checks in-handler that the member is still a member with agent access on, an admin for everything but call receipts (as the app\'s own doors), with lp_relations/lp_portal write (a staged publish_call_notices, publish_distribution_notices, send_call_receipts or publish_lp_statements) or lp_capital write (a proposed call\'s notices), and the vehicle within their entities.',

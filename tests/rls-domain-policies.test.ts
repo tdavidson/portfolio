@@ -194,7 +194,8 @@ describe('SEC-002 domain RLS migration', () => {
     }
 
     const premature = Object.keys(TABLE_RULES).filter(
-      table => createdBy[table] > SEC_002 && sql.includes(table),
+      // Whole names only: `checklist_items` is not `diligence_checklist_items`.
+      table => createdBy[table] > SEC_002 && new RegExp(`\\b${table}\\b`).test(sql),
     )
     expect(
       premature,
