@@ -1,12 +1,14 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ChevronRight, ListTodo, Loader2, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ChecklistStatusBadge, progressLabel } from '@/components/checklists/badges'
 import { ChecklistBody } from '@/components/checklists/checklist-body'
 import type { Checklist, ChecklistTemplate, RecordType } from '@/lib/checklists/types'
+
+const CHANGED_EVENT = 'checklist:changed'
 
 /**
  * The checklists on one record, shown on that record's own page: a call or distribution on the
@@ -17,7 +19,7 @@ import type { Checklist, ChecklistTemplate, RecordType } from '@/lib/checklists/
  * Renders nothing when there is nothing to show: no checklist on the record and no template the
  * person could start, or a request that fails (the demo, an area they cannot see).
  */
-export function RecordChecklists({ recordType, subjectId, vehicle, periodEnd, className }: {
+export function RecordChecklists({ recordType, subjectId, vehicle, periodEnd, className, wrap }: {
   recordType: RecordType
   /** The call's, distribution's or letter's id. */
   subjectId?: string | null
@@ -25,6 +27,8 @@ export function RecordChecklists({ recordType, subjectId, vehicle, periodEnd, cl
   vehicle?: string | null
   periodEnd?: string | null
   className?: string
+  /** Wraps the panel when it has something to show (a table row on the periods page). */
+  wrap?: (panel: React.ReactNode) => React.ReactNode
 }) {
   const [checklists, setChecklists] = useState<Checklist[] | null>(null)
   const [templates, setTemplates] = useState<ChecklistTemplate[]>([])
@@ -32,6 +36,12 @@ export function RecordChecklists({ recordType, subjectId, vehicle, periodEnd, cl
   const [openId, setOpenId] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Bumped when the same checklist changes in another panel on the page (a close shows in its
+  // period's row and in the close preview), so this one reloads rather than going stale.
+  const [version, setVersion] = useState(0)
+  const [marker] = useState(() => ({}))
+  const idsRef = useRef<string[]>([])
+  useEffect(() => { idsRef.current = (checklists ?? []).map(c => c.id) }, [checklists])
 
   const isPeriod = recordType === 'period_close' || recordType === 'lp_statements'
   const ready = isPeriod ? !!vehicle && !!periodEnd : !!subjectId
@@ -65,6 +75,23 @@ export function RecordChecklists({ recordType, subjectId, vehicle, periodEnd, cl
     } catch { /* no window in a prerender */ }
   }, [load])
 
+  useEffect(() => {
+    const onChanged = (e: Event) => {
+      const { id, source } = (e as CustomEvent<{ id: string; source: object }>).detail ?? {}
+      if (source === marker && id) return
+      if (!idsRef.current.includes(id)) return
+      setVersion(v => v + 1)
+      void load()
+    }
+    window.addEventListener(CHANGED_EVENT, onChanged)
+    return () => window.removeEventListener(CHANGED_EVENT, onChanged)
+  }, [load, marker])
+
+  function changed(next: Checklist) {
+    setChecklists(list => (list ?? []).map(x => (x.id === next.id ? { ...x, ...next } : x)))
+    window.dispatchEvent(new CustomEvent(CHANGED_EVENT, { detail: { id: next.id, source: marker } }))
+  }
+
   async function start(templateId: string) {
     setStarting(true)
     setError(null)
@@ -85,12 +112,12 @@ export function RecordChecklists({ recordType, subjectId, vehicle, periodEnd, cl
   // in Settings, so a record page stays as it was until the fund opts in.
   if (checklists.length === 0 && startable.length === 0) return null
 
-  return (
+  const panel = (
     <div className={className ?? 'mt-3 space-y-2'}>
       {checklists.map(c => (
-        <ChecklistRow key={c.id} summary={c} open={openId === c.id} canWork={canWork}
+        <ChecklistRow key={`${c.id}:${version}`} summary={c} open={openId === c.id} canWork={canWork}
           onToggle={() => setOpenId(id => (id === c.id ? null : c.id))}
-          onChange={next => setChecklists(list => (list ?? []).map(x => (x.id === next.id ? { ...x, ...next } : x)))} />
+          onChange={changed} />
       ))}
       {startable.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
@@ -110,6 +137,7 @@ export function RecordChecklists({ recordType, subjectId, vehicle, periodEnd, cl
       {error && <p className="text-sm text-destructive">{error}</p>}
     </div>
   )
+  return wrap ? <>{wrap(panel)}</> : panel
 }
 
 function ChecklistRow({ summary, open, canWork, onToggle, onChange }: {
@@ -142,7 +170,7 @@ function ChecklistRow({ summary, open, canWork, onToggle, onChange }: {
           <ListTodo className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           <span className="truncate font-medium">{c.templateName}</span>
           <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{progressLabel(c.counts)}</span>
-          {c.counts.flagged > 0 && <span className="shrink-0 text-xs text-warning">{c.counts.flagged} flagged</span>}
+          {c.counts.flagged > 0 && <span className="shrink-0 text-sm text-warning">{c.counts.flagged} flagged</span>}
         </span>
         <ChecklistStatusBadge status={c.status} />
       </button>

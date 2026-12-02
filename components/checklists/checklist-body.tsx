@@ -189,7 +189,7 @@ function ReviewPanel({ checklist, canWork, onChange }: { checklist: Checklist; c
   const r = checklist.review
   return (
     <section className="space-y-3 rounded-card border bg-background p-3">
-      <h3 className="text-sm font-medium">Review</h3>
+      <h3 className="text-base font-medium">Review</h3>
       {r && (
         <p className="text-sm">
           {checklist.status === 'approved' ? 'Approved' : checklist.status === 'declined' ? 'Declined' : 'Reopened'} by {r.byEmail ?? 'a member'}

@@ -534,6 +534,12 @@ export function PeriodsView() {
                       </td>
                     </tr>
 
+                    {/* An open period's close checklist, worked before the close is previewed. */}
+                    {!isClosed && (
+                      <RecordChecklists recordType="period_close" vehicle={closeVehicle} periodEnd={p.period_end} className="space-y-2"
+                        wrap={panel => <tr className="border-b"><td colSpan={4} className="px-3 pb-2.5">{panel}</td></tr>} />
+                    )}
+
                     {/* Reopening an older month takes every later one with it — a full-width
                         banner under the row, with real buttons, so the choice reads as one. */}
                     {isClosed && confirmReopen === p.id && (() => {
