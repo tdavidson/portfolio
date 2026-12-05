@@ -406,3 +406,31 @@ export function withChainBalances<T extends { companyId?: string; holdingType?: 
     return { ...row, chain: { observedUnits: o.observedUnits, delta, agrees: fraction <= BALANCE_TOLERANCE, asOf: o.oldestAsOf } }
   })
 }
+
+/**
+ * Digital-asset rows carry the asset group their tokens are in (crypto_asset_groups), and the
+ * schedule gains a breakdown by group: the subtotals a fund reporting many tokens wants, one line per
+ * token under its group. Rows of other kinds are untouched, and the breakdown is left out when no
+ * token row is grouped.
+ */
+export function withAssetGroups<S extends { rows: { companyId?: string; holdingType?: 'company' | 'fund' | 'crypto'; cost: number; fairValue: number }[]; netAssets: number }>(
+  soi: S, groups: Record<string, string>,
+): S & { byAssetGroup?: { name: string; cost: number; fairValue: number; pctOfNetAssets: number }[] } {
+  const crypto = soi.rows.filter(r => r.holdingType === 'crypto')
+  if (crypto.length === 0 || !crypto.some(r => r.companyId && groups[r.companyId])) return soi
+  const rows = soi.rows.map(r => (r.holdingType === 'crypto' ? { ...r, assetGroup: (r.companyId && groups[r.companyId]) || null } : r))
+  const order = Array.from(new Set(Object.values(groups)))
+  const m = new Map<string, { cost: number; fairValue: number }>()
+  for (const r of crypto) {
+    const k = (r.companyId && groups[r.companyId]) || 'Ungrouped'
+    const cur = m.get(k) ?? { cost: 0, fairValue: 0 }
+    cur.cost += r.cost
+    cur.fairValue += r.fairValue
+    m.set(k, cur)
+  }
+  const r2 = (n: number) => Math.round(n * 100) / 100
+  const byAssetGroup = Array.from(m.entries())
+    .map(([name, v]) => ({ name, cost: r2(v.cost), fairValue: r2(v.fairValue), pctOfNetAssets: soi.netAssets ? Math.round((v.fairValue / soi.netAssets) * 1e6) / 1e6 : 0 }))
+    .sort((a, b) => (a.name === 'Ungrouped' ? 1 : b.name === 'Ungrouped' ? -1 : 0) || b.fairValue - a.fairValue || order.indexOf(a.name) - order.indexOf(b.name))
+  return { ...soi, rows: rows as S['rows'], byAssetGroup }
+}

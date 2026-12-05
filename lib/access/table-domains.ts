@@ -175,6 +175,8 @@ export const TABLE_RULES: Record<string, TableRule> = {
   crypto_asset_groups: { scope: 'service', note: "A fund's asset groups for tokens; read and written only by the wallet routes and tools (service role, lib/crypto-wallets)." },
   crypto_tokens: { scope: 'service', note: 'Tokens and their holding and group mapping; read and written only by the wallet routes, tools and sync worker (service role, lib/crypto-wallets).' },
   crypto_wallet_transactions: { scope: 'service', note: "The wallet ledger; read and written only by the wallet routes, tools and sync worker, which scope each row to the caller's entities (service role, lib/crypto-wallets)." },
+  crypto_cutovers: { scope: 'service', note: 'When an entity moved from a lump token holding to per-token holdings, and what that wrote; read and written only by the wallet routes and tools (service role, lib/crypto-wallets).' },
+  crypto_wallet_credentials: { scope: 'service', note: 'Encrypted read-only exchange API keys for a wallet; read only by the sync (service role, lib/crypto-wallets).' },
   crypto_wallet_positions: { scope: 'service', note: "What the chain reported a wallet holding; written by the sync worker and read through the wallet routes and tools, scoped to the caller's entities (service role, lib/crypto-wallets)." },
   price_feeds: { scope: 'fund', domain: 'accounting' },
   price_observations: { scope: 'fund', domain: 'accounting' },

@@ -18,6 +18,7 @@ import {
   type Classification, type FlagReason, type NormalizedLeg, type NormalizedPosition, type NormalizedToken, type WalletProvider,
 } from './types'
 import { csvLegs, decimalSum, isZero, normalizeAddress, spamReason, suggestClassification } from './normalize'
+import { geminiHistory, geminiPositionsNow, type GeminiFetch } from './gemini'
 import {
   bitcoinHistory, bitcoinPositionsNow, zerionHistory, zerionPositionsNow, zerionSupports, type FetchLike, type SyncState,
 } from './providers'
@@ -32,17 +33,17 @@ export interface WalletActor {
   via: 'web' | 'mcp' | 'api' | 'automatic'
 }
 
-const today = () => new Date().toISOString().slice(0, 10)
-const isDate = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`))
-const db = (admin: Admin) => admin as any
+export const today = () => new Date().toISOString().slice(0, 10)
+export const isDate = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`))
+export const db = (admin: Admin) => admin as any
 
-function sees(actor: WalletActor, group: string | null): boolean {
+export function sees(actor: WalletActor, group: string | null): boolean {
   const names = actor.scope.vehicleNames
   if (names === null) return true
   return group !== null && names.includes(group)
 }
 
-function writes(actor: WalletActor, group: string | null): boolean {
+export function writes(actor: WalletActor, group: string | null): boolean {
   if (actor.via === 'automatic') return true
   const names = actor.scope.writableNames
   if (names === null) return true
@@ -50,12 +51,12 @@ function writes(actor: WalletActor, group: string | null): boolean {
 }
 
 /** Tokens and groups apply across every entity's wallets, so only a caller who writes every entity changes them. */
-function writesFundWide(actor: WalletActor): boolean {
+export function writesFundWide(actor: WalletActor): boolean {
   return actor.via === 'automatic' || actor.scope.writableNames === null
 }
 
 /** Read every row a query returns, a page at a time (PostgREST caps a single read). */
-async function readAll<T = any>(build: (from: number, to: number) => PromiseLike<{ data: any[] | null; error: any }>, cap = 50_000): Promise<{ rows: T[]; error: any }> {
+export async function readAll<T = any>(build: (from: number, to: number) => PromiseLike<{ data: any[] | null; error: any }>, cap = 50_000): Promise<{ rows: T[]; error: any }> {
   const rows: T[] = []
   for (let from = 0; from < cap; from += 1000) {
     const { data, error } = await build(from, from + 999)
@@ -154,13 +155,13 @@ function walletOut(w: any, counts?: { unclassified: number; spam: number }): Wal
   }
 }
 
-async function visibleWallets(admin: Admin, actor: WalletActor): Promise<Outcome<any[]>> {
+export async function visibleWallets(admin: Admin, actor: WalletActor): Promise<Outcome<any[]>> {
   const { data, error } = await db(admin).from('crypto_wallets').select('*').eq('fund_id', actor.fundId).order('created_at')
   if (error) return dbFail(error, 'crypto-wallets-list')
   return done(((data as any[]) ?? []).filter(w => sees(actor, w.portfolio_group ?? null)))
 }
 
-async function walletFor(admin: Admin, actor: WalletActor, id: unknown, need: 'read' | 'write'): Promise<Outcome<any>> {
+export async function walletFor(admin: Admin, actor: WalletActor, id: unknown, need: 'read' | 'write'): Promise<Outcome<any>> {
   if (typeof id !== 'string' || !id) return fail(400, 'wallet_id is required.')
   const { data, error } = await db(admin).from('crypto_wallets').select('*').eq('fund_id', actor.fundId).eq('id', id).maybeSingle()
   if (error) return dbFail(error, 'crypto-wallet-read')
@@ -261,6 +262,7 @@ export async function saveWallet(admin: Admin, actor: WalletActor, input: SaveWa
   }
   const provider = (updates.provider as string | undefined)
     ?? (kind === 'exchange' ? 'csv' : chain === 'bitcoin' ? 'bitcoin' : 'zerion')
+  // Gemini syncs once its read-only key is saved (saveWalletCredentials), so it starts switched off.
   const check = providerFits(provider, kind, chain)
   if (check) return fail(400, check)
   const address = kind === 'onchain' ? normalizeAddress(rawAddress) : rawAddress
@@ -281,6 +283,7 @@ export async function saveWallet(admin: Admin, actor: WalletActor, input: SaveWa
 function providerFits(provider: string, kind: string, chain: string): string | null {
   if (provider === 'zerion' && (kind !== 'onchain' || !zerionSupports(chain))) return 'Zerion reads on-chain wallets on EVM chains and Solana only.'
   if (provider === 'bitcoin' && chain !== 'bitcoin') return 'The Bitcoin explorer reads Bitcoin addresses only.'
+  if (provider === 'gemini' && (kind !== 'exchange' || chain !== 'gemini')) return 'The Gemini API reads a Gemini exchange account only (kind exchange, chain gemini).'
   return null
 }
 
@@ -407,13 +410,14 @@ export interface SyncResult {
  * today's positions. A long first history is read over several calls; each carries on where the
  * last stopped. Errors stay on the wallet (last_sync_error) as well as being returned.
  */
-export async function syncWallet(admin: Admin, actor: WalletActor, walletId: string, opts: { fetchImpl?: FetchLike; maxPages?: number } = {}): Promise<Outcome<SyncResult>> {
+export async function syncWallet(admin: Admin, actor: WalletActor, walletId: string, opts: { fetchImpl?: FetchLike; maxPages?: number; geminiFetch?: GeminiFetch; sleep?: (ms: number) => Promise<void> } = {}): Promise<Outcome<SyncResult>> {
   const found = await walletFor(admin, actor, walletId, 'write')
   if (!found.ok) return found
   const w = found.value
-  if (w.provider !== 'zerion' && w.provider !== 'bitcoin') {
-    return fail(400, w.provider === 'csv' ? 'This wallet\'s history comes from CSV files. Import one with the CSV import.' : 'This wallet has no history provider. Set provider to zerion (EVM, Solana) or bitcoin.')
+  if (w.provider !== 'zerion' && w.provider !== 'bitcoin' && w.provider !== 'gemini') {
+    return fail(400, w.provider === 'csv' ? 'This wallet\'s history comes from CSV files. Import one with the CSV import.' : 'This wallet has no history provider. Set provider to zerion (EVM, Solana), bitcoin, or gemini for a Gemini account.')
   }
+  if (w.provider === 'gemini') return syncGemini(admin, actor, w, opts)
   if (w.kind !== 'onchain') return fail(400, 'Only an on-chain wallet syncs from a provider.')
   const fail2 = async (message: string) => {
     await db(admin).from('crypto_wallets').update({ last_sync_error: message.slice(0, 500), updated_at: new Date().toISOString() }).eq('id', w.id)
@@ -448,6 +452,81 @@ export async function syncWallet(admin: Admin, actor: WalletActor, walletId: str
   } catch (e) {
     return fail2(e instanceof Error ? e.message : 'The history provider could not be read.')
   }
+}
+
+async function syncGemini(admin: Admin, actor: WalletActor, w: any, opts: { maxPages?: number; geminiFetch?: GeminiFetch; sleep?: (ms: number) => Promise<void> }): Promise<Outcome<SyncResult>> {
+  const creds = await walletCredentials(admin, actor.fundId, w.id)
+  if (!creds) return fail(400, 'No Gemini API key for this account. Save a read-only (Auditor) key and secret for it first.')
+  try {
+    const page = await geminiHistory({ creds, state: w.sync_state, historyFrom: w.history_from, maxPages: opts.maxPages, fetchImpl: opts.geminiFetch, sleep: opts.sleep })
+    const stored = await storeLegs(admin, actor.fundId, w, page.legs, 'gemini', actor.userId)
+    if (!stored.ok) return stored
+    let positions = 0
+    if (page.complete) {
+      const pos = await storePositions(admin, actor.fundId, w, await geminiPositionsNow({ creds, fetchImpl: opts.geminiFetch }), today(), 'gemini')
+      if (!pos.ok) return pos
+      positions = pos.value
+    }
+    // Gemini's state is two timestamps; `next` marks a history still being read, as for the others.
+    return finishSync(admin, actor, w, { ...page.state, next: page.complete ? null : 'more' } as any, stored.value, positions, page.complete)
+  } catch (e) {
+    const message = e instanceof Error ? e.message : 'Gemini could not be read.'
+    await db(admin).from('crypto_wallets').update({ last_sync_error: message.slice(0, 500), updated_at: new Date().toISOString() }).eq('id', w.id)
+    return fail(502, message)
+  }
+}
+
+async function fundKey(admin: Admin, fundId: string, create: boolean): Promise<string | null> {
+  const kek = process.env.ENCRYPTION_KEY
+  if (!kek) return null
+  const { data: s } = await db(admin).from('fund_settings').select('encryption_key_encrypted').eq('fund_id', fundId).maybeSingle()
+  if (s?.encryption_key_encrypted) return decrypt(s.encryption_key_encrypted, kek)
+  if (!create) return null
+  const { randomBytes } = await import('crypto')
+  const dek = randomBytes(32).toString('hex')
+  const { error } = await db(admin).from('fund_settings').update({ encryption_key_encrypted: encrypt(dek, kek) }).eq('fund_id', fundId)
+  return error ? null : dek
+}
+
+async function walletCredentials(admin: Admin, fundId: string, walletId: string): Promise<{ key: string; secret: string } | null> {
+  const { data } = await db(admin).from('crypto_wallet_credentials').select('api_key_encrypted, api_secret_encrypted').eq('fund_id', fundId).eq('wallet_id', walletId).maybeSingle()
+  if (!data) return null
+  const dek = await fundKey(admin, fundId, false)
+  if (!dek) return null
+  try { return { key: decrypt(data.api_key_encrypted, dek), secret: decrypt(data.api_secret_encrypted, dek) } } catch { return null }
+}
+
+/**
+ * Save (or clear, with empty strings) an exchange account's read-only API key and secret. Admins
+ * only, and kept apart from crypto_wallets (which members read), encrypted under the fund's key.
+ * Saving switches the account's sync on.
+ */
+export async function saveWalletCredentials(admin: Admin, actor: WalletActor, input: { wallet_id?: unknown; api_key?: unknown; api_secret?: unknown }): Promise<Outcome<{ walletId: string; saved: boolean }>> {
+  if (!actor.isAdmin) return fail(403, 'Only an admin can save an exchange API key.')
+  const found = await walletFor(admin, actor, input.wallet_id, 'write')
+  if (!found.ok) return found
+  const w = found.value
+  if (w.provider !== 'gemini') return fail(400, 'Only a Gemini account (provider gemini) reads from an API key.')
+  const key = typeof input.api_key === 'string' ? input.api_key.trim() : ''
+  const secret = typeof input.api_secret === 'string' ? input.api_secret.trim() : ''
+  if (!key && !secret) {
+    const { error } = await db(admin).from('crypto_wallet_credentials').delete().eq('fund_id', actor.fundId).eq('wallet_id', w.id)
+    if (error) return dbFail(error, 'crypto-credentials-clear')
+    await db(admin).from('crypto_wallets').update({ sync_enabled: false, updated_at: new Date().toISOString() }).eq('id', w.id)
+    if (actor.userId) logActivity(admin, actor.fundId, actor.userId, 'crypto_wallet.credentials', { walletId: w.id, saved: false, via: actor.via })
+    return done({ walletId: w.id, saved: false })
+  }
+  if (!key || !secret) return fail(400, 'Both api_key and api_secret are required (or both empty to remove them).')
+  if (key.length > 200 || secret.length > 200) return fail(400, 'That key or secret is too long.')
+  const dek = await fundKey(admin, actor.fundId, true)
+  if (!dek) return fail(500, 'Server misconfiguration: ENCRYPTION_KEY not set')
+  const { error } = await db(admin).from('crypto_wallet_credentials').upsert({
+    wallet_id: w.id, fund_id: actor.fundId, api_key_encrypted: encrypt(key, dek), api_secret_encrypted: encrypt(secret, dek), updated_at: new Date().toISOString(),
+  }, { onConflict: 'wallet_id' })
+  if (error) return dbFail(error, 'crypto-credentials-save')
+  await db(admin).from('crypto_wallets').update({ sync_enabled: true, updated_at: new Date().toISOString() }).eq('id', w.id)
+  if (actor.userId) logActivity(admin, actor.fundId, actor.userId, 'crypto_wallet.credentials', { walletId: w.id, saved: true, via: actor.via })
+  return done({ walletId: w.id, saved: true })
 }
 
 async function finishSync(admin: Admin, actor: WalletActor, w: any, state: SyncState, stored: { added: number; flagged: number }, positions: number, complete: boolean): Promise<Outcome<SyncResult>> {
@@ -498,6 +577,11 @@ export interface LedgerRow {
   flag: string | null
   flagText: string | null
   note: string | null
+  /** transfer_external out: the holding this payment bought. */
+  paysForCompanyId: string | null
+  incomeKind: string | null
+  /** The holding transactions this row produced when posted. */
+  postedTxnIds: string[]
 }
 
 export interface LedgerFilter {
@@ -546,6 +630,7 @@ function ledgerOut(r: any): LedgerRow {
     symbol: r.crypto_tokens?.symbol ?? null, direction: r.direction, units: String(r.units), valueUsd: r.value_usd === null ? null : Number(r.value_usd),
     isFee: r.is_fee === true, counterparty: r.counterparty, operation: r.operation, classification: r.classification, status: r.status,
     flag: r.flag_reason, flagText: r.flag_reason ? FLAG_REASON_TEXT[r.flag_reason as FlagReason] ?? null : null, note: r.note,
+    paysForCompanyId: r.pays_for_company_id ?? null, incomeKind: r.income_kind ?? null, postedTxnIds: Array.isArray(r.posted_txn_ids) ? r.posted_txn_ids : [],
   }
 }
 
@@ -553,7 +638,10 @@ function ledgerOut(r: any): LedgerRow {
  * Classify ledger rows, set them aside (ignored) or bring them back (unmatched), or note them. A
  * posted row is the books' and is refused. Marking a row spam also sets it aside.
  */
-export async function updateLedgerRows(admin: Admin, actor: WalletActor, input: { ids?: unknown; classification?: unknown; status?: unknown; note?: unknown }): Promise<Outcome<{ updated: number }>> {
+export async function updateLedgerRows(admin: Admin, actor: WalletActor, input: {
+  ids?: unknown; classification?: unknown; status?: unknown; note?: unknown
+  value_usd?: unknown; pays_for_company_id?: unknown; income_kind?: unknown
+}): Promise<Outcome<{ updated: number }>> {
   const ids = Array.isArray(input.ids) ? input.ids.filter((x): x is string => typeof x === 'string') : []
   if (ids.length === 0) return fail(400, 'ids is required: the ledger rows to change.')
   if (ids.length > 500) return fail(400, 'At most 500 rows at a time.')
@@ -574,7 +662,26 @@ export async function updateLedgerRows(admin: Admin, actor: WalletActor, input: 
     if (input.note !== null && (typeof input.note !== 'string' || input.note.length > 2000)) return fail(400, 'note must be text of at most 2000 characters.')
     updates.note = input.note || null
   }
-  if (Object.keys(updates).length === 0) return fail(400, 'Give a classification, a status or a note.')
+  if (input.value_usd !== undefined) {
+    // The provider's value is a reading; a person can correct it before the row is posted.
+    const v = input.value_usd === null || input.value_usd === '' ? null : Number(input.value_usd)
+    if (v !== null && !(Number.isFinite(v) && v >= 0)) return fail(400, 'value_usd must be a dollar amount of zero or more.')
+    updates.value_usd = v
+  }
+  if (input.income_kind !== undefined) {
+    if (input.income_kind !== null && !['staking', 'airdrop', 'other'].includes(String(input.income_kind))) return fail(400, 'income_kind must be staking, airdrop or other.')
+    updates.income_kind = input.income_kind
+  }
+  if (input.pays_for_company_id !== undefined) {
+    if (input.pays_for_company_id === null || input.pays_for_company_id === '') updates.pays_for_company_id = null
+    else {
+      const { data: c, error: cErr } = await db(admin).from('companies').select('id').eq('fund_id', actor.fundId).eq('id', String(input.pays_for_company_id)).maybeSingle()
+      if (cErr) return dbFail(cErr, 'crypto-ledger-pays-for')
+      if (!c) return fail(404, 'That holding was not found.')
+      updates.pays_for_company_id = c.id
+    }
+  }
+  if (Object.keys(updates).length === 0) return fail(400, 'Give a classification, a status, a value, what it paid for, an income kind or a note.')
   const { data: rows, error } = await db(admin).from('crypto_wallet_transactions').select('id, wallet_id, status, classification').eq('fund_id', actor.fundId).in('id', ids)
   if (error) return dbFail(error, 'crypto-ledger-read')
   const found = (rows as any[]) ?? []
@@ -586,7 +693,8 @@ export async function updateLedgerRows(admin: Admin, actor: WalletActor, input: 
     const w = byId.get(r.wallet_id)
     if (!w) return fail(404, 'Some of those ledger rows were not found.')
     if (!writes(actor, w.portfolio_group ?? null)) return fail(403, `You cannot change ${w.portfolio_group}'s wallets.`)
-    if (r.status === 'posted') return fail(409, 'A posted row is part of the books. Reverse its entry first.')
+    if (r.status === 'posted') return fail(409, 'A posted row is part of the books. Unpost it first.')
+    if (r.status === 'opening') return fail(409, 'This row is covered by the cutover\'s opening position, not posted on its own.')
     // Restoring a spam row: it comes back unclassified unless a classification is given.
     if (updates.status === 'unmatched' && r.classification === 'spam' && updates.classification === undefined) {
       updates.classification = 'unclassified'
@@ -606,7 +714,7 @@ export async function updateLedgerRows(admin: Admin, actor: WalletActor, input: 
 interface TokenUnits { tokenId: string; walletId: string; units: string }
 
 /** Units per token per wallet from the ledger, as of a date: ins less outs, spam and set-aside rows left out. */
-async function ledgerUnits(admin: Admin, fundId: string, walletIds: string[], asOf: string): Promise<Outcome<TokenUnits[]>> {
+export async function ledgerUnits(admin: Admin, fundId: string, walletIds: string[], asOf: string): Promise<Outcome<TokenUnits[]>> {
   if (walletIds.length === 0) return done([])
   const { rows, error } = await readAll((f, t) => db(admin).from('crypto_wallet_transactions')
     .select('wallet_id, token_id, direction, units')
@@ -627,7 +735,7 @@ async function ledgerUnits(admin: Admin, fundId: string, walletIds: string[], as
 }
 
 /** The latest observed positions per wallet on or before a date. */
-async function observedPositions(admin: Admin, fundId: string, walletIds: string[], asOf: string): Promise<Outcome<any[]>> {
+export async function observedPositions(admin: Admin, fundId: string, walletIds: string[], asOf: string): Promise<Outcome<any[]>> {
   if (walletIds.length === 0) return done([])
   const { rows, error } = await readAll((f, t) => db(admin).from('crypto_wallet_positions').select('*')
     .eq('fund_id', fundId).in('wallet_id', walletIds).lte('as_of_date', asOf).order('as_of_date', { ascending: false }).order('id').range(f, t), 200_000)
@@ -796,15 +904,16 @@ export async function saveGroup(admin: Admin, actor: WalletActor, input: { id?: 
   return done({ id: res.data.id })
 }
 
-export interface CompositionLine { key: string; label: string; observedValueUsd: number | null; pct: number | null; tokens: number }
+export interface CompositionLine { key: string; label: string; valueUsd: number | null; pct: number | null; tokens: number }
 
 /**
  * What the token portfolio is made of on a date: by token, asset group, holding, wallet or chain,
- * with the observed value (the chain or exchange's own valuation on its last reading) and its share.
- * Daily prices from a price source come in a later phase; until then a value is the provider's.
+ * with each part's value and its share. A token is valued at the ledger's units times the stored
+ * daily price of its holding on that date (the price feed); one with no price that day, or valued as
+ * a whole (value_only), falls back to the wallet's own valuation on its last reading.
  */
 export async function composition(admin: Admin, actor: WalletActor, opts: { as_of?: string; by?: string } = {}): Promise<Outcome<{
-  asOf: string; by: string; totalValueUsd: number; unvalued: string[]; lines: CompositionLine[]
+  asOf: string; by: string; totalValueUsd: number; unvalued: string[]; valuedBy: { price: number; wallet: number }; lines: CompositionLine[]
 }>> {
   const by = opts.by ?? 'group'
   if (!['token', 'group', 'holding', 'wallet', 'chain'].includes(by)) return fail(400, 'by must be token, group, holding, wallet or chain.')
@@ -815,39 +924,57 @@ export async function composition(admin: Admin, actor: WalletActor, opts: { as_o
   if (!ws.ok) return ws
   const obs = await observedPositions(admin, actor.fundId, ws.value.map(w => w.id), asOf)
   if (!obs.ok) return obs
-  const tokenById = new Map(tokens.value.tokens.map(t => [t.id, t]))
+  const { tokenPricesOn } = await import('./prices')
+  const prices = await tokenPricesOn(admin, actor.fundId, Array.from(new Set(tokens.value.tokens.map(t => t.holdingId).filter((x): x is string => !!x))), asOf)
   const walletById = new Map(ws.value.map(w => [w.id, w]))
+  const obsBy = new Map<string, any>()
+  for (const p of obs.value) obsBy.set(`${p.token_id}|${p.wallet_id}`, p)
+
+  // One value per token per wallet: priced from the ledger, or the wallet's own reading.
+  const parts: { t: TokenRow; walletId: string; value: number | null; from: 'price' | 'wallet' | null }[] = []
+  for (const t of tokens.value.tokens) {
+    if (t.status !== 'active') continue
+    const price = t.valuation === 'units' && t.holdingId ? prices.get(t.holdingId) : undefined
+    const walletIds = new Set<string>([...t.byWallet.map(b => b.walletId), ...obs.value.filter(p => p.token_id === t.id).map(p => p.wallet_id as string)])
+    for (const walletId of Array.from(walletIds)) {
+      const units = t.byWallet.find(b => b.walletId === walletId)?.units
+      const o = obsBy.get(`${t.id}|${walletId}`)
+      if (price !== undefined && units !== undefined) parts.push({ t, walletId, value: Number(units) * price, from: 'price' })
+      else if (o) parts.push({ t, walletId, value: o.value_usd === null ? null : Number(o.value_usd), from: o.value_usd === null ? null : 'wallet' })
+      else parts.push({ t, walletId, value: null, from: null })
+    }
+  }
   const lines = new Map<string, { label: string; value: number; tokens: Set<string>; unvalued: boolean }>()
   const unvalued = new Set<string>()
-  for (const p of obs.value) {
-    const t = tokenById.get(p.token_id)
-    if (!t || t.status !== 'active') continue
-    const w = walletById.get(p.wallet_id)
+  const valuedBy = { price: 0, wallet: 0 }
+  for (const { t, walletId, value, from } of parts) {
+    const w = walletById.get(walletId)
     const [key, label] =
       by === 'token' ? [t.id, t.symbol]
       : by === 'group' ? [t.groupId ?? '-', t.group ?? 'Ungrouped']
       : by === 'holding' ? [t.holdingId ?? '-', t.holding ?? 'Not mapped to a holding']
-      : by === 'wallet' ? [p.wallet_id, w?.label || w?.address || p.wallet_id]
+      : by === 'wallet' ? [walletId, w?.label || w?.address || walletId]
       : [t.chain, t.chain]
     const line = lines.get(key) ?? { label, value: 0, tokens: new Set<string>(), unvalued: false }
-    if (p.value_usd === null) { line.unvalued = true; unvalued.add(t.symbol) } else line.value += Number(p.value_usd)
+    if (value === null) { line.unvalued = true; unvalued.add(t.symbol) } else line.value += value
+    if (from) valuedBy[from]++
     line.tokens.add(t.id)
     lines.set(key, line)
   }
   const total = Array.from(lines.values()).reduce((s, l) => s + l.value, 0)
   return done({
-    asOf, by, totalValueUsd: Math.round(total * 100) / 100, unvalued: Array.from(unvalued).sort(),
+    asOf, by, totalValueUsd: Math.round(total * 100) / 100, unvalued: Array.from(unvalued).sort(), valuedBy,
     lines: Array.from(lines.entries()).map(([key, l]) => ({
-      key, label: l.label, observedValueUsd: l.unvalued && l.value === 0 ? null : Math.round(l.value * 100) / 100,
+      key, label: l.label, valueUsd: l.unvalued && l.value === 0 ? null : Math.round(l.value * 100) / 100,
       pct: total > 0 ? Math.round((l.value / total) * 10000) / 100 : null, tokens: l.tokens.size,
-    })).sort((a, b) => (b.observedValueUsd ?? 0) - (a.observedValueUsd ?? 0)),
+    })).sort((a, b) => (b.valueUsd ?? 0) - (a.valueUsd ?? 0)),
   })
 }
 
 /** The wallets the daily worker syncs: on-chain, active, sync on, with a provider. */
 export async function walletsDueForSync(admin: Admin): Promise<{ id: string; fund_id: string }[]> {
   const { data, error } = await db(admin).from('crypto_wallets').select('id, fund_id')
-    .eq('active', true).eq('sync_enabled', true).eq('kind', 'onchain').in('provider', ['zerion', 'bitcoin']).is('company_id', null)
+    .eq('active', true).eq('sync_enabled', true).in('provider', ['zerion', 'bitcoin', 'gemini']).is('company_id', null)
   if (error) return []
   return (data as any[]) ?? []
 }

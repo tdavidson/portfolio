@@ -443,5 +443,9 @@ export function suggestClassification(leg: NormalizedLeg, flag: FlagReason | nul
   if (leg.isFee) return 'fee'
   if (leg.counterparty && ownAddresses.map(normalizeAddress).includes(normalizeAddress(leg.counterparty))) return 'transfer_internal'
   if (leg.operation === 'trade') return 'swap'
+  // An exchange's own records say what a movement was (lib/crypto-wallets/gemini.ts).
+  if (leg.operation === 'trade_buy') return 'buy'
+  if (leg.operation === 'trade_sell') return 'sell'
+  if (leg.operation === 'reward') return 'income'
   return 'unclassified'
 }

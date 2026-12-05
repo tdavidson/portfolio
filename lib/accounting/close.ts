@@ -32,6 +32,7 @@ import { loadFofData, ledgerCarryingByHolding } from '@/lib/portfolio/fof-load'
 import { fofCloseIssues, companiesWithPendingNotices } from '@/lib/portfolio/fof-valuation'
 import { quoteCloseIssues, type PriceFeed, type PriceObservation, type QuotedPosition } from '@/lib/portfolio/quotes'
 import { latestQuotesAsOf } from '@/lib/portfolio/quote-read'
+import { walletLedgerCloseWarnings } from '@/lib/crypto-wallets/close-check'
 import { walletCloseIssues, walletFromRow, balanceFromRow, type Wallet, type WalletBalance } from '@/lib/portfolio/wallets'
 import { holdersAsOf, walletsForEntity } from '@/lib/portfolio/holding-entities'
 import { lotIssues, isLotMethod, type LotMethod } from '@/lib/portfolio/lots'
@@ -874,7 +875,7 @@ export async function checkReadiness(
   const strandedCheck: Promise<{ stranded: boolean; message: string | null }> = vehicleKindByName(admin, fundId, group).then(
     (kind): Promise<{ stranded: boolean; message: string | null }> | { stranded: boolean; message: string | null } =>
       closesToOwnerEquity(kind) ? { stranded: false, message: '' } : loadStrandedCapital(admin, fundId, group))
-  const [[{ data: drafts }, { data: bankTxns }], stranded, fofRead, quotedRead, walletRead, lotIssues, bank] = await Promise.all([
+  const [[{ data: drafts }, { data: bankTxns }], stranded, fofRead, quotedRead, walletRead, lotIssues, bank, walletLedger] = await Promise.all([
     Promise.all([
       admin.from('journal_entries' as any)
         .select('id, entry_date, memo, journal_postings(amount)')
@@ -895,6 +896,7 @@ export async function checkReadiness(
     settle(loadWalletCloseInputs(admin, fundId, group, end)),
     settle(loadLotIssues(admin, fundId, group, end)),
     bankRecAsOf(admin, fundId, group, vehicleId, end),
+    settle(walletLedgerCloseWarnings(admin, fundId, group, start, end)),
   ])
 
   const draftRows = ((drafts as any[]) ?? [])
@@ -964,6 +966,10 @@ export async function checkReadiness(
     blockers.push(...issues.blockers)
     warnings.push(...issues.warnings)
   }
+
+  // Wallet accounts' ledgers against the books (lib/crypto-wallets/close-check.ts). Warnings only:
+  // an unposted movement or a unit difference is something to post, not a reason to stop.
+  if ('ok' in walletLedger) warnings.push(...walletLedger.ok)
 
   // Cost basis on partial disposals. Warnings, not blockers: the recorded figure is what the
   // books use and a fund may have a deliberate reason for it, so this reports the disagreement

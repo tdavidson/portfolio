@@ -130,6 +130,10 @@ Ranked by how often each blocks a chat- or script-driven workflow, not by count.
 | Tokens and asset groups: map to a holding and group, carry value-only | `crypto/tokens`, `crypto/groups` | match | `crypto_tokens`, `crypto_token_update`, `crypto_asset_groups`, `crypto_asset_group_save` | |
 | Token composition | `crypto/composition` | match | `crypto_composition` | |
 | History provider key | `crypto/settings` | match | `crypto_wallet_settings` | |
+| Post wallet rows to the books: preview, post, unpost | `crypto/posting` | match | `crypto_wallet_post_preview`, `crypto_wallet_post`, `crypto_wallet_unpost` | |
+| Token price feeds and prices for a date | `crypto/prices` | match | `crypto_token_prices` | |
+| Cutover from a lump holding: preview, apply, undo | `crypto/cutover` | match | `crypto_cutover_preview`, `crypto_cutover`, `crypto_cutover_undo` | |
+| Exchange API key (Gemini) | `crypto/wallets/[id]/credentials` | match | `crypto_wallet_credentials` | |
 | A company's recent interactions; the interactions log | `companies/[id]/interactions`, `interactions (GET)` | gap | - | |
 | Browse all inbound emails | `emails (GET)` | partial | `inbox_waiting` (keyless only), `get_updates` | A general inbox |
 | Open any inbound email with metrics and reviews | `emails/[id] (GET)` | partial | `inbox_read` (waiting only) | |
