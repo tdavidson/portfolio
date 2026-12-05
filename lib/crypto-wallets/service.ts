@@ -1,0 +1,853 @@
+// Wallet accounts, their ledger, tokens and asset groups: the one implementation the web routes,
+// the MCP tools and the sync worker all call (MCP parity). Every function returns an Outcome, so a
+// refusal is worded once and reaches both doors.
+//
+// SCOPING. A wallet belongs to one entity (crypto_wallets.portfolio_group). A caller sees the
+// wallets of the entities they see and changes those of the entities they may write. Tokens and
+// asset groups are fund-wide: anyone who sees wallets reads them, and only a caller who can write
+// every entity changes them, since a token's mapping applies to every wallet that holds it.
+
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { EntityScope } from '@/lib/access/entity-scope'
+import { done, fail, dbFail, type Outcome } from '@/lib/service-outcome'
+import { decryptApiKey, encrypt, decrypt } from '@/lib/crypto'
+import { envCredential } from '@/lib/credentials/env'
+import { logActivity } from '@/lib/activity'
+import {
+  CLASSIFICATIONS, ONCHAIN_CHAINS, TOKEN_STATUSES, TOKEN_VALUATIONS, WALLET_KINDS, WALLET_PROVIDERS, FLAG_REASON_TEXT,
+  type Classification, type FlagReason, type NormalizedLeg, type NormalizedPosition, type NormalizedToken, type WalletProvider,
+} from './types'
+import { csvLegs, decimalSum, isZero, normalizeAddress, spamReason, suggestClassification } from './normalize'
+import {
+  bitcoinHistory, bitcoinPositionsNow, zerionHistory, zerionPositionsNow, zerionSupports, type FetchLike, type SyncState,
+} from './providers'
+
+type Admin = SupabaseClient
+
+export interface WalletActor {
+  fundId: string
+  userId: string | null
+  scope: EntityScope
+  isAdmin: boolean
+  via: 'web' | 'mcp' | 'api' | 'automatic'
+}
+
+const today = () => new Date().toISOString().slice(0, 10)
+const isDate = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`))
+const db = (admin: Admin) => admin as any
+
+function sees(actor: WalletActor, group: string | null): boolean {
+  const names = actor.scope.vehicleNames
+  if (names === null) return true
+  return group !== null && names.includes(group)
+}
+
+function writes(actor: WalletActor, group: string | null): boolean {
+  if (actor.via === 'automatic') return true
+  const names = actor.scope.writableNames
+  if (names === null) return true
+  return group !== null && names.includes(group)
+}
+
+/** Tokens and groups apply across every entity's wallets, so only a caller who writes every entity changes them. */
+function writesFundWide(actor: WalletActor): boolean {
+  return actor.via === 'automatic' || actor.scope.writableNames === null
+}
+
+/** Read every row a query returns, a page at a time (PostgREST caps a single read). */
+async function readAll<T = any>(build: (from: number, to: number) => PromiseLike<{ data: any[] | null; error: any }>, cap = 50_000): Promise<{ rows: T[]; error: any }> {
+  const rows: T[] = []
+  for (let from = 0; from < cap; from += 1000) {
+    const { data, error } = await build(from, from + 999)
+    if (error) return { rows, error }
+    const page = data ?? []
+    rows.push(...(page as T[]))
+    if (page.length < 1000) break
+  }
+  return { rows, error: null }
+}
+
+function chunks<T>(xs: T[], n: number): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < xs.length; i += n) out.push(xs.slice(i, i + n))
+  return out
+}
+
+// ---------------------------------------------------------------------------
+// Settings: the history provider's key
+// ---------------------------------------------------------------------------
+
+export async function walletSettings(admin: Admin, actor: WalletActor): Promise<Outcome<{ zerionKey: 'settings' | 'environment' | null }>> {
+  const { data, error } = await db(admin).from('fund_settings').select('zerion_api_key_encrypted').eq('fund_id', actor.fundId).maybeSingle()
+  if (error) return dbFail(error, 'crypto-wallet-settings')
+  return done({ zerionKey: data?.zerion_api_key_encrypted ? 'settings' : envCredential('zerion') ? 'environment' : null })
+}
+
+/** Save (or clear, with an empty string) the fund's Zerion key. Admins only. */
+export async function saveWalletSettings(admin: Admin, actor: WalletActor, input: { zerion_api_key?: string | null }): Promise<Outcome<{ zerionKey: 'settings' | 'environment' | null }>> {
+  if (!actor.isAdmin) return fail(403, 'Only an admin can change the wallet history key.')
+  if (input.zerion_api_key === undefined) return fail(400, 'zerion_api_key is required (an empty string clears it).')
+  const key = typeof input.zerion_api_key === 'string' ? input.zerion_api_key.trim() : ''
+  const updates: Record<string, unknown> = {}
+  if (!key) updates.zerion_api_key_encrypted = null
+  else {
+    if (key.length > 500) return fail(400, 'That key is too long.')
+    const kek = process.env.ENCRYPTION_KEY
+    if (!kek) return fail(500, 'Server misconfiguration: ENCRYPTION_KEY not set')
+    const { data: s, error } = await db(admin).from('fund_settings').select('encryption_key_encrypted').eq('fund_id', actor.fundId).maybeSingle()
+    if (error) return dbFail(error, 'crypto-wallet-settings-dek')
+    let dek: string
+    if (s?.encryption_key_encrypted) dek = decrypt(s.encryption_key_encrypted, kek)
+    else {
+      const { randomBytes } = await import('crypto')
+      dek = randomBytes(32).toString('hex')
+      updates.encryption_key_encrypted = encrypt(dek, kek)
+    }
+    updates.zerion_api_key_encrypted = encrypt(key, dek)
+  }
+  const { error } = await db(admin).from('fund_settings').update(updates).eq('fund_id', actor.fundId)
+  if (error) return dbFail(error, 'crypto-wallet-settings-save')
+  if (actor.userId) logActivity(admin, actor.fundId, actor.userId, 'crypto_wallet.settings', { zerionKey: key ? 'saved' : 'cleared', via: actor.via })
+  return walletSettings(admin, actor)
+}
+
+async function zerionKey(admin: Admin, fundId: string): Promise<string | null> {
+  const { data } = await db(admin).from('fund_settings').select('zerion_api_key_encrypted, encryption_key_encrypted').eq('fund_id', fundId).maybeSingle()
+  if (data?.zerion_api_key_encrypted && data?.encryption_key_encrypted) {
+    try { return decryptApiKey(data.zerion_api_key_encrypted, data.encryption_key_encrypted) } catch { /* fall through to the environment */ }
+  }
+  return envCredential('zerion')
+}
+
+// ---------------------------------------------------------------------------
+// Wallets
+// ---------------------------------------------------------------------------
+
+export interface WalletRow {
+  id: string
+  vehicle: string | null
+  kind: string
+  chain: string
+  address: string
+  label: string | null
+  provider: string
+  syncEnabled: boolean
+  active: boolean
+  holdingId: string | null
+  lastSyncedAt: string | null
+  lastSyncError: string | null
+  historyComplete: boolean
+  historyFrom: string | null
+  verifiedAt: string | null
+  /** Ledger rows still to classify, and those set aside as spam. */
+  unclassified: number
+  spam: number
+}
+
+function walletOut(w: any, counts?: { unclassified: number; spam: number }): WalletRow {
+  return {
+    id: w.id, vehicle: w.portfolio_group ?? null, kind: w.kind ?? 'onchain', chain: w.chain, address: w.address,
+    label: w.label ?? null, provider: w.provider ?? 'manual', syncEnabled: w.sync_enabled === true, active: w.active !== false,
+    holdingId: w.company_id ?? null, lastSyncedAt: w.last_synced_at ?? null, lastSyncError: w.last_sync_error ?? null,
+    historyComplete: !(w.sync_state as SyncState | null)?.next, historyFrom: w.history_from ?? null, verifiedAt: w.verified_at ?? null,
+    unclassified: counts?.unclassified ?? 0, spam: counts?.spam ?? 0,
+  }
+}
+
+async function visibleWallets(admin: Admin, actor: WalletActor): Promise<Outcome<any[]>> {
+  const { data, error } = await db(admin).from('crypto_wallets').select('*').eq('fund_id', actor.fundId).order('created_at')
+  if (error) return dbFail(error, 'crypto-wallets-list')
+  return done(((data as any[]) ?? []).filter(w => sees(actor, w.portfolio_group ?? null)))
+}
+
+async function walletFor(admin: Admin, actor: WalletActor, id: unknown, need: 'read' | 'write'): Promise<Outcome<any>> {
+  if (typeof id !== 'string' || !id) return fail(400, 'wallet_id is required.')
+  const { data, error } = await db(admin).from('crypto_wallets').select('*').eq('fund_id', actor.fundId).eq('id', id).maybeSingle()
+  if (error) return dbFail(error, 'crypto-wallet-read')
+  if (!data || !sees(actor, data.portfolio_group ?? null)) return fail(404, 'Wallet not found.')
+  if (need === 'write' && !writes(actor, data.portfolio_group ?? null)) return fail(403, `You cannot change ${data.portfolio_group}'s wallets.`)
+  return done(data)
+}
+
+export async function listWallets(admin: Admin, actor: WalletActor, opts: { includeInactive?: boolean } = {}): Promise<Outcome<WalletRow[]>> {
+  const w = await visibleWallets(admin, actor)
+  if (!w.ok) return w
+  const wallets = w.value.filter(x => opts.includeInactive || x.active !== false)
+  if (wallets.length === 0) return done([])
+  const ids = wallets.map(x => x.id)
+  const [open, spam] = await Promise.all([
+    readAll(( f, t) => db(admin).from('crypto_wallet_transactions').select('wallet_id').eq('fund_id', actor.fundId).in('wallet_id', ids).eq('classification', 'unclassified').neq('status', 'ignored').range(f, t)),
+    readAll((f, t) => db(admin).from('crypto_wallet_transactions').select('wallet_id').eq('fund_id', actor.fundId).in('wallet_id', ids).eq('classification', 'spam').range(f, t)),
+  ])
+  if (open.error || spam.error) return dbFail(open.error ?? spam.error, 'crypto-wallets-counts')
+  const count = (rows: any[]) => rows.reduce((m, r) => m.set(r.wallet_id, (m.get(r.wallet_id) ?? 0) + 1), new Map<string, number>())
+  const o = count(open.rows), s = count(spam.rows)
+  return done(wallets.map(x => walletOut(x, { unclassified: o.get(x.id) ?? 0, spam: s.get(x.id) ?? 0 })))
+}
+
+export interface SaveWalletInput {
+  id?: string
+  vehicle?: string
+  kind?: string
+  chain?: string
+  address?: string
+  label?: string | null
+  provider?: string
+  sync_enabled?: boolean
+  history_from?: string | null
+  active?: boolean
+}
+
+/** Add a wallet account, or change one (label, entity, provider, sync, history start, active). */
+export async function saveWallet(admin: Admin, actor: WalletActor, input: SaveWalletInput): Promise<Outcome<WalletRow>> {
+  const updates: Record<string, unknown> = {}
+  if (input.label !== undefined) {
+    const label = typeof input.label === 'string' ? input.label.trim() : ''
+    if (label.length > 200) return fail(400, 'label must be at most 200 characters.')
+    updates.label = label || null
+  }
+  if (input.history_from !== undefined) {
+    if (input.history_from !== null && input.history_from !== '' && !isDate(input.history_from)) return fail(400, 'history_from must be a date written YYYY-MM-DD.')
+    updates.history_from = input.history_from || null
+  }
+  if (input.active !== undefined) updates.active = input.active === true
+  if (input.sync_enabled !== undefined) updates.sync_enabled = input.sync_enabled === true
+
+  let vehicle: string | undefined
+  if (input.vehicle !== undefined) {
+    const { data: vs, error } = await db(admin).from('fund_vehicles').select('name, aliases').eq('fund_id', actor.fundId)
+    if (error) return dbFail(error, 'crypto-wallet-vehicles')
+    const match = ((vs as any[]) ?? []).find(v => v.name === input.vehicle || ((v.aliases as string[] | null) ?? []).includes(String(input.vehicle)))
+    if (!match) return fail(400, `No entity named "${input.vehicle}" in this fund.`)
+    if (!writes(actor, match.name)) return fail(403, `You cannot add wallets to ${match.name}.`)
+    vehicle = match.name
+    updates.portfolio_group = match.name
+  }
+
+  if (input.provider !== undefined) {
+    if (!(WALLET_PROVIDERS as readonly string[]).includes(String(input.provider))) return fail(400, `provider must be one of: ${WALLET_PROVIDERS.join(', ')}.`)
+    updates.provider = input.provider
+  }
+
+  if (input.id) {
+    const found = await walletFor(admin, actor, input.id, 'write')
+    if (!found.ok) return found
+    const w = found.value
+    const provider = (updates.provider as string | undefined) ?? w.provider
+    const check = providerFits(provider, w.kind, w.chain)
+    if (check) return fail(400, check)
+    if (Object.keys(updates).length === 0) return done(walletOut(w))
+    updates.updated_at = new Date().toISOString()
+    const { data, error } = await db(admin).from('crypto_wallets').update(updates).eq('id', w.id).eq('fund_id', actor.fundId).select('*').single()
+    if (error) return dbFail(error, 'crypto-wallet-update')
+    if (actor.userId) logActivity(admin, actor.fundId, actor.userId, 'crypto_wallet.update', { walletId: w.id, fields: Object.keys(updates), via: actor.via })
+    return done(walletOut(data))
+  }
+
+  if (!vehicle) return fail(400, 'vehicle is required: the entity whose wallet this is.')
+  const kind = input.kind ?? 'onchain'
+  if (!(WALLET_KINDS as readonly string[]).includes(kind)) return fail(400, `kind must be one of: ${WALLET_KINDS.join(', ')}.`)
+  const chain = typeof input.chain === 'string' ? input.chain.trim().toLowerCase() : ''
+  if (!chain) return fail(400, kind === 'exchange' ? 'chain is required: the exchange\'s name (for example "exchange-a").' : `chain is required: one of ${ONCHAIN_CHAINS.join(', ')}.`)
+  if (kind === 'onchain' && !(ONCHAIN_CHAINS as readonly string[]).includes(chain)) return fail(400, `chain must be one of: ${ONCHAIN_CHAINS.join(', ')}.`)
+  if (chain.length > 40 || !/^[a-z0-9-]+$/.test(chain)) return fail(400, 'chain must be a short name of letters, digits and dashes.')
+  const rawAddress = typeof input.address === 'string' ? input.address.trim() : ''
+  if (!rawAddress) return fail(400, kind === 'exchange' ? 'address is required: a name or number for the exchange account.' : 'address is required.')
+  if (rawAddress.length > 200) return fail(400, 'address must be at most 200 characters.')
+  if (kind === 'onchain') {
+    if (['evm', 'ethereum', 'base', 'arbitrum', 'optimism', 'polygon', 'avalanche', 'binance-smart-chain'].includes(chain) && !/^0x[0-9a-fA-F]{40}$/.test(rawAddress)) return fail(400, 'An EVM address is 0x followed by 40 hex characters.')
+    if (chain === 'solana' && !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(rawAddress)) return fail(400, 'That is not a Solana address.')
+    if (chain === 'bitcoin' && !/^(bc1|[13]|tb1)[a-zA-HJ-NP-Z0-9]{20,90}$/.test(rawAddress)) return fail(400, 'That is not a Bitcoin address.')
+  }
+  const provider = (updates.provider as string | undefined)
+    ?? (kind === 'exchange' ? 'csv' : chain === 'bitcoin' ? 'bitcoin' : 'zerion')
+  const check = providerFits(provider, kind, chain)
+  if (check) return fail(400, check)
+  const address = kind === 'onchain' ? normalizeAddress(rawAddress) : rawAddress
+  const { data, error } = await db(admin).from('crypto_wallets').insert({
+    fund_id: actor.fundId, company_id: null, chain, address, kind, provider,
+    label: updates.label ?? null, portfolio_group: vehicle, history_from: updates.history_from ?? null,
+    sync_enabled: input.sync_enabled ?? (provider === 'zerion' || provider === 'bitcoin'),
+    created_by: actor.userId,
+  }).select('*').single()
+  if (error) {
+    if (error.code === '23505') return fail(400, 'That address is already in this fund on this chain. Adding it twice would count its tokens twice.')
+    return dbFail(error, 'crypto-wallet-add')
+  }
+  if (actor.userId) logActivity(admin, actor.fundId, actor.userId, 'crypto_wallet.add', { walletId: data.id, chain, kind, via: actor.via })
+  return done(walletOut(data))
+}
+
+function providerFits(provider: string, kind: string, chain: string): string | null {
+  if (provider === 'zerion' && (kind !== 'onchain' || !zerionSupports(chain))) return 'Zerion reads on-chain wallets on EVM chains and Solana only.'
+  if (provider === 'bitcoin' && chain !== 'bitcoin') return 'The Bitcoin explorer reads Bitcoin addresses only.'
+  return null
+}
+
+// ---------------------------------------------------------------------------
+// Storing movements and positions
+// ---------------------------------------------------------------------------
+
+async function ensureTokens(admin: Admin, fundId: string, tokens: NormalizedToken[]): Promise<Outcome<Map<string, { id: string; status: string }>>> {
+  const byKey = new Map<string, NormalizedToken>()
+  for (const t of tokens) if (!byKey.has(t.key)) byKey.set(t.key, t)
+  const keys = Array.from(byKey.keys())
+  const out = new Map<string, { id: string; status: string }>()
+  if (keys.length === 0) return done(out)
+  for (const part of chunks(keys, 200)) {
+    const rows = part.map(k => {
+      const t = byKey.get(k)!
+      return {
+        fund_id: fundId, token_key: k, chain: t.chain, contract_address: t.contractAddress, symbol: t.symbol, name: t.name,
+        decimals: t.decimals, provider_id: t.providerId, verified: t.verified, status: t.trash ? 'spam' : 'active',
+      }
+    })
+    const { error } = await db(admin).from('crypto_tokens').upsert(rows, { onConflict: 'fund_id,token_key', ignoreDuplicates: true })
+    if (error) return dbFail(error, 'crypto-tokens-ensure')
+    const { data, error: readErr } = await db(admin).from('crypto_tokens').select('id, token_key, status').eq('fund_id', fundId).in('token_key', part)
+    if (readErr) return dbFail(readErr, 'crypto-tokens-read')
+    for (const r of (data as any[]) ?? []) out.set(r.token_key, { id: r.id, status: r.status })
+  }
+  return done(out)
+}
+
+async function spamContext(admin: Admin, fundId: string): Promise<Outcome<{ own: string[]; known: Set<string> }>> {
+  const [{ data: ws, error }, cps] = await Promise.all([
+    db(admin).from('crypto_wallets').select('address').eq('fund_id', fundId),
+    readAll((f, t) => db(admin).from('crypto_wallet_transactions').select('counterparty').eq('fund_id', fundId)
+      .neq('classification', 'spam').not('counterparty', 'is', null).range(f, t)),
+  ])
+  if (error || cps.error) return dbFail(error ?? cps.error, 'crypto-spam-context')
+  return done({
+    own: ((ws as any[]) ?? []).map(w => String(w.address)),
+    known: new Set(cps.rows.map((r: any) => normalizeAddress(String(r.counterparty)))),
+  })
+}
+
+/** Store legs for a wallet: tokens first, then the rows, oldest first so spam checks learn as they go. Returns how many were new. */
+export async function storeLegs(admin: Admin, fundId: string, wallet: any, legs: NormalizedLeg[], source: WalletProvider, userId: string | null): Promise<Outcome<{ added: number; flagged: number }>> {
+  if (legs.length === 0) return done({ added: 0, flagged: 0 })
+  const tokens = await ensureTokens(admin, fundId, legs.map(l => l.token))
+  if (!tokens.ok) return tokens
+  const ctx = await spamContext(admin, fundId)
+  if (!ctx.ok) return ctx
+  const known = ctx.value.known
+  const sorted = [...legs].sort((a, b) => a.txnAt.localeCompare(b.txnAt))
+  let flagged = 0
+  const rows = sorted.map(l => {
+    const token = tokens.value.get(l.token.key)
+    const flag: FlagReason | null = spamReason(l, { ownAddresses: ctx.value.own, knownCounterparties: Array.from(known) })
+      ?? (token?.status === 'spam' ? 'provider_trash' : null)
+    if (flag) flagged++
+    else if (l.counterparty) known.add(normalizeAddress(l.counterparty))
+    const classification: Classification = suggestClassification(l, flag, ctx.value.own)
+    return {
+      fund_id: fundId, wallet_id: wallet.id, dedup_key: l.dedupKey.slice(0, 500), tx_hash: l.txHash, block_height: l.blockHeight,
+      txn_at: l.txnAt, txn_date: l.txnAt.slice(0, 10), chain: l.chain, token_id: token?.id ?? null, direction: l.direction,
+      units: l.units, value_usd: l.valueUsd, price_usd: l.priceUsd, is_fee: l.isFee, counterparty: l.counterparty,
+      operation: l.operation ? l.operation.slice(0, 200) : null, classification,
+      // Spam is set aside so it is never booked; a person can restore it.
+      status: flag || token?.status === 'ignored' ? 'ignored' : 'unmatched',
+      flag_reason: flag, source, imported_by: userId,
+    }
+  })
+  let added = 0
+  for (const part of chunks(rows, 500)) {
+    const { data, error } = await db(admin).from('crypto_wallet_transactions')
+      .upsert(part, { onConflict: 'wallet_id,dedup_key', ignoreDuplicates: true }).select('id')
+    if (error) return dbFail(error, 'crypto-ledger-store')
+    added += ((data as any[]) ?? []).length
+  }
+  return done({ added, flagged })
+}
+
+async function storePositions(admin: Admin, fundId: string, wallet: any, positions: NormalizedPosition[], asOf: string, source: WalletProvider): Promise<Outcome<number>> {
+  if (positions.length === 0) return done(0)
+  const tokens = await ensureTokens(admin, fundId, positions.map(p => p.token))
+  if (!tokens.ok) return tokens
+  // Merge duplicates of one token and position (a provider can split them) before the upsert.
+  const merged = new Map<string, any>()
+  for (const p of positions) {
+    const token = tokens.value.get(p.token.key)
+    if (!token) continue
+    const k = `${token.id}|${p.positionKey}`
+    const prev = merged.get(k)
+    if (prev) {
+      prev.units = decimalSum([prev.units, p.units])
+      prev.value_usd = prev.value_usd === null || p.valueUsd === null ? null : prev.value_usd + p.valueUsd
+    } else {
+      merged.set(k, {
+        fund_id: fundId, wallet_id: wallet.id, token_id: token.id, as_of_date: asOf, position_key: p.positionKey,
+        position_type: p.positionType, protocol: p.protocol, units: p.units, value_usd: p.valueUsd, price_usd: p.priceUsd,
+        block_height: p.blockHeight, source,
+      })
+    }
+  }
+  // Today's reading replaces today's earlier one in full: a position closed since then must not linger.
+  const { error: delErr } = await db(admin).from('crypto_wallet_positions').delete().eq('wallet_id', wallet.id).eq('as_of_date', asOf)
+  if (delErr) return dbFail(delErr, 'crypto-positions-clear')
+  const rows = Array.from(merged.values())
+  for (const part of chunks(rows, 500)) {
+    const { error } = await db(admin).from('crypto_wallet_positions').insert(part)
+    if (error) return dbFail(error, 'crypto-positions-store')
+  }
+  return done(rows.length)
+}
+
+export interface SyncResult {
+  wallet: WalletRow
+  added: number
+  flagged: number
+  positions: number
+  complete: boolean
+}
+
+/**
+ * Read a wallet's new history from its provider and store it, then (once the history is complete)
+ * today's positions. A long first history is read over several calls; each carries on where the
+ * last stopped. Errors stay on the wallet (last_sync_error) as well as being returned.
+ */
+export async function syncWallet(admin: Admin, actor: WalletActor, walletId: string, opts: { fetchImpl?: FetchLike; maxPages?: number } = {}): Promise<Outcome<SyncResult>> {
+  const found = await walletFor(admin, actor, walletId, 'write')
+  if (!found.ok) return found
+  const w = found.value
+  if (w.provider !== 'zerion' && w.provider !== 'bitcoin') {
+    return fail(400, w.provider === 'csv' ? 'This wallet\'s history comes from CSV files. Import one with the CSV import.' : 'This wallet has no history provider. Set provider to zerion (EVM, Solana) or bitcoin.')
+  }
+  if (w.kind !== 'onchain') return fail(400, 'Only an on-chain wallet syncs from a provider.')
+  const fail2 = async (message: string) => {
+    await db(admin).from('crypto_wallets').update({ last_sync_error: message.slice(0, 500), updated_at: new Date().toISOString() }).eq('id', w.id)
+    return fail(502, message)
+  }
+  try {
+    let page
+    if (w.provider === 'zerion') {
+      const key = await zerionKey(admin, actor.fundId)
+      if (!key) return fail(400, 'No Zerion API key. An admin adds one in the wallet settings (or sets ZERION_API_KEY on the deployment). Zerion has a free developer plan.')
+      page = await zerionHistory({ address: w.address, chain: w.chain, apiKey: key, state: w.sync_state, historyFrom: w.history_from, maxPages: opts.maxPages, fetchImpl: opts.fetchImpl })
+      const stored = await storeLegs(admin, actor.fundId, w, page.legs, 'zerion', actor.userId)
+      if (!stored.ok) return stored
+      let positions = 0
+      if (page.complete) {
+        const pos = await storePositions(admin, actor.fundId, w, await zerionPositionsNow({ address: w.address, chain: w.chain, apiKey: key, fetchImpl: opts.fetchImpl }), today(), 'zerion')
+        if (!pos.ok) return pos
+        positions = pos.value
+      }
+      return finishSync(admin, actor, w, page.state, stored.value, positions, page.complete)
+    }
+    page = await bitcoinHistory({ address: w.address, state: w.sync_state, maxPages: opts.maxPages, fetchImpl: opts.fetchImpl })
+    const stored = await storeLegs(admin, actor.fundId, w, page.legs, 'bitcoin', actor.userId)
+    if (!stored.ok) return stored
+    let positions = 0
+    if (page.complete) {
+      const pos = await storePositions(admin, actor.fundId, w, await bitcoinPositionsNow({ address: w.address, fetchImpl: opts.fetchImpl }), today(), 'bitcoin')
+      if (!pos.ok) return pos
+      positions = pos.value
+    }
+    return finishSync(admin, actor, w, page.state, stored.value, positions, page.complete)
+  } catch (e) {
+    return fail2(e instanceof Error ? e.message : 'The history provider could not be read.')
+  }
+}
+
+async function finishSync(admin: Admin, actor: WalletActor, w: any, state: SyncState, stored: { added: number; flagged: number }, positions: number, complete: boolean): Promise<Outcome<SyncResult>> {
+  const { data, error } = await db(admin).from('crypto_wallets').update({
+    sync_state: state, last_synced_at: new Date().toISOString(), last_sync_error: null, updated_at: new Date().toISOString(),
+  }).eq('id', w.id).select('*').single()
+  if (error) return dbFail(error, 'crypto-wallet-sync-finish')
+  if (actor.userId) logActivity(admin, actor.fundId, actor.userId, 'crypto_wallet.sync', { walletId: w.id, added: stored.added, flagged: stored.flagged, via: actor.via })
+  return done({ wallet: walletOut(data), added: stored.added, flagged: stored.flagged, positions, complete })
+}
+
+/** Import a CSV of movements into a wallet (an exchange account, or any chain without a provider). */
+export async function importWalletCsv(admin: Admin, actor: WalletActor, walletId: string, text: unknown): Promise<Outcome<{ added: number; flagged: number; skipped: { line: number; reason: string }[]; read: number }>> {
+  const found = await walletFor(admin, actor, walletId, 'write')
+  if (!found.ok) return found
+  const w = found.value
+  if (typeof text !== 'string' || !text.trim()) return fail(400, 'csv is required: the file\'s text.')
+  if (text.length > 5_000_000) return fail(400, 'That file is too large. Split it by year.')
+  const parsed = csvLegs(text, { chain: w.kind === 'exchange' ? w.chain : (w.chain === 'evm' ? 'ethereum' : w.chain), exchange: w.kind === 'exchange' ? w.chain : null })
+  if (typeof parsed === 'string') return fail(400, parsed)
+  const stored = await storeLegs(admin, actor.fundId, w, parsed.legs, 'csv', actor.userId)
+  if (!stored.ok) return stored
+  if (actor.userId) logActivity(admin, actor.fundId, actor.userId, 'crypto_wallet.import_csv', { walletId: w.id, read: parsed.legs.length, added: stored.value.added, via: actor.via })
+  return done({ ...stored.value, skipped: parsed.skipped.slice(0, 50), read: parsed.legs.length })
+}
+
+// ---------------------------------------------------------------------------
+// The ledger
+// ---------------------------------------------------------------------------
+
+export interface LedgerRow {
+  id: string
+  walletId: string
+  date: string
+  at: string
+  txHash: string | null
+  chain: string
+  tokenId: string | null
+  symbol: string | null
+  direction: 'in' | 'out'
+  units: string
+  valueUsd: number | null
+  isFee: boolean
+  counterparty: string | null
+  operation: string | null
+  classification: Classification
+  status: string
+  flag: string | null
+  flagText: string | null
+  note: string | null
+}
+
+export interface LedgerFilter {
+  wallet_id?: string
+  from?: string
+  to?: string
+  status?: string
+  classification?: string
+  token_id?: string
+  include_spam?: boolean
+  limit?: number
+  offset?: number
+}
+
+export async function listLedger(admin: Admin, actor: WalletActor, f: LedgerFilter): Promise<Outcome<{ rows: LedgerRow[]; total: number; hasMore: boolean }>> {
+  const ws = await visibleWallets(admin, actor)
+  if (!ws.ok) return ws
+  let ids = ws.value.map(w => w.id)
+  if (f.wallet_id) {
+    if (!ids.includes(f.wallet_id)) return fail(404, 'Wallet not found.')
+    ids = [f.wallet_id]
+  }
+  if (ids.length === 0) return done({ rows: [], total: 0, hasMore: false })
+  if (f.from && !isDate(f.from)) return fail(400, 'from must be a date written YYYY-MM-DD.')
+  if (f.to && !isDate(f.to)) return fail(400, 'to must be a date written YYYY-MM-DD.')
+  const limit = Math.min(Math.max(1, Math.floor(Number(f.limit ?? 100)) || 100), 500)
+  const offset = Math.max(0, Math.floor(Number(f.offset ?? 0)) || 0)
+  let q = db(admin).from('crypto_wallet_transactions')
+    .select('*, crypto_tokens(symbol)', { count: 'exact' })
+    .eq('fund_id', actor.fundId).in('wallet_id', ids)
+  if (f.from) q = q.gte('txn_date', f.from)
+  if (f.to) q = q.lte('txn_date', f.to)
+  if (f.status) q = q.eq('status', f.status)
+  if (f.classification) q = q.eq('classification', f.classification)
+  else if (!f.include_spam) q = q.neq('classification', 'spam')
+  if (f.token_id) q = q.eq('token_id', f.token_id)
+  const { data, error, count } = await q.order('txn_at', { ascending: false }).order('dedup_key').range(offset, offset + limit - 1)
+  if (error) return dbFail(error, 'crypto-ledger-list')
+  const rows = ((data as any[]) ?? []).map(ledgerOut)
+  return done({ rows, total: count ?? rows.length, hasMore: (count ?? 0) > offset + rows.length })
+}
+
+function ledgerOut(r: any): LedgerRow {
+  return {
+    id: r.id, walletId: r.wallet_id, date: r.txn_date, at: r.txn_at, txHash: r.tx_hash, chain: r.chain, tokenId: r.token_id,
+    symbol: r.crypto_tokens?.symbol ?? null, direction: r.direction, units: String(r.units), valueUsd: r.value_usd === null ? null : Number(r.value_usd),
+    isFee: r.is_fee === true, counterparty: r.counterparty, operation: r.operation, classification: r.classification, status: r.status,
+    flag: r.flag_reason, flagText: r.flag_reason ? FLAG_REASON_TEXT[r.flag_reason as FlagReason] ?? null : null, note: r.note,
+  }
+}
+
+/**
+ * Classify ledger rows, set them aside (ignored) or bring them back (unmatched), or note them. A
+ * posted row is the books' and is refused. Marking a row spam also sets it aside.
+ */
+export async function updateLedgerRows(admin: Admin, actor: WalletActor, input: { ids?: unknown; classification?: unknown; status?: unknown; note?: unknown }): Promise<Outcome<{ updated: number }>> {
+  const ids = Array.isArray(input.ids) ? input.ids.filter((x): x is string => typeof x === 'string') : []
+  if (ids.length === 0) return fail(400, 'ids is required: the ledger rows to change.')
+  if (ids.length > 500) return fail(400, 'At most 500 rows at a time.')
+  const updates: Record<string, unknown> = {}
+  if (input.classification !== undefined) {
+    if (!(CLASSIFICATIONS as readonly string[]).includes(String(input.classification))) return fail(400, `classification must be one of: ${CLASSIFICATIONS.join(', ')}.`)
+    updates.classification = input.classification
+    updates.classified_by = actor.userId
+    updates.classified_at = new Date().toISOString()
+    if (input.classification === 'spam') updates.status = 'ignored'
+  }
+  if (input.status !== undefined) {
+    if (input.status !== 'unmatched' && input.status !== 'ignored') return fail(400, 'status must be unmatched or ignored. Posting comes from the books.')
+    if (input.status === 'unmatched' && input.classification === 'spam') return fail(400, 'A row marked spam stays set aside.')
+    updates.status = input.status
+  }
+  if (input.note !== undefined) {
+    if (input.note !== null && (typeof input.note !== 'string' || input.note.length > 2000)) return fail(400, 'note must be text of at most 2000 characters.')
+    updates.note = input.note || null
+  }
+  if (Object.keys(updates).length === 0) return fail(400, 'Give a classification, a status or a note.')
+  const { data: rows, error } = await db(admin).from('crypto_wallet_transactions').select('id, wallet_id, status, classification').eq('fund_id', actor.fundId).in('id', ids)
+  if (error) return dbFail(error, 'crypto-ledger-read')
+  const found = (rows as any[]) ?? []
+  if (found.length !== new Set(ids).size) return fail(404, 'Some of those ledger rows were not found.')
+  const ws = await visibleWallets(admin, actor)
+  if (!ws.ok) return ws
+  const byId = new Map(ws.value.map(w => [w.id, w]))
+  for (const r of found) {
+    const w = byId.get(r.wallet_id)
+    if (!w) return fail(404, 'Some of those ledger rows were not found.')
+    if (!writes(actor, w.portfolio_group ?? null)) return fail(403, `You cannot change ${w.portfolio_group}'s wallets.`)
+    if (r.status === 'posted') return fail(409, 'A posted row is part of the books. Reverse its entry first.')
+    // Restoring a spam row: it comes back unclassified unless a classification is given.
+    if (updates.status === 'unmatched' && r.classification === 'spam' && updates.classification === undefined) {
+      updates.classification = 'unclassified'
+    }
+  }
+  updates.updated_at = new Date().toISOString()
+  const { error: upErr } = await db(admin).from('crypto_wallet_transactions').update(updates).eq('fund_id', actor.fundId).in('id', ids)
+  if (upErr) return dbFail(upErr, 'crypto-ledger-update')
+  if (actor.userId) logActivity(admin, actor.fundId, actor.userId, 'crypto_wallet.classify', { rows: ids.length, ...('classification' in updates ? { classification: updates.classification } : {}), ...('status' in updates ? { status: updates.status } : {}), via: actor.via })
+  return done({ updated: ids.length })
+}
+
+// ---------------------------------------------------------------------------
+// Tokens, groups and composition
+// ---------------------------------------------------------------------------
+
+interface TokenUnits { tokenId: string; walletId: string; units: string }
+
+/** Units per token per wallet from the ledger, as of a date: ins less outs, spam and set-aside rows left out. */
+async function ledgerUnits(admin: Admin, fundId: string, walletIds: string[], asOf: string): Promise<Outcome<TokenUnits[]>> {
+  if (walletIds.length === 0) return done([])
+  const { rows, error } = await readAll((f, t) => db(admin).from('crypto_wallet_transactions')
+    .select('wallet_id, token_id, direction, units')
+    .eq('fund_id', fundId).in('wallet_id', walletIds).lte('txn_date', asOf).neq('status', 'ignored').neq('classification', 'spam')
+    .not('token_id', 'is', null).order('id').range(f, t), 500_000)
+  if (error) return dbFail(error, 'crypto-ledger-units')
+  const parts = new Map<string, string[]>()
+  for (const r of rows as any[]) {
+    const k = `${r.token_id}|${r.wallet_id}`
+    const list = parts.get(k) ?? []
+    list.push(r.direction === 'in' ? String(r.units) : `-${r.units}`)
+    parts.set(k, list)
+  }
+  return done(Array.from(parts.entries()).map(([k, v]) => {
+    const [tokenId, walletId] = k.split('|')
+    return { tokenId, walletId, units: decimalSum(v) }
+  }))
+}
+
+/** The latest observed positions per wallet on or before a date. */
+async function observedPositions(admin: Admin, fundId: string, walletIds: string[], asOf: string): Promise<Outcome<any[]>> {
+  if (walletIds.length === 0) return done([])
+  const { rows, error } = await readAll((f, t) => db(admin).from('crypto_wallet_positions').select('*')
+    .eq('fund_id', fundId).in('wallet_id', walletIds).lte('as_of_date', asOf).order('as_of_date', { ascending: false }).order('id').range(f, t), 200_000)
+  if (error) return dbFail(error, 'crypto-positions-read')
+  const latest = new Map<string, string>()
+  for (const r of rows as any[]) if (!latest.has(r.wallet_id)) latest.set(r.wallet_id, r.as_of_date)
+  return done((rows as any[]).filter(r => latest.get(r.wallet_id) === r.as_of_date))
+}
+
+export interface TokenRow {
+  id: string
+  key: string
+  chain: string
+  contract: string | null
+  symbol: string
+  name: string | null
+  status: string
+  valuation: string
+  verified: boolean | null
+  holdingId: string | null
+  holding: string | null
+  groupId: string | null
+  group: string | null
+  notes: string | null
+  /** From the ledger, across the caller's wallets. */
+  units: string
+  /** What the chain or exchange last reported, across the caller's wallets. */
+  observedUnits: string | null
+  observedValueUsd: number | null
+  observedAsOf: string | null
+  byWallet: { walletId: string; units: string }[]
+}
+
+export async function listTokens(admin: Admin, actor: WalletActor, opts: { as_of?: string; include_spam?: boolean; held_only?: boolean } = {}): Promise<Outcome<{ asOf: string; tokens: TokenRow[] }>> {
+  const asOf = opts.as_of ?? today()
+  if (!isDate(asOf)) return fail(400, 'as_of must be a date written YYYY-MM-DD.')
+  const ws = await visibleWallets(admin, actor)
+  if (!ws.ok) return ws
+  const walletIds = ws.value.map(w => w.id)
+  const [tokensRes, units, observed] = await Promise.all([
+    readAll((f, t) => db(admin).from('crypto_tokens').select('*, companies(name), crypto_asset_groups(name)').eq('fund_id', actor.fundId).order('symbol').range(f, t)),
+    ledgerUnits(admin, actor.fundId, walletIds, asOf),
+    observedPositions(admin, actor.fundId, walletIds, asOf),
+  ])
+  if (tokensRes.error) return dbFail(tokensRes.error, 'crypto-tokens-list')
+  if (!units.ok) return units
+  if (!observed.ok) return observed
+  const unitsBy = new Map<string, TokenUnits[]>()
+  for (const u of units.value) unitsBy.set(u.tokenId, [...(unitsBy.get(u.tokenId) ?? []), u])
+  const obsBy = new Map<string, any[]>()
+  for (const p of observed.value) obsBy.set(p.token_id, [...(obsBy.get(p.token_id) ?? []), p])
+  const out: TokenRow[] = []
+  for (const t of tokensRes.rows as any[]) {
+    if (!opts.include_spam && t.status === 'spam') continue
+    const us = unitsBy.get(t.id) ?? []
+    const os = obsBy.get(t.id) ?? []
+    const total = decimalSum(us.map(u => u.units))
+    if (opts.held_only !== false && isZero(total) && os.length === 0) continue
+    const values = os.map(o => (o.value_usd === null ? null : Number(o.value_usd)))
+    out.push({
+      id: t.id, key: t.token_key, chain: t.chain, contract: t.contract_address, symbol: t.symbol, name: t.name, status: t.status,
+      valuation: t.valuation, verified: t.verified, holdingId: t.company_id, holding: t.companies?.name ?? null,
+      groupId: t.group_id, group: t.crypto_asset_groups?.name ?? null, notes: t.notes,
+      units: total,
+      observedUnits: os.length ? decimalSum(os.map(o => String(o.units))) : null,
+      observedValueUsd: os.length && values.every(v => v !== null) ? values.reduce((s: number, v) => s + (v as number), 0) : null,
+      observedAsOf: os.length ? os.map(o => o.as_of_date).sort()[0] : null,
+      byWallet: us.filter(u => !isZero(u.units)).map(u => ({ walletId: u.walletId, units: u.units })),
+    })
+  }
+  return done({ asOf, tokens: out })
+}
+
+/** Map a token to a holding and a group, set how it is valued, or set it aside. */
+export async function updateToken(admin: Admin, actor: WalletActor, input: { id?: unknown; holding_id?: unknown; group_id?: unknown; valuation?: unknown; status?: unknown; notes?: unknown }): Promise<Outcome<{ id: string }>> {
+  if (!writesFundWide(actor)) return fail(403, 'A token\'s mapping applies to every entity\'s wallets, so only someone who can change every entity can set it.')
+  if (typeof input.id !== 'string' || !input.id) return fail(400, 'id is required: the token to change.')
+  const { data: t, error } = await db(admin).from('crypto_tokens').select('id').eq('fund_id', actor.fundId).eq('id', input.id).maybeSingle()
+  if (error) return dbFail(error, 'crypto-token-read')
+  if (!t) return fail(404, 'Token not found.')
+  const updates: Record<string, unknown> = {}
+  if (input.holding_id !== undefined) {
+    if (input.holding_id === null || input.holding_id === '') updates.company_id = null
+    else {
+      // Any holding_type: a token can be reported under a digital asset or a portfolio company's holding.
+      const { data: c, error: cErr } = await db(admin).from('companies').select('id').eq('fund_id', actor.fundId).eq('id', String(input.holding_id)).maybeSingle()
+      if (cErr) return dbFail(cErr, 'crypto-token-holding')
+      if (!c) return fail(400, 'No holding with that id in this fund.')
+      updates.company_id = c.id
+    }
+  }
+  if (input.group_id !== undefined) {
+    if (input.group_id === null || input.group_id === '') updates.group_id = null
+    else {
+      const { data: g, error: gErr } = await db(admin).from('crypto_asset_groups').select('id').eq('fund_id', actor.fundId).eq('id', String(input.group_id)).maybeSingle()
+      if (gErr) return dbFail(gErr, 'crypto-token-group')
+      if (!g) return fail(400, 'No asset group with that id in this fund.')
+      updates.group_id = g.id
+    }
+  }
+  if (input.valuation !== undefined) {
+    if (!(TOKEN_VALUATIONS as readonly string[]).includes(String(input.valuation))) return fail(400, `valuation must be one of: ${TOKEN_VALUATIONS.join(', ')}.`)
+    updates.valuation = input.valuation
+  }
+  if (input.status !== undefined) {
+    if (!(TOKEN_STATUSES as readonly string[]).includes(String(input.status))) return fail(400, `status must be one of: ${TOKEN_STATUSES.join(', ')}.`)
+    updates.status = input.status
+  }
+  if (input.notes !== undefined) {
+    if (input.notes !== null && (typeof input.notes !== 'string' || input.notes.length > 2000)) return fail(400, 'notes must be text of at most 2000 characters.')
+    updates.notes = input.notes || null
+  }
+  if (Object.keys(updates).length === 0) return fail(400, 'Give a holding_id, group_id, valuation, status or notes.')
+  updates.updated_at = new Date().toISOString()
+  const { error: upErr } = await db(admin).from('crypto_tokens').update(updates).eq('id', t.id).eq('fund_id', actor.fundId)
+  if (upErr) return dbFail(upErr, 'crypto-token-update')
+  if (actor.userId) logActivity(admin, actor.fundId, actor.userId, 'crypto_token.update', { tokenId: t.id, fields: Object.keys(updates), via: actor.via })
+  return done({ id: t.id })
+}
+
+export interface GroupRow { id: string; name: string; sortOrder: number; tokens: number }
+
+export async function listGroups(admin: Admin, actor: WalletActor): Promise<Outcome<GroupRow[]>> {
+  const [{ data, error }, tokens] = await Promise.all([
+    db(admin).from('crypto_asset_groups').select('*').eq('fund_id', actor.fundId).order('sort_order').order('name'),
+    readAll((f, t) => db(admin).from('crypto_tokens').select('group_id').eq('fund_id', actor.fundId).not('group_id', 'is', null).range(f, t)),
+  ])
+  if (error || tokens.error) return dbFail(error ?? tokens.error, 'crypto-groups-list')
+  const n = new Map<string, number>()
+  for (const t of tokens.rows as any[]) n.set(t.group_id, (n.get(t.group_id) ?? 0) + 1)
+  return done(((data as any[]) ?? []).map(g => ({ id: g.id, name: g.name, sortOrder: g.sort_order, tokens: n.get(g.id) ?? 0 })))
+}
+
+/** Create or rename an asset group, or (remove: true) delete it; its tokens become ungrouped. */
+export async function saveGroup(admin: Admin, actor: WalletActor, input: { id?: unknown; name?: unknown; sort_order?: unknown; remove?: unknown }): Promise<Outcome<{ id: string | null }>> {
+  if (!writesFundWide(actor)) return fail(403, 'Asset groups apply to every entity\'s tokens, so only someone who can change every entity can set them.')
+  if (input.remove === true) {
+    if (typeof input.id !== 'string') return fail(400, 'id is required to remove a group.')
+    const { error } = await db(admin).from('crypto_asset_groups').delete().eq('fund_id', actor.fundId).eq('id', input.id)
+    if (error) return dbFail(error, 'crypto-group-delete')
+    if (actor.userId) logActivity(admin, actor.fundId, actor.userId, 'crypto_group.delete', { groupId: input.id, via: actor.via })
+    return done({ id: null })
+  }
+  const row: Record<string, unknown> = {}
+  if (input.name !== undefined) {
+    const name = typeof input.name === 'string' ? input.name.trim() : ''
+    if (!name || name.length > 80) return fail(400, 'name must be 1 to 80 characters.')
+    row.name = name
+  }
+  if (input.sort_order !== undefined) {
+    const n = Number(input.sort_order)
+    if (!Number.isInteger(n)) return fail(400, 'sort_order must be a whole number.')
+    row.sort_order = n
+  }
+  const isNew = !(typeof input.id === 'string' && input.id)
+  if (isNew && !row.name) return fail(400, 'name is required for a new group.')
+  const res = isNew
+    ? await db(admin).from('crypto_asset_groups').insert({ fund_id: actor.fundId, ...row }).select('id').single()
+    : await db(admin).from('crypto_asset_groups').update({ ...row, updated_at: new Date().toISOString() }).eq('fund_id', actor.fundId).eq('id', input.id as string).select('id').maybeSingle()
+  if (res.error) {
+    if (res.error.code === '23505') return fail(400, 'There is already a group with that name.')
+    return dbFail(res.error, 'crypto-group-save')
+  }
+  if (!res.data) return fail(404, 'Group not found.')
+  if (actor.userId) logActivity(admin, actor.fundId, actor.userId, 'crypto_group.save', { groupId: res.data.id, via: actor.via })
+  return done({ id: res.data.id })
+}
+
+export interface CompositionLine { key: string; label: string; observedValueUsd: number | null; pct: number | null; tokens: number }
+
+/**
+ * What the token portfolio is made of on a date: by token, asset group, holding, wallet or chain,
+ * with the observed value (the chain or exchange's own valuation on its last reading) and its share.
+ * Daily prices from a price source come in a later phase; until then a value is the provider's.
+ */
+export async function composition(admin: Admin, actor: WalletActor, opts: { as_of?: string; by?: string } = {}): Promise<Outcome<{
+  asOf: string; by: string; totalValueUsd: number; unvalued: string[]; lines: CompositionLine[]
+}>> {
+  const by = opts.by ?? 'group'
+  if (!['token', 'group', 'holding', 'wallet', 'chain'].includes(by)) return fail(400, 'by must be token, group, holding, wallet or chain.')
+  const tokens = await listTokens(admin, actor, { as_of: opts.as_of })
+  if (!tokens.ok) return tokens
+  const asOf = tokens.value.asOf
+  const ws = await visibleWallets(admin, actor)
+  if (!ws.ok) return ws
+  const obs = await observedPositions(admin, actor.fundId, ws.value.map(w => w.id), asOf)
+  if (!obs.ok) return obs
+  const tokenById = new Map(tokens.value.tokens.map(t => [t.id, t]))
+  const walletById = new Map(ws.value.map(w => [w.id, w]))
+  const lines = new Map<string, { label: string; value: number; tokens: Set<string>; unvalued: boolean }>()
+  const unvalued = new Set<string>()
+  for (const p of obs.value) {
+    const t = tokenById.get(p.token_id)
+    if (!t || t.status !== 'active') continue
+    const w = walletById.get(p.wallet_id)
+    const [key, label] =
+      by === 'token' ? [t.id, t.symbol]
+      : by === 'group' ? [t.groupId ?? '-', t.group ?? 'Ungrouped']
+      : by === 'holding' ? [t.holdingId ?? '-', t.holding ?? 'Not mapped to a holding']
+      : by === 'wallet' ? [p.wallet_id, w?.label || w?.address || p.wallet_id]
+      : [t.chain, t.chain]
+    const line = lines.get(key) ?? { label, value: 0, tokens: new Set<string>(), unvalued: false }
+    if (p.value_usd === null) { line.unvalued = true; unvalued.add(t.symbol) } else line.value += Number(p.value_usd)
+    line.tokens.add(t.id)
+    lines.set(key, line)
+  }
+  const total = Array.from(lines.values()).reduce((s, l) => s + l.value, 0)
+  return done({
+    asOf, by, totalValueUsd: Math.round(total * 100) / 100, unvalued: Array.from(unvalued).sort(),
+    lines: Array.from(lines.entries()).map(([key, l]) => ({
+      key, label: l.label, observedValueUsd: l.unvalued && l.value === 0 ? null : Math.round(l.value * 100) / 100,
+      pct: total > 0 ? Math.round((l.value / total) * 10000) / 100 : null, tokens: l.tokens.size,
+    })).sort((a, b) => (b.observedValueUsd ?? 0) - (a.observedValueUsd ?? 0)),
+  })
+}
+
+/** The wallets the daily worker syncs: on-chain, active, sync on, with a provider. */
+export async function walletsDueForSync(admin: Admin): Promise<{ id: string; fund_id: string }[]> {
+  const { data, error } = await db(admin).from('crypto_wallets').select('id, fund_id')
+    .eq('active', true).eq('sync_enabled', true).eq('kind', 'onchain').in('provider', ['zerion', 'bitcoin']).is('company_id', null)
+  if (error) return []
+  return (data as any[]) ?? []
+}

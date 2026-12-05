@@ -29,6 +29,7 @@ import capitalCallRegisterCsv from '../public/templates/capital-call-register.cs
 export const HIDDEN_IN_DEMO: Record<string, string> = {
   '/lps/preview': 'admin only: the portal as a chosen LP sees it; the demo viewer is not an admin',
   '/lps/reconciliation': 'the reconciliation status checks each vehicle\'s administrator; the demo fund has none',
+  '/wallets': 'wallet accounts read live chain history; the demo dataset has no wallets to show',
   '/settings/checklists': 'checklist templates are edited by a member who can work an area; the demo viewer is read-only',
 }
 

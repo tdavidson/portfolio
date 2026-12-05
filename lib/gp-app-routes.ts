@@ -37,6 +37,7 @@ export const GP_APP_SEGMENTS: ReadonlySet<string> = new Set([
   'updates',
   'usage',
   'views',
+  'wallets',
 ])
 
 export function isGpAppPath(pathname: string): boolean {

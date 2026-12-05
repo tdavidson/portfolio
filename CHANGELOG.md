@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Wallet accounts and token ledgers
+- **Any number of wallets per entity.** A wallet is now an account: an on-chain address (any EVM chain, Solana or Bitcoin) or an exchange account, held by one entity, with a ledger of every token movement in or out, like a bank account and its statement. Wallets already attached to a single digital-asset holding keep working as before.
+- **History import.** EVM and Solana history is read from Zerion (an API key saved on the Wallets page, or `ZERION_API_KEY`); Bitcoin from a public explorer, no key needed; exchange accounts and anything else from a CSV. A long history is read over several syncs. A daily job, started only when a fund has a wallet with daily sync on, reads new movements. The chain's own reading of each wallet's positions is kept beside the ledger so a gap shows.
+- **Classification and spam.** Each movement is classified (buy, sell, swap, between own wallets, transfer, income, fee, other). Look-alike addresses, provider-flagged junk, zero-value transfers and dust from strangers are set aside as ignored and can be restored.
+- **Tokens and asset groups.** Each token maps to the holding it is reported under (several tokens can share one) and to a fund-defined asset group. A locked, staked or LP position can be carried at its total value only. Composition reports the token portfolio by token, group, holding, wallet or chain.
+- **Where.** Portfolio → Wallets. Over MCP: `crypto_wallets`, `crypto_wallet_save`, `crypto_wallet_sync`, `crypto_wallet_import_csv`, `crypto_wallet_ledger`, `crypto_wallet_classify`, `crypto_tokens`, `crypto_token_update`, `crypto_asset_groups`, `crypto_asset_group_save`, `crypto_composition`, `crypto_wallet_settings`, plus `help` topic `wallets`. Nothing posts to the books yet; posting comes next.
+- Migration `20261205120000_crypto_wallet_ledger.sql` adds the wallet account columns and the service-role-only `crypto_asset_groups`, `crypto_tokens`, `crypto_wallet_transactions` and `crypto_wallet_positions`, plus `fund_settings.zerion_api_key_encrypted`.
+
 ### Checklists for fund operations
 - **The fund's own controls, worked by people and assistants.** A checklist template lists, for each item, the control, the evidence that proves it, how to complete it, an optional automatic check, and whether it is required before approval. Templates cover a period close, a capital call, a distribution, a quarter's LP statements and an LP letter, start from a generic one per type, and are versioned: a checklist keeps the version it began with. Call and distribution templates can start on every new one.
 - **Automatic checks** tick what the app already records: period closed, close approved, no draft entries, statement review clear and signed off, call issued, posted and with positive lines, distribution declared, posted, signed off and with positive lines, letter final. They run when a checklist starts and on request.
