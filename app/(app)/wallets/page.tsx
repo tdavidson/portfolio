@@ -19,7 +19,7 @@ interface Wallet {
   id: string; vehicle: string | null; kind: string; chain: string; address: string; label: string | null
   provider: string; syncEnabled: boolean; active: boolean; holdingId: string | null
   lastSyncedAt: string | null; lastSyncError: string | null; historyComplete: boolean; historyFrom: string | null
-  unclassified: number; spam: number
+  unclassified: number; spam: number; verifiedAt?: string | null
 }
 interface LedgerRow {
   id: string; walletId: string; date: string; txHash: string | null; chain: string; tokenId: string | null; symbol: string | null
@@ -40,9 +40,20 @@ interface Token {
   verified: boolean | null; holdingId: string | null; holding: string | null; groupId: string | null; group: string | null
   units: string; observedUnits: string | null; observedValueUsd: number | null; observedAsOf: string | null
 }
-interface Group { id: string; name: string; sortOrder: number; tokens: number }
-interface CompositionLine { key: string; label: string; valueUsd: number | null; pct: number | null; tokens: number }
-interface Composition { asOf: string; by: string; totalValueUsd: number; unvalued: string[]; valuedBy?: { price: number; wallet: number }; lines: CompositionLine[] }
+interface Group { id: string; name: string; sortOrder: number; cashEquivalent?: boolean; tokens: number }
+interface StatementLine {
+  tokenId: string; symbol: string; opening: string; in: string; out: string; closing: string
+  chainUnits: string | null; chainAsOf: string | null; difference: string | null; movements: number
+}
+interface Statement { walletId: string; label: string | null; vehicle: string | null; from: string; to: string; lines: StatementLine[] }
+interface CompositionLine {
+  key: string; label: string; valueUsd: number | null; pct: number | null; tokens: number; units: string | null; priceUsd: number | null
+  priorValueUsd?: number | null; changeUsd?: number | null; priorPct?: number | null
+}
+interface Composition {
+  asOf: string; by: string; totalValueUsd: number; unvalued: string[]; valuedBy?: { price: number; wallet: number }; lines: CompositionLine[]
+  compareTo: string | null; priorTotalValueUsd: number | null
+}
 interface Entity { id: string; name: string; active?: boolean }
 interface Holding { id: string; name: string; holdingType: string }
 
@@ -61,13 +72,13 @@ function shortAddress(a: string) {
   return a.length > 14 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a
 }
 
-/** A decimal string to at most 8 places, grouped, an outflow in accounting parentheses. */
+/** A decimal string to at most 8 places, grouped, an outflow or a negative in accounting parentheses. */
 function units(u: string | null, negative = false): string {
   if (u === null) return '—'
   const [i, f = ''] = u.replace(/^-/, '').split('.')
   const frac = f.slice(0, 8).replace(/0+$/, '')
   const text = `${BigInt(i || '0').toLocaleString('en-US')}${frac ? `.${frac}` : ''}`
-  return negative && text !== '0' ? `(${text})` : text
+  return (negative || u.startsWith('-')) && text !== '0' ? `(${text})` : text
 }
 
 function usd(v: number | null, negative = false): string {
@@ -134,6 +145,7 @@ export default function WalletsPage() {
         <TabsList>
           <TabsTrigger value="wallets">Wallets</TabsTrigger>
           <TabsTrigger value="ledger">Ledger</TabsTrigger>
+          <TabsTrigger value="statement">Statement</TabsTrigger>
           <TabsTrigger value="tokens">Tokens</TabsTrigger>
           <TabsTrigger value="composition">Composition</TabsTrigger>
           <TabsTrigger value="books">Books</TabsTrigger>
@@ -146,6 +158,7 @@ export default function WalletsPage() {
           <SettingsCard say={say} />
         </TabsContent>
         <TabsContent value="ledger"><LedgerTab wallets={wallets} walletId={ledgerWallet} setWalletId={setLedgerWallet} say={say} onChange={loadWallets} /></TabsContent>
+        <TabsContent value="statement"><StatementTab wallets={wallets} walletId={ledgerWallet} setWalletId={setLedgerWallet} say={say} /></TabsContent>
         <TabsContent value="tokens"><TokensTab say={say} /></TabsContent>
         <TabsContent value="composition"><CompositionTab say={say} /></TabsContent>
         <TabsContent value="books"><BooksTab entities={entities} say={say} /></TabsContent>
@@ -172,6 +185,8 @@ function WalletsTab({ wallets, entities, reload, say, openLedger }: {
   const [importFor, setImportFor] = useState<string | null>(null)
   const [keyFor, setKeyFor] = useState<string | null>(null)
   const [keyForm, setKeyForm] = useState({ apiKey: '', apiSecret: '' })
+  const [verifyFor, setVerifyFor] = useState<string | null>(null)
+  const [verifyForm, setVerifyForm] = useState({ method: 'signed_message', note: '' })
   const [form, setForm] = useState({ vehicle: '', kind: 'onchain', chain: 'evm', address: '', label: '', historyFrom: '', sync: true })
 
   const accounts = wallets.filter(w => !w.holdingId)
@@ -193,6 +208,17 @@ function WalletsTab({ wallets, entities, reload, say, openLedger }: {
       setAdding(false)
       setForm(f => ({ ...f, address: '', label: '' }))
       say('Wallet added. Sync it to read its history.')
+      await reload()
+    } catch (e) { say(null, (e as Error).message) } finally { setBusy(null) }
+  }
+
+  async function verify(w: Wallet, method: string | null) {
+    setBusy(w.id)
+    try {
+      await call(`/api/crypto/wallets/${w.id}/verify`, { method: 'POST', body: JSON.stringify({ method, note: verifyForm.note.trim() || null }) })
+      setVerifyFor(null)
+      setVerifyForm({ method: 'signed_message', note: '' })
+      say(method ? 'Proof of control recorded.' : 'Proof of control cleared.')
       await reload()
     } catch (e) { say(null, (e as Error).message) } finally { setBusy(null) }
   }
@@ -324,6 +350,9 @@ function WalletsTab({ wallets, entities, reload, say, openLedger }: {
                           <span className="font-medium">{w.label ?? shortAddress(w.address)}</span>
                           {w.label && <span className="ml-2 font-mono text-xs text-muted-foreground">{shortAddress(w.address)}</span>}
                           {!w.active && <span className="ml-2 text-xs">inactive</span>}
+                          {w.verifiedAt
+                            ? <span className="ml-2 text-xs text-success inline-flex items-center gap-0.5" title={`Control shown ${new Date(w.verifiedAt).toLocaleDateString()}`}><Check className="h-3 w-3" />verified</span>
+                            : <span className="ml-2 text-xs text-muted-foreground">not verified</span>}
                         </td>
                         <td className="px-3 py-2 text-xs text-muted-foreground">{w.kind === 'exchange' ? `${w.chain} (exchange)` : w.chain}</td>
                         <td className="px-3 py-2 text-xs tabular-nums">
@@ -351,6 +380,9 @@ function WalletsTab({ wallets, entities, reload, say, openLedger }: {
                           <Button size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={busy === w.id} onClick={() => setImportFor(importFor === w.id ? null : w.id)}>
                             <Upload className="h-3.5 w-3.5 mr-1" />CSV
                           </Button>
+                          <Button size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={busy === w.id} onClick={() => setVerifyFor(verifyFor === w.id ? null : w.id)}>
+                            {w.verifiedAt ? 'Verified' : 'Verify'}
+                          </Button>
                           <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" disabled={busy === w.id} onClick={() => void toggle(w, { active: !w.active })}>
                             {w.active ? 'Deactivate' : 'Reactivate'}
                           </Button>
@@ -370,6 +402,26 @@ function WalletsTab({ wallets, entities, reload, say, openLedger }: {
                               <Input placeholder="API secret" type="password" value={keyForm.apiSecret} onChange={e => setKeyForm(f => ({ ...f, apiSecret: e.target.value }))} className="h-8 w-64" autoComplete="off" />
                               <Button size="sm" className="h-8" disabled={busy === w.id} onClick={() => void saveKey(w)}>Save</Button>
                               <Button size="sm" variant="ghost" className="h-8" onClick={() => setKeyFor(null)}>Cancel</Button>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                      {verifyFor === w.id && (
+                        <tr className="border-b">
+                          <td colSpan={6} className="px-3 py-2 whitespace-normal">
+                            <div className="flex flex-wrap items-end gap-2">
+                              <p className="text-sm text-muted-foreground w-full">
+                                How the fund showed it controls this {w.kind === 'exchange' ? 'account' : 'address'}. Anyone can watch any address, so until then the wallet is an assertion, not evidence.
+                              </p>
+                              <select value={verifyForm.method} onChange={e => setVerifyForm(f => ({ ...f, method: e.target.value }))} className={SELECT_SM}>
+                                <option value="signed_message">Signed message</option>
+                                <option value="test_transaction">Test transaction</option>
+                                <option value="custodian_statement">Custodian or exchange statement</option>
+                              </select>
+                              <Input placeholder="Where the evidence is kept (optional)" value={verifyForm.note} onChange={e => setVerifyForm(f => ({ ...f, note: e.target.value }))} className="h-8 w-72" />
+                              <Button size="sm" className="h-8" disabled={busy === w.id} onClick={() => void verify(w, verifyForm.method)}>Record</Button>
+                              {w.verifiedAt && <Button size="sm" variant="ghost" className="h-8" disabled={busy === w.id} onClick={() => void verify(w, null)}>Clear</Button>}
+                              <Button size="sm" variant="ghost" className="h-8" onClick={() => setVerifyFor(null)}>Cancel</Button>
                             </div>
                           </td>
                         </tr>
@@ -400,11 +452,22 @@ function WalletsTab({ wallets, entities, reload, say, openLedger }: {
 
 function SettingsCard({ say }: { say: Say }) {
   const [state, setState] = useState<'settings' | 'environment' | null | undefined>(undefined)
+  const [line, setLine] = useState(false)
   const [key, setKey] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => {
-    call<{ zerionKey: 'settings' | 'environment' | null }>('/api/crypto/settings').then(r => setState(r.zerionKey)).catch(() => setState(undefined))
+    call<{ zerionKey: 'settings' | 'environment' | null; digitalAssetsLine?: boolean }>('/api/crypto/settings')
+      .then(r => { setState(r.zerionKey); setLine(r.digitalAssetsLine === true) })
+      .catch(() => setState(undefined))
   }, [])
+  async function saveLine(v: boolean) {
+    setBusy(true)
+    try {
+      const r = await call<{ digitalAssetsLine?: boolean }>('/api/crypto/settings', { method: 'POST', body: JSON.stringify({ digital_assets_line: v }) })
+      setLine(r.digitalAssetsLine === true)
+      say(v ? 'The balance sheet now shows digital assets as their own line.' : 'Digital assets are back inside the investment lines.')
+    } catch (e) { say(null, (e as Error).message) } finally { setBusy(false) }
+  }
   // Admins only: anyone else is refused, and the card stays hidden.
   if (state === undefined) return null
   async function save(value: string | null) {
@@ -417,7 +480,8 @@ function SettingsCard({ say }: { say: Say }) {
   }
   return (
     <section className="rounded-card border p-3 space-y-2">
-      <h2 className="text-base font-medium">History provider key</h2>
+      <h2 className="text-base font-medium">Wallet settings</h2>
+      <p className="text-sm font-medium">History provider key</p>
       <p className="text-xs text-muted-foreground">
         EVM and Solana history is read from Zerion, which needs an API key (its free developer plan is enough for a few wallets).
         Bitcoin history needs no key. {state === 'settings' ? 'A key is saved for this fund.' : state === 'environment' ? 'The deployment supplies a key; one saved here takes its place.' : 'No key yet.'}
@@ -427,6 +491,14 @@ function SettingsCard({ say }: { say: Say }) {
         <Button size="sm" className="h-9" disabled={busy || !key.trim()} onClick={() => void save(key.trim())}>Save</Button>
         {state === 'settings' && <Button size="sm" variant="ghost" className="h-9" disabled={busy} onClick={() => void save(null)}>Remove</Button>}
       </div>
+      <p className="text-sm font-medium pt-2">Balance sheet</p>
+      <label className="flex items-start gap-2 text-sm max-w-xl">
+        <input type="checkbox" className="mt-1" checked={line} disabled={busy} onChange={e => void saveLine(e.target.checked)} />
+        <span>
+          Show digital assets as their own line (&ldquo;Digital assets, at fair value&rdquo;) instead of inside the investment lines.
+          <span className="block text-xs text-muted-foreground">Presentation only. Asset groups marked Cash equivalent on the Tokens tab show as cash equivalents either way.</span>
+        </span>
+      </label>
     </section>
   )
 }
@@ -860,7 +932,7 @@ function TokensTab({ say }: { say: Say }) {
         <p className="text-xs text-muted-foreground">The fund&apos;s own buckets for tokens (for example Majors, DeFi, Stablecoins), used for subtotals and the composition report.</p>
         <div className="space-y-1 max-w-md">
           {groups.map(g => (
-            <GroupRow key={`${g.id}:${g.name}`} group={g} onSave={name => void saveGroup({ id: g.id, name })} onRemove={() => void saveGroup({ id: g.id, remove: true })} />
+            <GroupRow key={`${g.id}:${g.name}`} group={g} onSave={name => void saveGroup({ id: g.id, name })} onCash={v => void saveGroup({ id: g.id, cash_equivalent: v })} onRemove={() => void saveGroup({ id: g.id, remove: true })} />
           ))}
         </div>
         <div className="flex gap-2 max-w-md">
@@ -872,15 +944,106 @@ function TokensTab({ say }: { say: Say }) {
   )
 }
 
-function GroupRow({ group, onSave, onRemove }: { group: Group; onSave: (name: string) => void; onRemove: () => void }) {
+function GroupRow({ group, onSave, onCash, onRemove }: { group: Group; onSave: (name: string) => void; onCash: (v: boolean) => void; onRemove: () => void }) {
   const [name, setName] = useState(group.name)
   return (
     <div className="flex items-center gap-2">
       <Input value={name} onChange={e => setName(e.target.value)} className="h-8" />
       <span className="text-xs text-muted-foreground tabular-nums w-16">{group.tokens} token{group.tokens === 1 ? '' : 's'}</span>
+      <label className="flex items-center gap-1 text-xs text-muted-foreground whitespace-nowrap" title="The balance sheet shows this group's holdings as cash equivalents instead of investments.">
+        <input type="checkbox" checked={group.cashEquivalent === true} onChange={e => onCash(e.target.checked)} />
+        Cash equivalent
+      </label>
       <Button size="sm" variant="outline" className="h-8 px-2 text-xs" disabled={!name.trim() || name === group.name} onClick={() => onSave(name.trim())}>Rename</Button>
       <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" onClick={onRemove}>Remove</Button>
     </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Statement: one wallet's period, like a bank statement
+// ---------------------------------------------------------------------------
+
+function StatementTab({ wallets, walletId, setWalletId, say }: { wallets: Wallet[]; walletId: string; setWalletId: (id: string) => void; say: Say }) {
+  const [to, setTo] = useState(todayIso)
+  const [from, setFrom] = useState(() => `${todayIso().slice(0, 8)}01`)
+  const [data, setData] = useState<Statement | null>(null)
+  const [loading, setLoading] = useState(false)
+  const id = walletId || wallets[0]?.id || ''
+
+  useEffect(() => {
+    if (!id || !from || !to || from > to) return
+    setLoading(true)
+    call<Statement>(`/api/crypto/wallets/${id}/statement?${new URLSearchParams({ from, to })}`)
+      .then(setData)
+      .catch(e => say(null, (e as Error).message))
+      .finally(() => setLoading(false))
+  }, [id, from, to, say])
+
+  if (wallets.length === 0) return <p className="text-sm text-muted-foreground">Add a wallet first.</p>
+  const gaps = data?.lines.filter(l => l.difference !== null).length ?? 0
+  return (
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="space-y-1">
+          <Label className="text-xs">Wallet</Label>
+          <select value={id} onChange={e => setWalletId(e.target.value)} className={SELECT}>
+            {wallets.map(w => <option key={w.id} value={w.id}>{w.label || shortAddress(w.address)}{w.vehicle ? ` · ${w.vehicle}` : ''}</option>)}
+          </select>
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">From</Label>
+          <Input type="date" value={from} max={to} onChange={e => setFrom(e.target.value)} className="h-9" />
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">To</Label>
+          <Input type="date" value={to} onChange={e => setTo(e.target.value)} className="h-9" />
+        </div>
+      </div>
+      {loading && !data ? <Spinner text="Loading…" /> : !data || data.lines.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No token movements or balances for this wallet up to {to}.</p>
+      ) : (
+        <>
+          <div className="border rounded-card overflow-x-auto max-w-5xl">
+            <table className="w-full text-sm whitespace-nowrap">
+              <thead>
+                <tr className="border-b bg-muted/50">
+                  <th className="text-left px-3 py-2 font-medium">Token</th>
+                  <th className="text-right px-3 py-2 font-medium">Opening {data.from}</th>
+                  <th className="text-right px-3 py-2 font-medium">In</th>
+                  <th className="text-right px-3 py-2 font-medium">Out</th>
+                  <th className="text-right px-3 py-2 font-medium">Closing {data.to}</th>
+                  <th className="text-right px-3 py-2 font-medium">Chain reports</th>
+                  <th className="text-right px-3 py-2 font-medium">Difference</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.lines.map(l => (
+                  <tr key={l.tokenId} className="border-b">
+                    <td className="px-3 py-2">{l.symbol}{l.movements > 0 && <span className="text-xs text-muted-foreground ml-2">{l.movements} movement{l.movements === 1 ? '' : 's'}</span>}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{units(l.opening)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{units(l.in)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{units(l.out, true)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums font-medium">{units(l.closing)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums" title={l.chainAsOf ? `Read ${l.chainAsOf}` : undefined}>{units(l.chainUnits)}</td>
+                    <td className={`px-3 py-2 text-right tabular-nums ${l.difference ? 'text-warning' : ''}`}>{l.difference === null ? '—' : units(l.difference)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Opening and closing units come from the ledger (spam and set-aside rows left out). Chain reports is the wallet&apos;s own last reading on or before {data.to}.
+          </p>
+          {gaps > 0 && (
+            <p className="text-sm text-warning flex items-center gap-1">
+              <AlertTriangle className="h-4 w-4" />
+              {gaps} token{gaps === 1 ? '' : 's'} differ from what the chain reports. Sync the wallet, or check the Ledger tab for missing or set-aside movements.
+            </p>
+          )}
+        </>
+      )}
+    </section>
   )
 }
 
@@ -891,6 +1054,7 @@ function GroupRow({ group, onSave, onRemove }: { group: Group; onSave: (name: st
 function CompositionTab({ say }: { say: Say }) {
   const [by, setBy] = useState('group')
   const [asOf, setAsOf] = useState(todayIso)
+  const [compareTo, setCompareTo] = useState('')
   const [data, setData] = useState<Composition | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -898,11 +1062,17 @@ function CompositionTab({ say }: { say: Say }) {
     setLoading(true)
     const p = new URLSearchParams({ by })
     if (asOf) p.set('asOf', asOf)
+    if (compareTo && compareTo < asOf) p.set('compareTo', compareTo)
     call<Composition>(`/api/crypto/composition?${p}`)
       .then(setData)
       .catch(e => say(null, (e as Error).message))
       .finally(() => setLoading(false))
-  }, [by, asOf, say])
+  }, [by, asOf, compareTo, say])
+
+  const compared = !!data?.compareTo
+  const perToken = data?.by === 'token'
+  const heading: Record<string, string> = { group: 'Group', token: 'Token', holding: 'Holding', wallet: 'Wallet', chain: 'Chain', custodian: 'Custodian' }
+  const change = data && data.priorTotalValueUsd !== null ? Math.round((data.totalValueUsd - data.priorTotalValueUsd) * 100) / 100 : null
 
   return (
     <section className="space-y-3">
@@ -913,6 +1083,7 @@ function CompositionTab({ say }: { say: Say }) {
             <option value="group">Asset group</option>
             <option value="token">Token</option>
             <option value="holding">Holding</option>
+            <option value="custodian">Custodian</option>
             <option value="wallet">Wallet</option>
             <option value="chain">Chain</option>
           </select>
@@ -921,18 +1092,28 @@ function CompositionTab({ say }: { say: Say }) {
           <Label className="text-xs">As of</Label>
           <Input type="date" value={asOf} onChange={e => setAsOf(e.target.value)} className="h-9" />
         </div>
+        <div className="space-y-1">
+          <Label className="text-xs">Compare to</Label>
+          <Input type="date" value={compareTo} max={asOf} onChange={e => setCompareTo(e.target.value)} className="h-9" />
+        </div>
+        {compareTo && <Button size="sm" variant="ghost" className="h-9" onClick={() => setCompareTo('')}>Clear</Button>}
       </div>
       {loading && !data ? <Spinner text="Loading…" /> : !data || data.lines.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nothing to show yet. Composition values the ledger&apos;s units at each holding&apos;s daily price on the date, or what the wallet last reported where there is no price.</p>
       ) : (
         <>
-          <div className="border rounded-card overflow-x-auto max-w-3xl">
+          <div className="border rounded-card overflow-x-auto max-w-5xl">
             <table className="w-full text-sm whitespace-nowrap">
               <thead>
                 <tr className="border-b bg-muted/50">
-                  <th className="text-left px-3 py-2 font-medium">{by === 'group' ? 'Group' : by[0].toUpperCase() + by.slice(1)}</th>
-                  <th className="text-right px-3 py-2 font-medium">Tokens</th>
-                  <th className="text-right px-3 py-2 font-medium">Value</th>
+                  <th className="text-left px-3 py-2 font-medium">{heading[data.by] ?? 'Line'}</th>
+                  {perToken ? <>
+                    <th className="text-right px-3 py-2 font-medium">Units</th>
+                    <th className="text-right px-3 py-2 font-medium">Price</th>
+                  </> : <th className="text-right px-3 py-2 font-medium">Tokens</th>}
+                  {compared && <th className="text-right px-3 py-2 font-medium">Value {data.compareTo}</th>}
+                  <th className="text-right px-3 py-2 font-medium">Value {compared ? data.asOf : ''}</th>
+                  {compared && <th className="text-right px-3 py-2 font-medium">Change</th>}
                   <th className="text-right px-3 py-2 font-medium">Share</th>
                 </tr>
               </thead>
@@ -940,15 +1121,22 @@ function CompositionTab({ say }: { say: Say }) {
                 {data.lines.map(l => (
                   <tr key={l.key} className="border-b">
                     <td className="px-3 py-2">{l.label}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{l.tokens}</td>
+                    {perToken ? <>
+                      <td className="px-3 py-2 text-right tabular-nums">{units(l.units)}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{l.priceUsd === null ? '—' : formatCurrencyPrice(l.priceUsd, 'USD')}</td>
+                    </> : <td className="px-3 py-2 text-right tabular-nums">{l.tokens}</td>}
+                    {compared && <td className="px-3 py-2 text-right tabular-nums">{usd(l.priorValueUsd ?? null)}</td>}
                     <td className="px-3 py-2 text-right tabular-nums">{usd(l.valueUsd)}</td>
+                    {compared && <td className="px-3 py-2 text-right tabular-nums">{usd(l.changeUsd ?? null)}</td>}
                     <td className="px-3 py-2 text-right tabular-nums">{l.pct === null ? '—' : `${l.pct.toFixed(1)}%`}</td>
                   </tr>
                 ))}
                 <tr className="font-medium">
                   <td className="px-3 py-2">Total</td>
-                  <td />
+                  {perToken ? <><td /><td /></> : <td />}
+                  {compared && <td className="px-3 py-2 text-right tabular-nums">{usd(data.priorTotalValueUsd)}</td>}
                   <td className="px-3 py-2 text-right tabular-nums">{usd(data.totalValueUsd)}</td>
+                  {compared && <td className="px-3 py-2 text-right tabular-nums">{usd(change)}</td>}
                   <td className="px-3 py-2 text-right tabular-nums">100.0%</td>
                 </tr>
               </tbody>

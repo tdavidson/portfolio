@@ -5,12 +5,13 @@ import type { AgentToolHandler } from '@/lib/accounting/agent-tools'
 import { walletActorForTool } from '@/lib/crypto-wallets/actor'
 import {
   composition, importWalletCsv, listGroups, listLedger, listTokens, listWallets, saveGroup, saveWallet, saveWalletSettings,
-  syncWallet, updateLedgerRows, updateToken, walletSettings,
+  syncWallet, updateLedgerRows, updateToken, verifyWallet, walletSettings,
 } from '@/lib/crypto-wallets/service'
 import { saveWalletCredentials } from '@/lib/crypto-wallets/service'
 import { postLedgerRows, previewPosting, unpostLedgerRows } from '@/lib/crypto-wallets/posting'
 import { applyTokenCutover, previewTokenCutover, undoTokenCutover } from '@/lib/crypto-wallets/cutover'
 import { ensureTokenFeeds, priceTokensOn } from '@/lib/crypto-wallets/prices'
+import { walletStatement } from '@/lib/crypto-wallets/statement'
 import { unwrap } from '@/lib/service-outcome'
 
 export const WALLET_HANDLERS: Record<string, AgentToolHandler> = {
@@ -41,6 +42,10 @@ export const WALLET_HANDLERS: Record<string, AgentToolHandler> = {
     unwrap(await importWalletCsv(ctx.admin, await walletActorForTool(ctx.admin, ctx), input?.wallet_id, input?.csv)),
   crypto_wallet_ledger: async (ctx, input) =>
     unwrap(await listLedger(ctx.admin, await walletActorForTool(ctx.admin, ctx), input ?? {})),
+  crypto_wallet_verify: async (ctx, input) =>
+    unwrap(await verifyWallet(ctx.admin, await walletActorForTool(ctx.admin, ctx), input ?? {})),
+  crypto_wallet_statement: async (ctx, input) =>
+    unwrap(await walletStatement(ctx.admin, await walletActorForTool(ctx.admin, ctx), input ?? {})),
   crypto_wallet_classify: async (ctx, input) =>
     unwrap(await updateLedgerRows(ctx.admin, await walletActorForTool(ctx.admin, ctx), input ?? {})),
   crypto_tokens: async (ctx, input) =>
@@ -51,11 +56,11 @@ export const WALLET_HANDLERS: Record<string, AgentToolHandler> = {
   crypto_asset_group_save: async (ctx, input) =>
     unwrap(await saveGroup(ctx.admin, await walletActorForTool(ctx.admin, ctx), input ?? {})),
   crypto_composition: async (ctx, input) =>
-    unwrap(await composition(ctx.admin, await walletActorForTool(ctx.admin, ctx), { as_of: input?.as_of, by: input?.by })),
+    unwrap(await composition(ctx.admin, await walletActorForTool(ctx.admin, ctx), { as_of: input?.as_of, by: input?.by, compare_to: input?.compare_to })),
   crypto_wallet_settings: async (ctx, input) => {
     const actor = await walletActorForTool(ctx.admin, ctx)
-    if (input?.zerion_api_key === undefined) return unwrap(await walletSettings(ctx.admin, actor))
-    return unwrap(await saveWalletSettings(ctx.admin, actor, { zerion_api_key: input.zerion_api_key }))
+    if (input?.zerion_api_key === undefined && input?.digital_assets_line === undefined) return unwrap(await walletSettings(ctx.admin, actor))
+    return unwrap(await saveWalletSettings(ctx.admin, actor, { zerion_api_key: input.zerion_api_key, digital_assets_line: input.digital_assets_line }))
   },
   crypto_wallet_post_preview: async (ctx, input) => {
     const r = unwrap(await previewPosting(ctx.admin, await walletActorForTool(ctx.admin, ctx), input ?? {}))

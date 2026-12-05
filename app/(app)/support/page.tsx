@@ -33,6 +33,7 @@ export default function SupportPage() {
       <li><a href="#deals" className="hover:text-foreground underline underline-offset-4">Deals</a></li>
       <li><a href="#diligence" className="hover:text-foreground underline underline-offset-4">Diligence</a></li>
       <li><a href="#investments" className="hover:text-foreground underline underline-offset-4">Investments</a></li>
+      <li className="pl-4"><a href="#wallets" className="hover:text-foreground underline underline-offset-4">Wallets</a></li>
       <li><a href="#funds" className="hover:text-foreground underline underline-offset-4">Financials</a></li>
       <li className="pl-4"><a href="#accounting" className="hover:text-foreground underline underline-offset-4">Accounting</a></li>
       <li><a href="#forecast" className="hover:text-foreground underline underline-offset-4">Forecast</a></li>
@@ -870,6 +871,36 @@ export default function SupportPage() {
           </p>
           <p className="text-muted-foreground">
             Anyone with write access to investments can add, edit or delete transactions. For exited companies the FMV reflects total realized proceeds; for written-off companies it shows zero; and for active companies it uses the latest share price multiplied by the shares still held &mdash; or, where no share price has been recorded, the remaining cost plus its marks. Investment data can also be bulk-imported via the Import page by pasting transaction data from a spreadsheet.
+          </p>
+        </div>
+
+        <div id="wallets" className="pl-4 border-l-2 border-border">
+          <h3 className="text-base font-medium mb-2">Wallets</h3>
+          <p className="text-muted-foreground mb-2">
+            <strong>Wallets</strong> keeps each on-chain address or exchange account like a bank account: its full history of token
+            movements, read from the chain (Zerion for EVM chains and Solana, a public explorer for Bitcoin), from an exchange&rsquo;s
+            read-only API key (Gemini, Auditor role), or imported from a CSV. Each movement is classified (buy, sell, swap, between
+            your own wallets, transfer, income, fee), and spam and look-alike-address dust is set aside on its own.
+          </p>
+          <p className="text-muted-foreground mb-2">
+            The <strong>Tokens</strong> tab maps each token to the holding it is reported under (a digital asset, or a portfolio
+            company whose token it is) and to the fund&rsquo;s own <strong>asset groups</strong>, which subtotal the schedule of
+            investments. A group marked <strong>Cash equivalent</strong> (stablecoins) shows on the balance sheet as cash
+            equivalents; an admin can also show all digital assets as their own balance sheet line. Both are presentation only.
+          </p>
+          <p className="text-muted-foreground mb-2">
+            <strong>Statement</strong> shows one wallet&rsquo;s period: each token&rsquo;s opening units, what came in and went out,
+            the closing units, and what the chain reports beside them. <strong>Composition</strong> values the holdings on any date
+            by token, group, holding, custodian (on chain or which exchange), wallet or chain, at each holding&rsquo;s daily price, and
+            can compare with an earlier date. The <em>Token composition</em> starter view puts the same figures into a custom view.
+          </p>
+          <p className="text-muted-foreground">
+            The <strong>Books</strong> tab sets up daily token prices (DefiLlama, with CoinGecko as the fallback) and the
+            <strong> cutover</strong>: an entity that carried its tokens as one lump holding moves to one holding per token on a date,
+            by cost transfer, with each token marked to its price that day. After that, <strong>Post</strong> on the Ledger tab turns
+            classified movements into holding transactions and their journal entries, after a review of what each would write. The
+            close warns about movements not yet posted, units that differ from the chain or from the books, and token holdings with
+            no price at period end.
           </p>
         </div>
 

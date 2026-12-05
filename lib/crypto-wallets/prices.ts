@@ -35,17 +35,15 @@ export interface FeedPlan {
  */
 export async function ensureTokenFeeds(admin: Admin, actor: WalletActor, opts: { dry_run?: boolean } = {}): Promise<Outcome<{ feeds: FeedPlan[] }>> {
   if (!opts.dry_run && !writesFundWide(actor)) return fail(403, 'A holding\'s price feed applies to every entity, so only someone who can change every entity can set it up.')
-  const [{ data: tokens, error: tErr }, { data: feeds, error: fErr }, { data: firsts, error: dErr }] = await Promise.all([
+  const [{ data: tokens, error: tErr }, { data: feeds, error: fErr }, { data: cuts }] = await Promise.all([
     db(admin).from('crypto_tokens').select('id, symbol, chain, contract_address, provider_id, company_id, valuation, status, companies(name, holding_type)')
       .eq('fund_id', actor.fundId).eq('status', 'active').eq('valuation', 'units').not('company_id', 'is', null).order('created_at'),
     db(admin).from('price_feeds').select('id, company_id, provider, active_until').eq('fund_id', actor.fundId),
-    db(admin).from('crypto_wallet_transactions').select('token_id, txn_date').eq('fund_id', actor.fundId).neq('classification', 'spam').order('txn_date').limit(5000),
+    db(admin).from('crypto_cutovers').select('cutover_date').eq('fund_id', actor.fundId).order('cutover_date').limit(1),
   ])
   if (tErr) return dbFail(tErr, 'crypto-feeds-tokens')
   if (fErr) return dbFail(fErr, 'crypto-feeds-read')
-  if (dErr) return dbFail(dErr, 'crypto-feeds-dates')
-  const firstDate = new Map<string, string>()
-  for (const r of (firsts as any[]) ?? []) if (r.token_id && !firstDate.has(r.token_id)) firstDate.set(r.token_id, r.txn_date)
+  const firstCutover: string | null = (cuts as any[])?.[0]?.cutover_date ?? null
   const feedBy = new Map<string, any>()
   for (const f of (feeds as any[]) ?? []) if (!f.active_until) feedBy.set(f.company_id, f)
 
@@ -64,13 +62,18 @@ export async function ensureTokenFeeds(admin: Admin, actor: WalletActor, opts: {
       feedId: existing?.id ?? null,
     }
     if (!existing && !opts.dry_run) {
+      // Priced from the token's first ledger movement, so composition can value any past date;
+      // with no movement yet, from the first cutover (the date the books need a price), else today.
+      const { data: first } = await db(admin).from('crypto_wallet_transactions').select('txn_date')
+        .eq('fund_id', actor.fundId).eq('token_id', t.id).neq('classification', 'spam').order('txn_date').limit(1)
+      const activeFrom: string = (first as any[])?.[0]?.txn_date ?? firstCutover ?? today()
       // An exchange's token (gemini:BTC) has no chain to price by; the symbol names the coin.
       const onchain = t.chain && !String(t.chain).includes('gemini')
       const { data: created, error } = await db(admin).from('price_feeds').insert({
         fund_id: actor.fundId, company_id: t.company_id, kind: 'digital_asset', symbol: t.symbol,
         chain: onchain ? t.chain : null, contract_address: onchain ? t.contract_address : null,
         quote_currency: 'USD', quote_scale: 1, provider: 'defillama', provider_id: plan.providerId,
-        active_from: firstDate.get(t.id) ?? today(), created_by: actor.userId,
+        active_from: activeFrom, created_by: actor.userId,
         notes: 'Created from the wallet ledger\'s token mapping.',
       }).select('id').single()
       if (error) return dbFail(error, 'crypto-feeds-create')

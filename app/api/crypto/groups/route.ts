@@ -9,7 +9,7 @@ export async function GET() {
   return outcomeResponse(await listGroups(who.admin, who.actor), groups => ({ groups }))
 }
 
-// POST { id?, name?, sort_order?, remove? } — create, rename or remove an asset group.
+// POST { id?, name?, sort_order?, cash_equivalent?, remove? } — create, rename, mark or remove an asset group.
 export async function POST(req: NextRequest) {
   const who = await walletActorForRequest('write')
   if (who instanceof NextResponse) return who

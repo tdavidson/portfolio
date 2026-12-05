@@ -6,13 +6,14 @@
 // export at all. Both callers pass the resolved `group` and the request's search
 // params; everything downstream is identical.
 
+import { loadHoldingLines } from '@/lib/crypto-wallets/presentation'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   trialBalance, balanceSheet, incomeStatement, scheduleOfInvestments,
   changesInPartnersCapital, statementOfCashFlows,
   postingsInPeriod, postingsAsOf, openingCashBalance,
   type TrialBalance, type BalanceSheet, type IncomeStatement,
-  type ScheduleOfInvestments, type ChangesInPartnersCapital, type StatementOfCashFlows,
+  type ScheduleOfInvestments, type ChangesInPartnersCapital, type StatementOfCashFlows, type HoldingLines,
 } from './statements'
 import { loadPostedLedger, loadEntityNames, type SourcedPosting } from './load'
 import { buildSoiPositions, withFundHoldingFigures, withChainBalances, withAssetGroups, type SoiCompany } from './soi'
@@ -118,6 +119,8 @@ export interface LedgerData {
   /** Token holdings' asset groups (crypto_tokens → crypto_asset_groups), by holding id, for the
    *  schedule's digital-asset subtotals. Empty when the fund tracks no wallet ledger. */
   assetGroups?: Record<string, string>
+  /** Holdings shown on a balance sheet line of their own (lib/crypto-wallets/presentation.ts). */
+  holdingLines?: HoldingLines
   /** Min entryDate across postings — the inception bound for comparison stepping. */
   earliest: string | null
   /** The vehicle's kind, for the words a statement uses (lib/accounting/vocab.ts). Null for a
@@ -233,9 +236,11 @@ export async function loadLedgerData(
     observations = []
     levelWarning = 'Price feeds could not be read, so every position is shown at Level 3.'
   }
+  const holdingLinesMap = await loadHoldingLines(admin, fundId, (companies as any[]) ?? []).catch(() => ({}))
   return {
     accounts, postings, capitalPostings, sourcedPostings, names,
     kind,
+    holdingLines: holdingLinesMap,
     assetGroups: assetGroupsByHolding((groupedTokens as any[]) ?? []),
     fofRaw,
     feeds, observations, levelWarning,
@@ -311,7 +316,7 @@ export function computePayload(data: LedgerData, period: StatementPeriod): State
     period,
     asOf: period.end,
     trialBalance: trialBalance(data.accounts, cumulative),
-    balanceSheet: balanceSheet(data.accounts, cumulative, { equityLabel: equityLabel(data.kind), asOf: period.end, itemizeEquity: closesToOwnerEquity(data.kind) }),
+    balanceSheet: balanceSheet(data.accounts, cumulative, { equityLabel: equityLabel(data.kind), asOf: period.end, itemizeEquity: closesToOwnerEquity(data.kind), holdingLines: data.holdingLines }),
     incomeStatement: incomeStatement(data.accounts, inPeriod),
     scheduleOfInvestments: {
       ...withAssetGroups(scheduleOfInvestments(data.accounts, cumulative, nav, positions, data.companies as SoiCompany[]), data.assetGroups ?? {}),

@@ -18,6 +18,9 @@ import { computeCapitalAccounts } from '@/lib/accounting/capital-account'
 import { combineCarryRecipients } from '@/lib/access/carry-visibility'
 import { getSeries, listPlans, type ForecastServiceContext } from '@/lib/forecast/service'
 import { entityScopeFor } from '@/lib/access/entity-scope'
+import { unwrap } from '@/lib/service-outcome'
+import { walletActorForTool } from '@/lib/crypto-wallets/actor'
+import { custodianOf, tokenPositions as walletTokenPositions } from '@/lib/crypto-wallets/service'
 import { holdingTypeLabel, loadHoldingMarks, markChangeOf, markSourceOf, daysBetween } from '@/lib/portfolio/mark-status'
 
 export interface DatasetParams { vehicle?: string; as_of?: string }
@@ -294,9 +297,23 @@ const journalLines: Loader = async (ctx, p) => {
   return rows
 }
 
+/** One row per token per wallet (crypto_composition's parts), so a view can group them any way. */
+const tokenPositions: Loader = async (ctx, p) => {
+  const asOf = p.as_of ?? new Date().toISOString().slice(0, 10)
+  const out = unwrap(await walletTokenPositions(ctx.admin, await walletActorForTool(ctx.admin, ctx), asOf))
+  return out.parts
+    .filter(x => !p.vehicle || x.wallet?.portfolio_group === p.vehicle)
+    .map(x => ({
+      symbol: x.t.symbol, token_id: x.t.id, chain: x.t.chain, asset_group: x.t.group ?? 'Ungrouped',
+      holding: x.t.holding, company_id: x.t.holdingId, wallet: x.wallet?.label || x.wallet?.address || x.walletId,
+      entity: x.wallet?.portfolio_group ?? null, custodian: custodianOf(x.wallet)[1],
+      units: num(x.units), price: x.price, value: x.value === null ? null : Math.round(x.value * 100) / 100, value_from: x.from,
+    }))
+}
+
 /** By dataset name (catalog.ts). */
 export const QUERY_LOADERS: Record<string, Loader> = {
-  positions, companies, transactions, kpis,
+  positions, companies, transactions, kpis, token_positions: tokenPositions,
   lp_positions: lpPositions, capital_call_lines: capitalCallLines, capital_accounts: capitalAccounts,
   fund_performance: fundPerformance, pnl_by_month: pnlByMonth, cash_by_month: cashByMonth, forecast_by_month: forecastByMonth,
   inbound_deals: inboundDeals, diligence_deals: diligenceDeals,
