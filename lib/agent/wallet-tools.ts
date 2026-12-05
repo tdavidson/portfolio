@@ -1,0 +1,56 @@
+// Handlers for the wallet tools (wallet-tools-manifest.ts). Thin: lib/crypto-wallets/service.ts
+// decides who may do what, the same code the /api/crypto routes call.
+
+import type { AgentToolHandler } from '@/lib/accounting/agent-tools'
+import { walletActorForTool } from '@/lib/crypto-wallets/actor'
+import {
+  composition, importWalletCsv, listGroups, listLedger, listTokens, listWallets, saveGroup, saveWallet, saveWalletSettings,
+  syncWallet, updateLedgerRows, updateToken, walletSettings,
+} from '@/lib/crypto-wallets/service'
+import { unwrap } from '@/lib/service-outcome'
+
+export const WALLET_HANDLERS: Record<string, AgentToolHandler> = {
+  crypto_wallets: async (ctx, input) => {
+    const wallets = unwrap(await listWallets(ctx.admin, await walletActorForTool(ctx.admin, ctx), { includeInactive: input?.include_inactive === true }))
+    return {
+      wallets,
+      ...(wallets.length === 0 ? { next: 'No wallet accounts yet. Add one with crypto_wallet_save (the entity, the chain and the public address).' } : {}),
+    }
+  },
+  crypto_wallet_save: async (ctx, input) => {
+    const wallet = unwrap(await saveWallet(ctx.admin, await walletActorForTool(ctx.admin, ctx), input ?? {}))
+    return {
+      wallet,
+      next: wallet.provider === 'csv' ? 'Saved. Import its history with crypto_wallet_import_csv.' : 'Saved. Read its history now with crypto_wallet_sync.',
+    }
+  },
+  crypto_wallet_sync: async (ctx, input) => {
+    const r = unwrap(await syncWallet(ctx.admin, await walletActorForTool(ctx.admin, ctx), input?.wallet_id))
+    return {
+      ...r,
+      next: r.complete
+        ? `Added ${r.added} rows (${r.flagged} set aside as spam). Its history is up to date. Review unclassified rows with crypto_wallet_ledger.`
+        : `Added ${r.added} rows so far. The history is long: call crypto_wallet_sync again to carry on.`,
+    }
+  },
+  crypto_wallet_import_csv: async (ctx, input) =>
+    unwrap(await importWalletCsv(ctx.admin, await walletActorForTool(ctx.admin, ctx), input?.wallet_id, input?.csv)),
+  crypto_wallet_ledger: async (ctx, input) =>
+    unwrap(await listLedger(ctx.admin, await walletActorForTool(ctx.admin, ctx), input ?? {})),
+  crypto_wallet_classify: async (ctx, input) =>
+    unwrap(await updateLedgerRows(ctx.admin, await walletActorForTool(ctx.admin, ctx), input ?? {})),
+  crypto_tokens: async (ctx, input) =>
+    unwrap(await listTokens(ctx.admin, await walletActorForTool(ctx.admin, ctx), { as_of: input?.as_of, include_spam: input?.include_spam === true, held_only: input?.all !== true })),
+  crypto_token_update: async (ctx, input) =>
+    unwrap(await updateToken(ctx.admin, await walletActorForTool(ctx.admin, ctx), input ?? {})),
+  crypto_asset_groups: async ctx => ({ groups: unwrap(await listGroups(ctx.admin, await walletActorForTool(ctx.admin, ctx))) }),
+  crypto_asset_group_save: async (ctx, input) =>
+    unwrap(await saveGroup(ctx.admin, await walletActorForTool(ctx.admin, ctx), input ?? {})),
+  crypto_composition: async (ctx, input) =>
+    unwrap(await composition(ctx.admin, await walletActorForTool(ctx.admin, ctx), { as_of: input?.as_of, by: input?.by })),
+  crypto_wallet_settings: async (ctx, input) => {
+    const actor = await walletActorForTool(ctx.admin, ctx)
+    if (input?.zerion_api_key === undefined) return unwrap(await walletSettings(ctx.admin, actor))
+    return unwrap(await saveWalletSettings(ctx.admin, actor, { zerion_api_key: input.zerion_api_key }))
+  },
+}

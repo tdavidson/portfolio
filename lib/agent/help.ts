@@ -26,6 +26,7 @@ const TOPIC_BLURB: Record<HelpTopic, string> = {
   exports: 'PDFs and Excel files',
   approvals: 'why a change can wait for approval, and how to approve it',
   checklists: 'checklists for a close, calls, distributions, statements and letters, and who signs them off',
+  wallets: 'wallet accounts and their token ledgers, token mapping, asset groups and composition',
   funds: 'working in more than one fund',
   portfolio: 'companies, positions, marks, KPIs and documents',
   books: 'statements, the ledger, the bank and fund performance',
@@ -76,6 +77,7 @@ export function helpTopic(raw: unknown): HelpTopic {
   if ((HELP_TOPICS as readonly string[]).includes(t)) return t as HelpTopic
   const alias: [RegExp, HelpTopic][] = [
     [/checklist|sign ?off|maker|checker/, 'checklists'],
+    [/wallet|token|crypto|chain|onchain|zerion|bitcoin|composition/, 'wallets'],
     [/who am i|whoami|signed in|logged in|access|permission|my role|credential|api key|refus|denied/, 'access'],
     [/starter|template|common|example|gallery/, 'starters'],
     [/view/, 'views'],
@@ -132,7 +134,7 @@ export function buildHelp(input: HelpInput): HelpResult {
       lines.push(`Their custom views: ${list(input.savedViews, 'none saved yet')}.`)
       if (input.starters.length) lines.push(`Starter views to begin from: ${input.starters.map(s => s.name).join(', ')}.`)
       lines.push('', 'Tips:', ...bullet(DASHBOARD_TIPS))
-      lines.push('', 'Ask for help on a topic for more: access, views, starters, charts, exports, approvals, checklists, or any area above.')
+      lines.push('', 'Ask for help on a topic for more: access, views, starters, charts, exports, approvals, checklists, wallets, or any area above.')
       result.saved_views = input.savedViews
       if (input.connection) result.connection = input.connection
       result.saved_dashboards = input.savedDashboards
@@ -268,6 +270,21 @@ export function buildHelp(input: HelpInput): HelpResult {
       forAssistant = 'checklists with status outstanding answers "what is left"; checklists given one id reads it; checklist_update_item works an item ' +
         'with evidence; checklist_run_checks re-runs the automatic checks; checklist_templates and checklist_template_save read and edit the templates; ' +
         'checklist_start starts one on a record. checklist_review is the person\'s decision: call it only when they say so.'
+      break
+    }
+    case 'wallets': {
+      lines.push('A wallet account is an on-chain address or an exchange account held by one entity, kept like a bank account: every movement of every token in or out, read from the chain or imported from a CSV. Nothing here posts to the books yet.')
+      lines.push(...bullet([
+        'Add a wallet with its entity, chain and address (a public, watch-only address; never a key). EVM and Solana history comes from Zerion, which needs an API key an admin saves on the Wallets page; Bitcoin needs none; an exchange account is filled from a CSV export.',
+        'Sync reads the history. A long one is read over several syncs, each carrying on where the last stopped. With daily sync on, new movements arrive every day.',
+        'Each movement is classified (buy, sell, swap, between own wallets, transfer, income, fee, other). Likely spam, such as a look-alike address or worthless dust from a stranger, is set aside as ignored and can be restored.',
+        'Each token maps to the holding it is reported under, and to one of the fund\'s asset groups. Several tokens can share one holding. A locked or LP position can be carried at its total value only.',
+        'Composition shows the token portfolio on a date by token, group, holding, wallet or chain, using what each wallet last reported.',
+        'In the app, all of this is on the Wallets page under Portfolio.',
+      ]))
+      forAssistant = 'crypto_wallets lists wallets; crypto_wallet_save adds or changes one; crypto_wallet_sync reads its history; crypto_wallet_import_csv imports a CSV; ' +
+        'crypto_wallet_ledger reads the ledger and crypto_wallet_classify classifies or ignores rows; crypto_tokens and crypto_token_update map tokens to holdings and groups; ' +
+        'crypto_asset_groups and crypto_asset_group_save manage groups; crypto_composition reports composition; crypto_wallet_settings (admins) saves the history key.'
       break
     }
     case 'funds': {

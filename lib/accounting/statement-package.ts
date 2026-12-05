@@ -155,6 +155,7 @@ export async function loadLedgerData(
     loadFofRaw(admin, fundId, group),
     (admin as any).from('price_feeds').select('*').eq('fund_id', fundId),
     vehicleKindByName(admin, fundId, group),
+    // Holding-attached wallets only; a wallet account's tokens are reported through their own holdings.
     (admin as any).from('crypto_wallets').select('*').eq('fund_id', fundId),
   ])
   // The chain column is informational: a failed wallet read must not take the statements, PDF,
@@ -167,7 +168,7 @@ export async function loadLedgerData(
     if (walletsError) throw new Error(`crypto_wallets read failed: ${walletsError.message}`)
     // Tagged to this entity, or untagged: whether an untagged one is this entity's depends on who
     // held the holding on each period's end, so that is decided in computePayload.
-    walletRowsKept = ((walletRows as any[]) ?? []).filter(w => !w.portfolio_group || w.portfolio_group === group)
+    walletRowsKept = ((walletRows as any[]) ?? []).filter(w => w.company_id && (!w.portfolio_group || w.portfolio_group === group))
     // Readings by wallet id, never fund-wide: PostgREST's row cap would silently truncate them.
     if (walletRowsKept.length > 0) {
       // Paged in a stable order, stopping on an EMPTY page: a read past the API row cap would

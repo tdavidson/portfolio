@@ -738,10 +738,13 @@ export async function loadWalletCloseInputs(
   wallets: Wallet[]
   balances: WalletBalance[]
 } | null> {
-  const { data: walletRows, error: walletError } = await (admin as any)
+  const { data: walletRowsAll, error: walletError } = await (admin as any)
+    // Wallets attached to one holding only: a wallet account (no holding) is reconciled per token
+    // through its ledger (lib/crypto-wallets), not against a single holding's units.
     .from('crypto_wallets').select('*').eq('fund_id', fundId)
   if (walletError) throw new Error(`wallets read failed: ${walletError.message}`)
-  if (((walletRows as any[]) ?? []).length === 0) return null
+  const walletRows = ((walletRowsAll as any[]) ?? []).filter(w => w.company_id)
+  if (walletRows.length === 0) return null
 
   const [{ data: txnRows, error: txnError }, { data: companyRows, error: companyError }] = await Promise.all([
     (admin as any).from('investment_transactions').select('*').eq('fund_id', fundId),

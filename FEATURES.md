@@ -102,6 +102,14 @@ Two charts sit above the tables and follow the same filters. **Fair value and co
 
 ![Investments](public/screenshots/investments.png)
 
+### Wallets
+
+Token positions are kept per wallet, like bank accounts. Each entity can have any number of wallet accounts: on-chain addresses (any EVM chain, Solana or Bitcoin) and exchange accounts. Each wallet keeps a ledger of every token movement in or out. History is read from Zerion for EVM and Solana (an API key an admin saves on the page), from a public explorer for Bitcoin, and from a CSV for exchanges and anything else. With daily sync on, new movements arrive each day.
+
+Movements are classified as buy, sell, swap, between own wallets, transfer, income, fee or other. Likely spam (look-alike addresses, provider-flagged junk, zero-value transfers, dust from strangers) is set aside and can be restored.
+
+Each token maps to the holding it is reported under, and several tokens can share one. Each token also belongs to one of the fund's own asset groups (Majors, DeFi, Stablecoins, whatever the fund uses). A locked, staked or LP position can be carried at its total value. **Composition** shows the token portfolio on a date by token, group, holding, wallet or chain. The chain's own reading of each wallet sits beside the ledger's sum so a gap shows. Posting the ledger to the books comes in a later release.
+
 ## Funds
 
 The Funds page is a per-vehicle performance overview, with every figure derived from the capital accounts rather than typed in. Every entity keeps double-entry books, so every figure comes from the same ledger.

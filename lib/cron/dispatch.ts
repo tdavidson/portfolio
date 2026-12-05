@@ -103,6 +103,12 @@ export const GATES: Gate[] = [
     due: admin => exists(admin.from('accounting_schedules').select('id').eq('active', true).eq('kind', 'fixed').in('mode', ['draft', 'post']).limit(1)),
   },
   {
+    // Only funds with an on-chain wallet account set to sync its history (lib/crypto-wallets).
+    worker: 'crypto-wallet-sync',
+    daily: true,
+    due: admin => exists(admin.from('crypto_wallets').select('id').eq('active', true).eq('sync_enabled', true).eq('kind', 'onchain').in('provider', ['zerion', 'bitcoin']).is('company_id', null).limit(1)),
+  },
+  {
     // Weekly: Mondays (UTC) only, for funds that screen inbound deals.
     worker: 'deals-digest',
     daily: true,
