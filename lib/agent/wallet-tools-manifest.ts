@@ -13,7 +13,9 @@
 //   crypto_token_update         → map a token to a holding and a group, set its valuation, or set it aside
 //   crypto_asset_groups         → the fund's asset groups
 //   crypto_asset_group_save     → create, rename or remove an asset group
-//   crypto_composition          → what the token portfolio is made of, by token, group, holding, wallet or chain
+//   crypto_wallet_verify        → record or clear proof of control of a wallet
+//   crypto_wallet_statement     → one wallet's period: opening, in, out, closing units per token, chain reading beside
+//   crypto_composition          → what the token portfolio is made of, by token, group, holding, wallet, chain or custodian
 //   crypto_wallet_settings      → whether a history key is set; save or clear it (admins)
 //   crypto_wallet_post_preview  → what posting rows would write to the books, and what stops each transaction
 //   crypto_wallet_post          → post classified rows to the books (holding transactions and their entries)
@@ -74,6 +76,24 @@ export const WALLET_TOOL_MANIFEST: AgentToolMeta[] = [
     },
   },
   {
+    name: 'crypto_wallet_verify',
+    description:
+      'Record how the fund showed it controls a wallet account: method signed_message (a message signed by the address), ' +
+      'test_transaction (a small transfer from it) or custodian_statement (an exchange or custodian statement naming the fund), ' +
+      'with an optional note saying where the evidence is kept. Pass method null to clear it. Anyone can watch any address, so ' +
+      'an unverified wallet is an assertion, not evidence.',
+    scope: 'write',
+    ...BASE,
+    inputSchema: {
+      type: 'object', additionalProperties: false, required: ['wallet_id', 'method'],
+      properties: {
+        wallet_id: WALLET_ID,
+        method: { type: ['string', 'null'], description: 'signed_message, test_transaction or custodian_statement; null clears it.' },
+        note: { type: 'string' },
+      },
+    },
+  },
+  {
     name: 'crypto_wallet_sync',
     description:
       'Read a wallet\'s new history from its provider now and add it to the ledger; once the whole history is read, also store ' +
@@ -118,6 +138,20 @@ export const WALLET_TOOL_MANIFEST: AgentToolMeta[] = [
         limit: { type: 'number', description: 'Rows per page, up to 500 (default 100).' },
         offset: { type: 'number' },
       },
+    },
+  },
+  {
+    name: 'crypto_wallet_statement',
+    description:
+      'One wallet\'s statement for a period, like a bank statement summary: per token, the units held at the start (opening), ' +
+      'what came in and went out, the units at the end (closing), and what the chain or exchange last reported on or before the ' +
+      'end, with the difference where they part. from defaults to the first of to\'s month, to to today. Spam and set-aside rows ' +
+      'are left out. The movements themselves are in crypto_wallet_ledger.',
+    scope: 'read',
+    ...BASE,
+    inputSchema: {
+      type: 'object', additionalProperties: false, required: ['wallet_id'],
+      properties: { wallet_id: WALLET_ID, from: DATE, to: DATE },
     },
   },
   {
@@ -184,43 +218,50 @@ export const WALLET_TOOL_MANIFEST: AgentToolMeta[] = [
   },
   {
     name: 'crypto_asset_group_save',
-    description: 'Create an asset group (name), rename or reorder one (id with name or sort_order), or remove one (id, remove: true; its tokens become ungrouped). Use the names the person gives.',
+    description: 'Create an asset group (name), rename or reorder one (id with name or sort_order), or remove one (id, remove: true; its tokens become ungrouped). Use the names the person gives. ' +
+      'cash_equivalent: true marks a group (such as Stablecoins) whose holdings the balance sheet shows as "Cash equivalents (stablecoins)" instead of investments; they stay on the schedule of investments under the group.',
     scope: 'write',
     ...BASE,
     inputSchema: {
       type: 'object', additionalProperties: false,
       properties: {
-        id: { type: 'string' }, name: { type: 'string' }, sort_order: { type: 'number' }, remove: { type: 'boolean' },
+        id: { type: 'string' }, name: { type: 'string' }, sort_order: { type: 'number' }, cash_equivalent: { type: 'boolean' }, remove: { type: 'boolean' },
       },
     },
   },
   {
     name: 'crypto_composition',
     description:
-      'What the token portfolio is made of on a date, by token, asset group (default), holding, wallet or chain: each line\'s USD ' +
-      'value and share of the total. A token is valued at the ledger\'s units times its holding\'s stored daily price on the date ' +
-      '(crypto_token_prices); with no price that day, at what the wallet last reported on or before it. Tokens with neither are ' +
-      'listed under unvalued; valuedBy counts positions priced each way.',
+      'What the token portfolio is made of on a date, by token, asset group (default), holding, wallet, chain or custodian (on ' +
+      'chain versus each exchange): each line\'s USD value and share of the total, and by token its units and price. A token is ' +
+      'valued at the ledger\'s units times its holding\'s stored daily price on the date (crypto_token_prices); with no price that ' +
+      'day, at what the wallet last reported on or before it. Tokens with neither are listed under unvalued; valuedBy counts ' +
+      'positions priced each way. Pass compare_to (an earlier date, such as the last period end) for each line\'s prior value and ' +
+      'change; lines held then and gone now appear at zero. Chart the lines with show_chart.',
     scope: 'read',
     ...BASE,
     inputSchema: {
       type: 'object', additionalProperties: false,
-      properties: { as_of: DATE, by: { type: 'string', enum: ['token', 'group', 'holding', 'wallet', 'chain'] } },
+      properties: { as_of: DATE, by: { type: 'string', enum: ['token', 'group', 'holding', 'wallet', 'chain', 'custodian'] }, compare_to: { type: 'string', description: 'YYYY-MM-DD, before as_of: show each line\'s value then and the change.' } },
     },
   },
   {
     name: 'crypto_wallet_settings',
     description:
       'Whether a wallet history key (Zerion, for EVM chains and Solana) is set, and where from (settings or the deployment\'s ' +
-      'ZERION_API_KEY). Pass zerion_api_key to save one, or an empty string to clear it (admins only). Prefer the deployment ' +
-      'variable or the Wallets page over pasting a key into a chat.',
+      'ZERION_API_KEY), and whether the balance sheet shows digital assets as their own line. Pass zerion_api_key to save a key, ' +
+      'or an empty string to clear it, and digital_assets_line (true or false) to set the line (admins only). Prefer the ' +
+      'deployment variable or the Wallets page over pasting a key into a chat.',
     scope: 'write',
     domain: 'portfolio',
     accessDomain: 'admin',
     runsDirectly: true,
     inputSchema: {
       type: 'object', additionalProperties: false,
-      properties: { zerion_api_key: { type: 'string', description: 'Omit to only read the status.' } },
+      properties: {
+        zerion_api_key: { type: 'string', description: 'Omit to leave the key as it is.' },
+        digital_assets_line: { type: 'boolean', description: 'true: the balance sheet shows digital-asset holdings (cost and unrealized) as one "Digital assets, at fair value" line instead of inside investments.' },
+      },
     },
   },
   {

@@ -78,19 +78,34 @@ function chunks<T>(xs: T[], n: number): T[][] {
 // Settings: the history provider's key
 // ---------------------------------------------------------------------------
 
-export async function walletSettings(admin: Admin, actor: WalletActor): Promise<Outcome<{ zerionKey: 'settings' | 'environment' | null }>> {
-  const { data, error } = await db(admin).from('fund_settings').select('zerion_api_key_encrypted').eq('fund_id', actor.fundId).maybeSingle()
-  if (error) return dbFail(error, 'crypto-wallet-settings')
-  return done({ zerionKey: data?.zerion_api_key_encrypted ? 'settings' : envCredential('zerion') ? 'environment' : null })
+export interface WalletSettings {
+  zerionKey: 'settings' | 'environment' | null
+  /** Show digital-asset holdings as their own balance sheet line (fund_settings.digital_assets_line). */
+  digitalAssetsLine: boolean
 }
 
-/** Save (or clear, with an empty string) the fund's Zerion key. Admins only. */
-export async function saveWalletSettings(admin: Admin, actor: WalletActor, input: { zerion_api_key?: string | null }): Promise<Outcome<{ zerionKey: 'settings' | 'environment' | null }>> {
-  if (!actor.isAdmin) return fail(403, 'Only an admin can change the wallet history key.')
-  if (input.zerion_api_key === undefined) return fail(400, 'zerion_api_key is required (an empty string clears it).')
-  const key = typeof input.zerion_api_key === 'string' ? input.zerion_api_key.trim() : ''
+export async function walletSettings(admin: Admin, actor: WalletActor): Promise<Outcome<WalletSettings>> {
+  // '*' so a deployment without the presentation migration still reads (the column is just absent).
+  const { data, error } = await db(admin).from('fund_settings').select('*').eq('fund_id', actor.fundId).maybeSingle()
+  if (error) return dbFail(error, 'crypto-wallet-settings')
+  return done({
+    zerionKey: data?.zerion_api_key_encrypted ? 'settings' : envCredential('zerion') ? 'environment' : null,
+    digitalAssetsLine: data?.digital_assets_line === true,
+  })
+}
+
+/** Save (or clear, with an empty string) the fund's Zerion key, or set the balance sheet line. Admins only. */
+export async function saveWalletSettings(admin: Admin, actor: WalletActor, input: { zerion_api_key?: string | null; digital_assets_line?: unknown }): Promise<Outcome<WalletSettings>> {
+  if (!actor.isAdmin) return fail(403, 'Only an admin can change the wallet settings.')
+  if (input.zerion_api_key === undefined && input.digital_assets_line === undefined) return fail(400, 'Pass zerion_api_key (an empty string clears it) or digital_assets_line.')
   const updates: Record<string, unknown> = {}
-  if (!key) updates.zerion_api_key_encrypted = null
+  if (input.digital_assets_line !== undefined) {
+    if (typeof input.digital_assets_line !== 'boolean') return fail(400, 'digital_assets_line must be true or false.')
+    updates.digital_assets_line = input.digital_assets_line
+  }
+  const key = typeof input.zerion_api_key === 'string' ? input.zerion_api_key.trim() : ''
+  if (input.zerion_api_key === undefined) { /* key unchanged */ }
+  else if (!key) updates.zerion_api_key_encrypted = null
   else {
     if (key.length > 500) return fail(400, 'That key is too long.')
     const kek = process.env.ENCRYPTION_KEY
@@ -108,7 +123,11 @@ export async function saveWalletSettings(admin: Admin, actor: WalletActor, input
   }
   const { error } = await db(admin).from('fund_settings').update(updates).eq('fund_id', actor.fundId)
   if (error) return dbFail(error, 'crypto-wallet-settings-save')
-  if (actor.userId) logActivity(admin, actor.fundId, actor.userId, 'crypto_wallet.settings', { zerionKey: key ? 'saved' : 'cleared', via: actor.via })
+  if (actor.userId) logActivity(admin, actor.fundId, actor.userId, 'crypto_wallet.settings', {
+    ...(input.zerion_api_key !== undefined ? { zerionKey: key ? 'saved' : 'cleared' } : {}),
+    ...(input.digital_assets_line !== undefined ? { digitalAssetsLine: input.digital_assets_line } : {}),
+    via: actor.via,
+  })
   return walletSettings(admin, actor)
 }
 
@@ -168,6 +187,28 @@ export async function walletFor(admin: Admin, actor: WalletActor, id: unknown, n
   if (!data || !sees(actor, data.portfolio_group ?? null)) return fail(404, 'Wallet not found.')
   if (need === 'write' && !writes(actor, data.portfolio_group ?? null)) return fail(403, `You cannot change ${data.portfolio_group}'s wallets.`)
   return done(data)
+}
+
+export const VERIFICATION_METHODS = ['signed_message', 'test_transaction', 'custodian_statement'] as const
+
+/**
+ * Record how the fund showed it controls a wallet (a signed message, a small test transaction, or a
+ * custodian's statement), or clear it (method null). Anyone can watch any address, so an unverified
+ * wallet is an assertion, not evidence.
+ */
+export async function verifyWallet(admin: Admin, actor: WalletActor, input: { wallet_id?: unknown; method?: unknown; note?: unknown }): Promise<Outcome<{ id: string; verifiedAt: string | null; method: string | null }>> {
+  const w = await walletFor(admin, actor, input.wallet_id, 'write')
+  if (!w.ok) return w
+  const method = input.method === null || input.method === '' ? null : input.method
+  if (method !== null && !(VERIFICATION_METHODS as readonly unknown[]).includes(method)) return fail(400, `method must be one of ${VERIFICATION_METHODS.join(', ')}, or null to clear.`)
+  const note = typeof input.note === 'string' && input.note.trim() ? input.note.trim().slice(0, 500) : null
+  const verifiedAt = method ? new Date().toISOString() : null
+  const { error } = await db(admin).from('crypto_wallets')
+    .update({ verified_at: verifiedAt, verification_method: method, verification_note: method ? note : null })
+    .eq('fund_id', actor.fundId).eq('id', w.value.id)
+  if (error) return dbFail(error, 'crypto-wallet-verify')
+  if (actor.userId) logActivity(admin, actor.fundId, actor.userId, 'crypto_wallet.verify', { walletId: w.value.id, method, via: actor.via })
+  return done({ id: w.value.id, verifiedAt, method: method as string | null })
 }
 
 export async function listWallets(admin: Admin, actor: WalletActor, opts: { includeInactive?: boolean } = {}): Promise<Outcome<WalletRow[]>> {
@@ -856,7 +897,7 @@ export async function updateToken(admin: Admin, actor: WalletActor, input: { id?
   return done({ id: t.id })
 }
 
-export interface GroupRow { id: string; name: string; sortOrder: number; tokens: number }
+export interface GroupRow { id: string; name: string; sortOrder: number; cashEquivalent: boolean; tokens: number }
 
 export async function listGroups(admin: Admin, actor: WalletActor): Promise<Outcome<GroupRow[]>> {
   const [{ data, error }, tokens] = await Promise.all([
@@ -866,11 +907,11 @@ export async function listGroups(admin: Admin, actor: WalletActor): Promise<Outc
   if (error || tokens.error) return dbFail(error ?? tokens.error, 'crypto-groups-list')
   const n = new Map<string, number>()
   for (const t of tokens.rows as any[]) n.set(t.group_id, (n.get(t.group_id) ?? 0) + 1)
-  return done(((data as any[]) ?? []).map(g => ({ id: g.id, name: g.name, sortOrder: g.sort_order, tokens: n.get(g.id) ?? 0 })))
+  return done(((data as any[]) ?? []).map(g => ({ id: g.id, name: g.name, sortOrder: g.sort_order, cashEquivalent: g.cash_equivalent === true, tokens: n.get(g.id) ?? 0 })))
 }
 
 /** Create or rename an asset group, or (remove: true) delete it; its tokens become ungrouped. */
-export async function saveGroup(admin: Admin, actor: WalletActor, input: { id?: unknown; name?: unknown; sort_order?: unknown; remove?: unknown }): Promise<Outcome<{ id: string | null }>> {
+export async function saveGroup(admin: Admin, actor: WalletActor, input: { id?: unknown; name?: unknown; sort_order?: unknown; cash_equivalent?: unknown; remove?: unknown }): Promise<Outcome<{ id: string | null }>> {
   if (!writesFundWide(actor)) return fail(403, 'Asset groups apply to every entity\'s tokens, so only someone who can change every entity can set them.')
   if (input.remove === true) {
     if (typeof input.id !== 'string') return fail(400, 'id is required to remove a group.')
@@ -890,6 +931,10 @@ export async function saveGroup(admin: Admin, actor: WalletActor, input: { id?: 
     if (!Number.isInteger(n)) return fail(400, 'sort_order must be a whole number.')
     row.sort_order = n
   }
+  if (input.cash_equivalent !== undefined) {
+    if (typeof input.cash_equivalent !== 'boolean') return fail(400, 'cash_equivalent must be true or false.')
+    row.cash_equivalent = input.cash_equivalent
+  }
   const isNew = !(typeof input.id === 'string' && input.id)
   if (isNew && !row.name) return fail(400, 'name is required for a new group.')
   const res = isNew
@@ -904,22 +949,33 @@ export async function saveGroup(admin: Admin, actor: WalletActor, input: { id?: 
   return done({ id: res.data.id })
 }
 
-export interface CompositionLine { key: string; label: string; valueUsd: number | null; pct: number | null; tokens: number }
+export interface CompositionLine {
+  key: string
+  label: string
+  valueUsd: number | null
+  pct: number | null
+  tokens: number
+  /** Units and price, when the line is one token (by token). */
+  units: string | null
+  priceUsd: number | null
+  /** The same line on compare_to, and the change since. */
+  priorValueUsd?: number | null
+  changeUsd?: number | null
+  priorPct?: number | null
+}
 
-/**
- * What the token portfolio is made of on a date: by token, asset group, holding, wallet or chain,
- * with each part's value and its share. A token is valued at the ledger's units times the stored
- * daily price of its holding on that date (the price feed); one with no price that day, or valued as
- * a whole (value_only), falls back to the wallet's own valuation on its last reading.
- */
-export async function composition(admin: Admin, actor: WalletActor, opts: { as_of?: string; by?: string } = {}): Promise<Outcome<{
-  asOf: string; by: string; totalValueUsd: number; unvalued: string[]; valuedBy: { price: number; wallet: number }; lines: CompositionLine[]
-}>> {
-  const by = opts.by ?? 'group'
-  if (!['token', 'group', 'holding', 'wallet', 'chain'].includes(by)) return fail(400, 'by must be token, group, holding, wallet or chain.')
-  const tokens = await listTokens(admin, actor, { as_of: opts.as_of })
+export const COMPOSITION_BY = ['token', 'group', 'holding', 'wallet', 'chain', 'custodian'] as const
+
+interface CompositionAt { asOf: string; totalValueUsd: number; unvalued: string[]; valuedBy: { price: number; wallet: number }; lines: CompositionLine[] }
+
+export interface TokenPosition {
+  t: TokenRow; walletId: string; wallet: any; units: string | null; price: number | null; value: number | null; from: 'price' | 'wallet' | null
+}
+
+/** Every active token in every visible wallet on a date, with units, price and value (see composition). */
+export async function tokenPositions(admin: Admin, actor: WalletActor, asOf: string): Promise<Outcome<{ asOf: string; parts: TokenPosition[] }>> {
+  const tokens = await listTokens(admin, actor, { as_of: asOf })
   if (!tokens.ok) return tokens
-  const asOf = tokens.value.asOf
   const ws = await visibleWallets(admin, actor)
   if (!ws.ok) return ws
   const obs = await observedPositions(admin, actor.fundId, ws.value.map(w => w.id), asOf)
@@ -931,43 +987,103 @@ export async function composition(admin: Admin, actor: WalletActor, opts: { as_o
   for (const p of obs.value) obsBy.set(`${p.token_id}|${p.wallet_id}`, p)
 
   // One value per token per wallet: priced from the ledger, or the wallet's own reading.
-  const parts: { t: TokenRow; walletId: string; value: number | null; from: 'price' | 'wallet' | null }[] = []
+  const parts: TokenPosition[] = []
   for (const t of tokens.value.tokens) {
     if (t.status !== 'active') continue
     const price = t.valuation === 'units' && t.holdingId ? prices.get(t.holdingId) : undefined
     const walletIds = new Set<string>([...t.byWallet.map(b => b.walletId), ...obs.value.filter(p => p.token_id === t.id).map(p => p.wallet_id as string)])
     for (const walletId of Array.from(walletIds)) {
+      const wallet = walletById.get(walletId)
       const units = t.byWallet.find(b => b.walletId === walletId)?.units
       const o = obsBy.get(`${t.id}|${walletId}`)
-      if (price !== undefined && units !== undefined) parts.push({ t, walletId, value: Number(units) * price, from: 'price' })
-      else if (o) parts.push({ t, walletId, value: o.value_usd === null ? null : Number(o.value_usd), from: o.value_usd === null ? null : 'wallet' })
-      else parts.push({ t, walletId, value: null, from: null })
+      if (price !== undefined && units !== undefined) parts.push({ t, walletId, wallet, units, price, value: Number(units) * price, from: 'price' })
+      else if (o) parts.push({ t, walletId, wallet, units: units ?? String(o.units), price: null, value: o.value_usd === null ? null : Number(o.value_usd), from: o.value_usd === null ? null : 'wallet' })
+      else parts.push({ t, walletId, wallet, units: units ?? null, price: null, value: null, from: null })
     }
   }
-  const lines = new Map<string, { label: string; value: number; tokens: Set<string>; unvalued: boolean }>()
+  return done({ asOf: tokens.value.asOf, parts })
+}
+
+/** On chain, or which exchange: a wallet's custodian as a key and a label. */
+export function custodianOf(w: { kind?: string | null; provider?: string | null; label?: string | null } | undefined): [string, string] {
+  return w?.kind === 'exchange' ? [`exchange:${w.provider ?? 'other'}`, `Exchange (${w.label || w.provider || 'other'})`] : ['onchain', 'On chain (self-custody)']
+}
+
+async function compositionAt(admin: Admin, actor: WalletActor, asOf: string, by: string): Promise<Outcome<CompositionAt>> {
+  const pos = await tokenPositions(admin, actor, asOf)
+  if (!pos.ok) return pos
+  const parts = pos.value.parts
+  const lines = new Map<string, { label: string; value: number; tokens: Set<string>; unvalued: boolean; units: string[]; price: number | null }>()
   const unvalued = new Set<string>()
   const valuedBy = { price: 0, wallet: 0 }
-  for (const { t, walletId, value, from } of parts) {
-    const w = walletById.get(walletId)
-    const [key, label] =
+  for (const { t, walletId, wallet: w, units, price, value, from } of parts) {
+    const custodian = custodianOf(w)
+    const [key, label]: [string, string] =
       by === 'token' ? [t.id, t.symbol]
       : by === 'group' ? [t.groupId ?? '-', t.group ?? 'Ungrouped']
       : by === 'holding' ? [t.holdingId ?? '-', t.holding ?? 'Not mapped to a holding']
       : by === 'wallet' ? [walletId, w?.label || w?.address || walletId]
+      : by === 'custodian' ? custodian
       : [t.chain, t.chain]
-    const line = lines.get(key) ?? { label, value: 0, tokens: new Set<string>(), unvalued: false }
+    const line = lines.get(key) ?? { label, value: 0, tokens: new Set<string>(), unvalued: false, units: [], price: null }
     if (value === null) { line.unvalued = true; unvalued.add(t.symbol) } else line.value += value
     if (from) valuedBy[from]++
+    if (units !== null) line.units.push(units)
+    if (price !== null) line.price = price
     line.tokens.add(t.id)
     lines.set(key, line)
   }
   const total = Array.from(lines.values()).reduce((s, l) => s + l.value, 0)
   return done({
-    asOf, by, totalValueUsd: Math.round(total * 100) / 100, unvalued: Array.from(unvalued).sort(), valuedBy,
+    asOf, totalValueUsd: Math.round(total * 100) / 100, unvalued: Array.from(unvalued).sort(), valuedBy,
     lines: Array.from(lines.entries()).map(([key, l]) => ({
       key, label: l.label, valueUsd: l.unvalued && l.value === 0 ? null : Math.round(l.value * 100) / 100,
       pct: total > 0 ? Math.round((l.value / total) * 10000) / 100 : null, tokens: l.tokens.size,
+      units: by === 'token' && l.units.length ? decimalSum(l.units) : null,
+      priceUsd: by === 'token' ? l.price : null,
     })).sort((a, b) => (b.valueUsd ?? 0) - (a.valueUsd ?? 0)),
+  })
+}
+
+/** Lay an earlier composition beside a later one: each line's prior value, change and prior share. */
+export function compareComposition(now: CompositionLine[], prior: CompositionLine[]): CompositionLine[] {
+  const before = new Map(prior.map(l => [l.key, l]))
+  const out: CompositionLine[] = now.map(l => {
+    const p = before.get(l.key)
+    const pv = p?.valueUsd ?? null
+    return { ...l, priorValueUsd: p ? pv : 0, priorPct: p?.pct ?? null, changeUsd: l.valueUsd === null || (p && pv === null) ? null : Math.round(((l.valueUsd ?? 0) - (pv ?? 0)) * 100) / 100 }
+  })
+  const seen = new Set(now.map(l => l.key))
+  // A line held before and gone now: shown at zero, so the change accounts for it.
+  for (const p of prior) if (!seen.has(p.key)) out.push({ ...p, valueUsd: 0, pct: 0, units: p.units === null ? null : '0', priorValueUsd: p.valueUsd, priorPct: p.pct, changeUsd: p.valueUsd === null ? null : -p.valueUsd })
+  return out
+}
+
+/**
+ * What the token portfolio is made of on a date: by token, asset group, holding, wallet, chain or
+ * custodian (on chain or which exchange), with each part's value and its share. A token is valued at
+ * the ledger's units times the stored daily price of its holding on that date (the price feed); one
+ * with no price that day, or valued as a whole (value_only), falls back to the wallet's own
+ * valuation on its last reading. With compare_to, each line also carries its value on that date and
+ * the change since.
+ */
+export async function composition(admin: Admin, actor: WalletActor, opts: { as_of?: string; by?: string; compare_to?: string } = {}): Promise<Outcome<CompositionAt & {
+  by: string; compareTo: string | null; priorTotalValueUsd: number | null
+}>> {
+  const by = opts.by ?? 'group'
+  if (!(COMPOSITION_BY as readonly string[]).includes(by)) return fail(400, 'by must be token, group, holding, wallet, chain or custodian.')
+  const asOf = opts.as_of ?? today()
+  if (!isDate(asOf)) return fail(400, 'as_of must be a date written YYYY-MM-DD.')
+  if (opts.compare_to !== undefined && (!isDate(opts.compare_to) || opts.compare_to >= asOf)) return fail(400, 'compare_to must be a date written YYYY-MM-DD, before as_of.')
+  const [now, prior] = await Promise.all([
+    compositionAt(admin, actor, asOf, by),
+    opts.compare_to ? compositionAt(admin, actor, opts.compare_to, by) : Promise.resolve(null),
+  ])
+  if (!now.ok) return now
+  if (prior && !prior.ok) return prior
+  return done({
+    ...now.value, by, compareTo: opts.compare_to ?? null, priorTotalValueUsd: prior?.value.totalValueUsd ?? null,
+    lines: prior ? compareComposition(now.value.lines, prior.value.lines) : now.value.lines,
   })
 }
 

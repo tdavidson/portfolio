@@ -359,6 +359,8 @@ export const ROUTE_DOMAINS: Record<string, RouteAccess> = {
   'api/crypto/wallets': { domain: 'portfolio', feature: 'investments' },
   'api/crypto/wallets/[id]/sync': { domain: 'portfolio', feature: 'investments' },
   'api/crypto/wallets/[id]/import': { domain: 'portfolio', feature: 'investments' },
+  'api/crypto/wallets/[id]/statement': { domain: 'portfolio', feature: 'investments' },
+  'api/crypto/wallets/[id]/verify': { domain: 'portfolio', feature: 'investments' },
   'api/crypto/ledger': { domain: 'portfolio', feature: 'investments' },
   'api/crypto/tokens': { domain: 'portfolio', feature: 'investments' },
   'api/crypto/groups': { domain: 'portfolio', feature: 'investments' },

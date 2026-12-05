@@ -8,5 +8,5 @@ export async function GET(req: NextRequest) {
   const who = await walletActorForRequest('read')
   if (who instanceof NextResponse) return who
   const p = req.nextUrl.searchParams
-  return outcomeResponse(await composition(who.admin, who.actor, { as_of: p.get('asOf') || undefined, by: p.get('by') || undefined }))
+  return outcomeResponse(await composition(who.admin, who.actor, { as_of: p.get('asOf') || undefined, by: p.get('by') || undefined, compare_to: p.get('compareTo') || undefined }))
 }
