@@ -26,6 +26,7 @@ const TOPIC_BLURB: Record<HelpTopic, string> = {
   exports: 'PDFs and Excel files',
   approvals: 'why a change can wait for approval, and how to approve it',
   checklists: 'checklists for a close, calls, distributions, statements and letters, and who signs them off',
+  wallets: 'wallet accounts and their token ledgers, token mapping, asset groups and composition',
   funds: 'working in more than one fund',
   portfolio: 'companies, positions, marks, KPIs and documents',
   books: 'statements, the ledger, the bank and fund performance',
@@ -76,6 +77,7 @@ export function helpTopic(raw: unknown): HelpTopic {
   if ((HELP_TOPICS as readonly string[]).includes(t)) return t as HelpTopic
   const alias: [RegExp, HelpTopic][] = [
     [/checklist|sign ?off|maker|checker/, 'checklists'],
+    [/wallet|token|crypto|chain|onchain|zerion|bitcoin|composition|gemini|cutover/, 'wallets'],
     [/who am i|whoami|signed in|logged in|access|permission|my role|credential|api key|refus|denied/, 'access'],
     [/starter|template|common|example|gallery/, 'starters'],
     [/view/, 'views'],
@@ -132,7 +134,7 @@ export function buildHelp(input: HelpInput): HelpResult {
       lines.push(`Their custom views: ${list(input.savedViews, 'none saved yet')}.`)
       if (input.starters.length) lines.push(`Starter views to begin from: ${input.starters.map(s => s.name).join(', ')}.`)
       lines.push('', 'Tips:', ...bullet(DASHBOARD_TIPS))
-      lines.push('', 'Ask for help on a topic for more: access, views, starters, charts, exports, approvals, checklists, or any area above.')
+      lines.push('', 'Ask for help on a topic for more: access, views, starters, charts, exports, approvals, checklists, wallets, or any area above.')
       result.saved_views = input.savedViews
       if (input.connection) result.connection = input.connection
       result.saved_dashboards = input.savedDashboards
@@ -268,6 +270,30 @@ export function buildHelp(input: HelpInput): HelpResult {
       forAssistant = 'checklists with status outstanding answers "what is left"; checklists given one id reads it; checklist_update_item works an item ' +
         'with evidence; checklist_run_checks re-runs the automatic checks; checklist_templates and checklist_template_save read and edit the templates; ' +
         'checklist_start starts one on a record. checklist_review is the person\'s decision: call it only when they say so.'
+      break
+    }
+    case 'wallets': {
+      lines.push('A wallet account is an on-chain address or an exchange account held by one entity, kept like a bank account: every movement of every token in or out, read from the chain, an exchange or a CSV. Classified movements post to the books as holding transactions.')
+      lines.push(...bullet([
+        'Add a wallet with its entity, chain and address (a public, watch-only address; never a key). EVM and Solana history comes from Zerion, which needs an API key an admin saves on the Wallets page; Bitcoin needs none; a Gemini account reads through a read-only (Auditor) API key an admin saves; any other exchange is filled from a CSV export.',
+        'Sync reads the history. A long one is read over several syncs, each carrying on where the last stopped. With daily sync on, new movements arrive every day.',
+        'Each movement is classified (buy, sell, swap, between own wallets, transfer, income, fee, other). Likely spam, such as a look-alike address or worthless dust from a stranger, is set aside as ignored and can be restored.',
+        'Each token maps to the holding it is reported under, and to one of the fund\'s asset groups. Several tokens can share one holding. A locked or LP position can be carried at its total value only.',
+        'Posting: review what each on-chain transaction would write, pick, and post. A buy is a purchase paid in cash, a sell an exit with its basis from the fund\'s lot method, a swap an exit and a purchase settled in kind, income is income in kind, a payment in tokens for a holding is an investment paid in tokens, and gas is capitalised into what was acquired or written off. Unposting takes a whole transaction back off the books.',
+        'Prices: each token holding gets a price feed (DefiLlama, with CoinGecko as the fallback) priced at the end of each day in UTC. The daily job stores yesterday\'s prices; any date can be fetched for a period end. The close books marks from them like any quoted holding, and warns when wallet movements in the period are not posted or the books\' units differ from the wallets\'.',
+        'Cutover: an entity that carried its tokens as one lump holding moves to one holding per token on a date. The lump\'s cost is transferred to each token holding by value, each is marked to its value that day, and the movements on or before the date are covered by that opening position.',
+        'A wallet\'s statement shows a period like a bank statement: each token\'s opening units, ins, outs and closing units, with what the chain reports beside them. The close also warns when a wallet\'s units differ from the chain at its last reading in the period, and when a held token has no price at period end.',
+        'Composition values the ledger\'s units at the daily price (or the wallet\'s own last reading where there is none), by token, asset group, holding, custodian (on chain or which exchange), wallet or chain, and can compare with an earlier date. The token_positions dataset of query_portfolio carries the same figures into custom views and charts; the starter view "Token composition" is a ready-made one.',
+        'The schedule of investments lists digital assets under their asset groups with subtotals. An asset group marked cash equivalent (stablecoins) shows on the balance sheet as cash equivalents, and an admin can show digital assets as their own balance sheet line. Both are presentation only.',
+        'Proof of control: record how the fund showed it controls a wallet (a signed message, a test transaction or a custodian statement). Until then the wallet is an assertion, not evidence.',
+        'In the app, all of this is on the Wallets page under Portfolio (Statement and Composition tabs; the Books tab holds prices and the cutover).',
+      ]))
+      forAssistant = 'crypto_wallets lists wallets; crypto_wallet_save adds or changes one; crypto_wallet_sync reads its history; crypto_wallet_import_csv imports a CSV; ' +
+        'crypto_wallet_ledger reads the ledger and crypto_wallet_classify classifies, values or ignores rows; crypto_tokens and crypto_token_update map tokens to holdings and groups; ' +
+        'crypto_asset_groups and crypto_asset_group_save manage groups (and mark one as cash equivalents); crypto_composition reports composition, by custodian too, against an earlier date; crypto_wallet_statement gives a wallet\'s period; ' +
+        'crypto_wallet_verify records proof of control; crypto_wallet_settings (admins) saves the history key and the digital assets balance sheet line; query_portfolio has the token positions dataset for views and show_chart. ' +
+        'crypto_wallet_post_preview then crypto_wallet_post post rows to the books, crypto_wallet_unpost takes them back; crypto_token_prices sets up price feeds and fetches a date; ' +
+        'crypto_cutover_preview then crypto_cutover move an entity from a lump holding (crypto_cutover_undo, admins, undoes it); crypto_wallet_credentials (admins) saves a Gemini key.'
       break
     }
     case 'funds': {

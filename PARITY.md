@@ -38,7 +38,7 @@ Ranked by how often each blocks a chat- or script-driven workflow, not by count.
 2. **LP relations and notices.** The inbox, onboarding, live report sharing, LP documents, emailed call notices, call receipts and publishing capital account statements now have tools. Still app-only: onboarding facts and history, previewing the portal as an investor, and the portal activity log.
 3. **The management company.** GP economics, carry escrow, portfolio-company fees, intercompany charges, the management company overview and deal-by-deal carry now have tools. Still app-only: the entity family's intercompany balances across the firm.
 4. **Books upkeep.** Vendors, the 1099 worksheet, journal filters, account edits and LP closings now have tools. Still app-only: firm-wide drafts and bank, the entity's wire instructions and notice period, the statement workpaper, and posted bank rows (unpost, ignore).
-5. **Company upkeep.** Metric definitions and fund default metrics, notes (read, edit, delete, general notes), price feeds, crypto wallets, deleting documents and data points, and the compliance profile and filing status are app-only.
+5. **Company upkeep.** Metric definitions and fund default metrics, notes (read, edit, delete, general notes), price feeds, crypto wallets attached to a holding (wallet accounts and their ledgers have tools), deleting documents and data points, and the compliance profile and filing status are app-only.
 6. **Inbound email.** There is no general inbox: an email that was not waiting for a keyless fund cannot be opened, assigned, rerouted, reprocessed or reviewed.
 7. **Team and access.** Per-member grants, fund default access, join requests, revoking an entity grant, removing a sender, the signup allow-list, engagements and turning a product off are app-only.
 8. **Diligence finishing.** The partner Q&A interview, deleting or reclassifying data-room documents, deleting notes and checklist items, replacing or reordering the checklist, overriding scores, memo paragraph order, draft history, and the Affinity and Drive imports have no tools.
@@ -124,7 +124,18 @@ Ranked by how often each blocks a chat- or script-driven workflow, not by count.
 | Fund holding: edit or delete a NAV statement | `portfolio/fund-holdings/[id]/nav (PATCH/DELETE)` | partial | `record_nav_statement` (same date replaces) | Delete; rebook later NAVs |
 | Fund holding: pending manager-email reviews | `portfolio/fund-holdings/[id] (GET)` | partial | `fund_register`, `review_queue` | Reviews on the holding |
 | Price feed: view, set, record a quote, book the mark, stop | `companies/[id]/price-feed` | gap | `update_company` (`price_feed_enabled` only) | |
-| Crypto wallets: view balance variance, add, verify, remove | `companies/[id]/wallets` | gap | - | |
+| Crypto wallets attached to a holding: view balance variance, add, verify, remove | `companies/[id]/wallets` | gap | - | |
+| Wallet accounts: list, add, change, sync, import a CSV | `crypto/wallets`, `crypto/wallets/[id]/sync`, `crypto/wallets/[id]/import` | match | `crypto_wallets`, `crypto_wallet_save`, `crypto_wallet_sync`, `crypto_wallet_import_csv` | |
+| Wallet ledger: read, classify, ignore, restore | `crypto/ledger` | match | `crypto_wallet_ledger`, `crypto_wallet_classify` | |
+| Tokens and asset groups: map to a holding and group, carry value-only, mark a group cash equivalent | `crypto/tokens`, `crypto/groups` | match | `crypto_tokens`, `crypto_token_update`, `crypto_asset_groups`, `crypto_asset_group_save` | |
+| Token composition (by custodian, compared with an earlier date; token_positions dataset for views) | `crypto/composition` | match | `crypto_composition`, `query_portfolio` (`token_positions`) | |
+| Wallet statement for a period | `crypto/wallets/[id]/statement` | match | `crypto_wallet_statement` | |
+| Wallet account proof of control | `crypto/wallets/[id]/verify` | match | `crypto_wallet_verify` | |
+| History provider key, digital assets balance sheet line | `crypto/settings` | match | `crypto_wallet_settings` | |
+| Post wallet rows to the books: preview, post, unpost | `crypto/posting` | match | `crypto_wallet_post_preview`, `crypto_wallet_post`, `crypto_wallet_unpost` | |
+| Token price feeds and prices for a date | `crypto/prices` | match | `crypto_token_prices` | |
+| Cutover from a lump holding: preview, apply, undo | `crypto/cutover` | match | `crypto_cutover_preview`, `crypto_cutover`, `crypto_cutover_undo` | |
+| Exchange API key (Gemini) | `crypto/wallets/[id]/credentials` | match | `crypto_wallet_credentials` | |
 | A company's recent interactions; the interactions log | `companies/[id]/interactions`, `interactions (GET)` | gap | - | |
 | Browse all inbound emails | `emails (GET)` | partial | `inbox_waiting` (keyless only), `get_updates` | A general inbox |
 | Open any inbound email with metrics and reviews | `emails/[id] (GET)` | partial | `inbox_read` (waiting only) | |

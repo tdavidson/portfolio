@@ -102,6 +102,18 @@ Two charts sit above the tables and follow the same filters. **Fair value and co
 
 ![Investments](public/screenshots/investments.png)
 
+### Wallets
+
+Token positions are kept per wallet, like bank accounts. Each entity can have any number of wallet accounts: on-chain addresses (any EVM chain, Solana or Bitcoin) and exchange accounts. Each wallet keeps a ledger of every token movement in or out. History is read from Zerion for EVM and Solana (an API key an admin saves on the page), from a public explorer for Bitcoin, from Gemini through a read-only API key, and from a CSV for other exchanges and anything else. With daily sync on, new movements arrive each day.
+
+Movements are classified as buy, sell, swap, between own wallets, transfer, income, fee or other. Likely spam (look-alike addresses, provider-flagged junk, zero-value transfers, dust from strangers) is set aside and can be restored.
+
+Each token maps to the holding it is reported under, and several tokens can share one. Each token also belongs to one of the fund's own asset groups (Majors, DeFi, Stablecoins, whatever the fund uses). A locked, staked or LP position can be carried at its total value. **Composition** shows the token portfolio on a date by token, group, holding, custodian (on chain or which exchange), wallet or chain, with units and price per token, and can compare with an earlier date; the same figures feed custom views and charts. Each wallet's **statement** shows a period's opening units, ins, outs and closing units per token, with the chain's own reading beside them so a gap shows.
+
+**Posting** turns classified movements into the holding transactions the books already understand, after a review of what each on-chain transaction would write: purchases, exits with cost basis from the fund's lot method, swaps settled in kind, staking and airdrop income in kind, investments paid in tokens, and gas capitalised or written off. Each books its journal entry; unposting takes a transaction back.
+
+**Daily token prices** come from DefiLlama, with CoinGecko as the fallback, priced at the end of each day in UTC. Token holdings are marked from them at the close like any quoted holding, and the close warns when wallet movements are not posted or units disagree. A fund moving from one lump token holding to one holding per token does it with a **cutover** on a date: cost transferred by value, each holding marked to its value that day, and earlier movements covered by that opening position. The close also warns when a wallet's units differ from the chain or a held token has no price at period end. The schedule of investments (on screen, in the workbook and in the PDF) lists digital assets under their asset groups with subtotals. An asset group can be marked as cash equivalents (stablecoins), and digital assets can be shown as their own balance sheet line; both are presentation only.
+
 ## Funds
 
 The Funds page is a per-vehicle performance overview, with every figure derived from the capital accounts rather than typed in. Every entity keeps double-entry books, so every figure comes from the same ledger.

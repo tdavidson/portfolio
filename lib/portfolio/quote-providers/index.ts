@@ -1,14 +1,16 @@
 import type { PriceFeed } from '../quotes'
 import type { QuoteProvider, QuoteResult, ProviderContext } from './types'
+import { coingeckoProvider, defillamaProvider } from './crypto'
 
 export type { QuoteProvider, QuoteResult, ProviderContext } from './types'
 
 // ---------------------------------------------------------------------------
 // Where quotes come from.
 //
-// NO LIVE VENDOR IS WIRED UP, deliberately. Prices are entered by hand today, which is a
-// perfectly good answer for a handful of positions and costs nothing to run or audit. What
-// exists here is the SEAM: the shape an adapter has to satisfy, and the one place it registers.
+// Listed equities are priced by hand: no equity vendor is wired up, which is a perfectly good
+// answer for a handful of positions and costs nothing to run or audit. Digital assets have two
+// adapters (./crypto.ts): DefiLlama, falling back to CoinGecko. What else exists here is the SEAM:
+// the shape an adapter has to satisfy, and the one place it registers.
 //
 // ADDING A VENDOR is a new file and a line in PROVIDERS below. Nothing else changes — not the
 // schema, not the close, not the valuation. `price_feeds.provider` already stores which adapter
@@ -44,6 +46,8 @@ const manualProvider: QuoteProvider = {
 
 const PROVIDERS: Record<string, QuoteProvider> = {
   manual: manualProvider,
+  defillama: defillamaProvider,
+  coingecko: coingeckoProvider,
   // Register a vendor adapter here. See the note above for the contract.
 }
 

@@ -47,13 +47,20 @@ export function presentationLine(account: Pick<Account, 'code' | 'name' | 'subty
   return { code: account.code, name: account.name }
 }
 
-function section(label: string, tb: TrialBalance, type: AccountType, accounts: Account[] = []): StatementSection {
+/** A holding's investment accounts shown on a line of their own: by holding id, the line's code and name. */
+export type HoldingLines = Record<string, { code: string; name: string }>
+
+/** The investment accounts a holding line gathers: its cost (1100-…), unrealized (1200-…) and FX (1250-…). */
+const HOLDING_LINE_CODES = new Set(['1100', '1200', '1250'])
+
+function section(label: string, tb: TrialBalance, type: AccountType, accounts: Account[] = [], holdingLines?: HoldingLines): StatementSection {
   const byId = new Map(accounts.map(a => [a.id, a]))
   const lines = new Map<string, { code: string; name: string; amount: number }>()
   for (const r0 of tb.rows) {
     if (r0.type !== type) continue
     const acct = byId.get(r0.accountId)
-    const line = acct ? presentationLine(acct, accounts) : { code: r0.code, name: r0.name }
+    const own = acct?.companyId && type === 'asset' && HOLDING_LINE_CODES.has(acct.code.split('-')[0]) ? holdingLines?.[acct.companyId] : undefined
+    const line = own ?? (acct ? presentationLine(acct, accounts) : { code: r0.code, name: r0.name })
     const key = `${line.code}|${line.name}`
     const cur = lines.get(key)
     if (cur) cur.amount = r(cur.amount + r0.balance)
@@ -109,10 +116,13 @@ export function balanceSheet(
      *  management company's members' capital accounts are the only place each member's capital
      *  shows (lib/vehicle-kinds.ts closesToOwnerEquity). */
     itemizeEquity?: boolean
+    /** Holdings whose investment accounts show on a line of their own (digital assets, stablecoins
+     *  held as cash equivalents: lib/crypto-wallets/presentation.ts). Presentation only. */
+    holdingLines?: HoldingLines
   } = {},
 ): BalanceSheet {
   const tb = trialBalance(accounts, postings)
-  const assets = section('Assets', tb, 'asset', accounts)
+  const assets = section('Assets', tb, 'asset', accounts, opts.holdingLines)
   const liabilities = section('Liabilities', tb, 'liability', accounts)
   const label = opts.equityLabel ?? "Partners' capital"
 
@@ -249,6 +259,8 @@ export interface SoiRow {
    *  otherwise unreadable. Absent on ledger-sourced rows, which know no company status. */
   status?: CompanyStatus
   assetType?: string
+  /** Digital assets only: the asset group the holding's tokens are in (the wallet ledger's groups). */
+  assetGroup?: string | null
   /** Digital assets only: what the entity's watched wallets say beside the recorded units. */
   chain?: ChainBalance | null
   shares?: number | null
@@ -329,6 +341,8 @@ export interface ScheduleOfInvestments {
   byIndustry: SoiGroup[]
   byGeography: SoiGroup[]
   byAssetType: SoiGroup[]
+  /** Digital assets by asset group. Present only when a token holding is grouped. */
+  byAssetGroup?: SoiGroup[]
   /** ASC 820 leveling. EMPTY for a wholly private book, where every position is Level 3 and
    *  the breakout would restate the total on a single line. */
   byLevel: SoiGroup[]

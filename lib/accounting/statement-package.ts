@@ -6,16 +6,17 @@
 // export at all. Both callers pass the resolved `group` and the request's search
 // params; everything downstream is identical.
 
+import { loadHoldingLines } from '@/lib/crypto-wallets/presentation'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   trialBalance, balanceSheet, incomeStatement, scheduleOfInvestments,
   changesInPartnersCapital, statementOfCashFlows,
   postingsInPeriod, postingsAsOf, openingCashBalance,
   type TrialBalance, type BalanceSheet, type IncomeStatement,
-  type ScheduleOfInvestments, type ChangesInPartnersCapital, type StatementOfCashFlows,
+  type ScheduleOfInvestments, type ChangesInPartnersCapital, type StatementOfCashFlows, type HoldingLines,
 } from './statements'
 import { loadPostedLedger, loadEntityNames, type SourcedPosting } from './load'
-import { buildSoiPositions, withFundHoldingFigures, withChainBalances, type SoiCompany } from './soi'
+import { buildSoiPositions, withFundHoldingFigures, withChainBalances, withAssetGroups, type SoiCompany } from './soi'
 import { holdersAsOf, walletsForEntity } from '@/lib/portfolio/holding-entities'
 import { walletFromRow, balanceFromRow, type Wallet, type WalletBalance } from '@/lib/portfolio/wallets'
 import { withFairValueLevels, feedFromRow, type PriceFeed, type PriceObservation } from '@/lib/portfolio/quotes'
@@ -115,6 +116,11 @@ export interface LedgerData {
   balances?: WalletBalance[]
   /** Set when the wallet read failed, so the schedule can say the chain column is missing. */
   chainWarning?: string
+  /** Token holdings' asset groups (crypto_tokens → crypto_asset_groups), by holding id, for the
+   *  schedule's digital-asset subtotals. Empty when the fund tracks no wallet ledger. */
+  assetGroups?: Record<string, string>
+  /** Holdings shown on a balance sheet line of their own (lib/crypto-wallets/presentation.ts). */
+  holdingLines?: HoldingLines
   /** Min entryDate across postings — the inception bound for comparison stepping. */
   earliest: string | null
   /** The vehicle's kind, for the words a statement uses (lib/accounting/vocab.ts). Null for a
@@ -132,6 +138,19 @@ export function earliestPostingDate(postings: { entryDate?: string | null }[]): 
   return min
 }
 
+/** A holding's asset group: of the groups its tokens are in, the first by the fund's order. */
+export function assetGroupsByHolding(rows: { company_id: string | null; status?: string | null; crypto_asset_groups?: { name: string; sort_order?: number | null } | null }[]): Record<string, string> {
+  const best = new Map<string, { name: string; order: number }>()
+  for (const r of rows) {
+    const g = r.crypto_asset_groups
+    if (!r.company_id || !g?.name || (r.status && r.status !== 'active')) continue
+    const order = Number(g.sort_order ?? 0)
+    const cur = best.get(r.company_id)
+    if (!cur || order < cur.order || (order === cur.order && g.name < cur.name)) best.set(r.company_id, { name: g.name, order })
+  }
+  return Object.fromEntries(Array.from(best.entries()).map(([k, v]) => [k, v.name]))
+}
+
 /** One DB load, reused across every period window. */
 export async function loadLedgerData(
   admin: SupabaseClient,
@@ -144,6 +163,7 @@ export async function loadLedgerData(
     { data: txns }, { data: companies }, fofRaw,
     { data: feedRows, error: feedsError }, kind,
     { data: walletRows, error: walletsError },
+    { data: groupedTokens },
   ] = await Promise.all([
     loadPostedLedger(admin, fundId, group, undefined, undefined, undefined, booksForBasis(opts.basis ?? 'book')),
     loadEntityNames(admin, fundId, group),
@@ -155,7 +175,11 @@ export async function loadLedgerData(
     loadFofRaw(admin, fundId, group),
     (admin as any).from('price_feeds').select('*').eq('fund_id', fundId),
     vehicleKindByName(admin, fundId, group),
+    // Holding-attached wallets only; a wallet account's tokens are reported through their own holdings.
     (admin as any).from('crypto_wallets').select('*').eq('fund_id', fundId),
+    // A missing table (the wallet ledger migration not pasted yet) reads as no groups.
+    (admin as any).from('crypto_tokens').select('company_id, status, crypto_asset_groups(name, sort_order)')
+      .eq('fund_id', fundId).not('company_id', 'is', null).not('group_id', 'is', null),
   ])
   // The chain column is informational: a failed wallet read must not take the statements, PDF,
   // exports or tax package down with it. Degrade to no column and say so (the close, which gates
@@ -167,7 +191,7 @@ export async function loadLedgerData(
     if (walletsError) throw new Error(`crypto_wallets read failed: ${walletsError.message}`)
     // Tagged to this entity, or untagged: whether an untagged one is this entity's depends on who
     // held the holding on each period's end, so that is decided in computePayload.
-    walletRowsKept = ((walletRows as any[]) ?? []).filter(w => !w.portfolio_group || w.portfolio_group === group)
+    walletRowsKept = ((walletRows as any[]) ?? []).filter(w => w.company_id && (!w.portfolio_group || w.portfolio_group === group))
     // Readings by wallet id, never fund-wide: PostgREST's row cap would silently truncate them.
     if (walletRowsKept.length > 0) {
       // Paged in a stable order, stopping on an EMPTY page: a read past the API row cap would
@@ -212,9 +236,12 @@ export async function loadLedgerData(
     observations = []
     levelWarning = 'Price feeds could not be read, so every position is shown at Level 3.'
   }
+  const holdingLinesMap = await loadHoldingLines(admin, fundId, (companies as any[]) ?? []).catch(() => ({}))
   return {
     accounts, postings, capitalPostings, sourcedPostings, names,
     kind,
+    holdingLines: holdingLinesMap,
+    assetGroups: assetGroupsByHolding((groupedTokens as any[]) ?? []),
     fofRaw,
     feeds, observations, levelWarning,
     walletRows: walletRowsKept, balances, chainWarning,
@@ -289,10 +316,10 @@ export function computePayload(data: LedgerData, period: StatementPeriod): State
     period,
     asOf: period.end,
     trialBalance: trialBalance(data.accounts, cumulative),
-    balanceSheet: balanceSheet(data.accounts, cumulative, { equityLabel: equityLabel(data.kind), asOf: period.end, itemizeEquity: closesToOwnerEquity(data.kind) }),
+    balanceSheet: balanceSheet(data.accounts, cumulative, { equityLabel: equityLabel(data.kind), asOf: period.end, itemizeEquity: closesToOwnerEquity(data.kind), holdingLines: data.holdingLines }),
     incomeStatement: incomeStatement(data.accounts, inPeriod),
     scheduleOfInvestments: {
-      ...scheduleOfInvestments(data.accounts, cumulative, nav, positions, data.companies as SoiCompany[]),
+      ...withAssetGroups(scheduleOfInvestments(data.accounts, cumulative, nav, positions, data.companies as SoiCompany[]), data.assetGroups ?? {}),
       realizedRows,
       ...(data.chainWarning ? { chainWarning: data.chainWarning } : {}),
       ...(data.levelWarning ? { levelWarning: data.levelWarning } : {}),

@@ -35,6 +35,13 @@ export interface ProviderContext {
    * `fund_settings` under the fund DEK, as the Claude and Resend keys already do.
    */
   credentials?: Record<string, unknown>
+  /**
+   * The market date wanted, for a backfill (a period end). Absent: the latest price. A provider that
+   * cannot price a past date returns nothing for it rather than today's price.
+   */
+  asOfDate?: string
+  /** Injectable fetch, so adapters test without a network. */
+  fetchImpl?: (url: string, init?: { headers?: Record<string, string> }) => Promise<{ ok: boolean; status: number; json(): Promise<any> }>
 }
 
 export interface QuoteProvider {

@@ -27,6 +27,7 @@ const NOT_IN_DEMO: Record<string, string> = {
   'getting-started': 'the setup checklist for a new fund — the demo fund is already set up',
   'entities/[id]/documents': 'an entity\'s uploaded governing documents — the demo fund has none to show',
   'updates': 'admin only',
+  'wallets': 'wallet accounts read live chain history; the demo dataset has no wallets to show',
   'diligence/analytics': 'admin only',
   'settings/memo-agent/defaults': 'admin only',
   'settings/memo-agent/schemas': 'admin only',

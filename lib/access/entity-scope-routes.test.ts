@@ -21,6 +21,7 @@ const PENDING: Record<string, string> = {
   'api/portal/snapshots/[id]/pdf': 'exempt: the LP portal — an LP’s own data, authenticated as that LP, not a fund member',
   'api/cron/deal-research': 'exempt: a job or webhook acting for the fund, not a member request',
   'api/cron/deals-digest': 'exempt: a job or webhook acting for the fund, not a member request',
+  'api/cron/crypto-wallet-sync': 'exempt: a job acting for the fund, not a member request',
   'api/inbound-email': 'exempt: a job or webhook acting for the fund, not a member request',
   'api/inbound-email/resend': 'exempt: a job or webhook acting for the fund, not a member request',
   'api/lps/snapshots': 'exempt: GET lists fund-wide snapshot headers (name, date); their rows are lp_investments, scoped where read; writes are admin-only',

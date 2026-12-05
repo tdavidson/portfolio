@@ -353,6 +353,25 @@ export const ROUTE_DOMAINS: Record<string, RouteAccess> = {
   // any recorded mark. Per-entity parts are scoped in the handler (lib/portfolio/holding-route.ts).
   'api/companies/[id]/price-feed': { domain: 'portfolio', feature: 'investments' },
   'api/companies/[id]/wallets': { domain: 'portfolio', feature: 'investments' },
+  // Wallet accounts and their ledger (lib/crypto-wallets): each wallet belongs to one entity and the
+  // service scopes every row to the caller's entities; token mappings and groups are fund-wide and
+  // need write on every entity. Phase 1 writes no books, so these sit with the holdings they report.
+  'api/crypto/wallets': { domain: 'portfolio', feature: 'investments' },
+  'api/crypto/wallets/[id]/sync': { domain: 'portfolio', feature: 'investments' },
+  'api/crypto/wallets/[id]/import': { domain: 'portfolio', feature: 'investments' },
+  'api/crypto/wallets/[id]/statement': { domain: 'portfolio', feature: 'investments' },
+  'api/crypto/wallets/[id]/verify': { domain: 'portfolio', feature: 'investments' },
+  'api/crypto/ledger': { domain: 'portfolio', feature: 'investments' },
+  'api/crypto/tokens': { domain: 'portfolio', feature: 'investments' },
+  'api/crypto/groups': { domain: 'portfolio', feature: 'investments' },
+  'api/crypto/composition': { domain: 'portfolio', feature: 'investments' },
+  'api/crypto/posting': { domain: 'portfolio', feature: 'investments' },
+  'api/crypto/cutover': { domain: 'portfolio', feature: 'investments' },
+  'api/crypto/prices': { domain: 'portfolio', feature: 'investments' },
+  // An exchange account's API secret, like the history key below: admins.
+  'api/crypto/wallets/[id]/credentials': { domain: 'admin' },
+  // The history provider's API key: an integration key, like the others in Settings.
+  'api/crypto/settings': { domain: 'admin' },
   'api/companies/[id]/summary': { domain: 'portfolio' },
   // Company Updates: the durable, searchable projection of portfolio-reporting email. Reads are the
   // company timeline, one update, one artifact's text/original file, portfolio search, and coverage
@@ -707,6 +726,7 @@ export const UNGATED_ROUTES: Record<string, string> = {
 
   // Service-triggered: shared CRON_SECRET, fail-closed if unset.
   'api/cron/affinity-sync': 'Cron: CRON_SECRET.',
+  'api/cron/crypto-wallet-sync': 'Cron: CRON_SECRET.',
   'api/cron/fee-periods': 'Cron: CRON_SECRET.',
   'api/cron/recurring-entries': 'Cron: CRON_SECRET.',
   'api/cron/deal-research': 'Cron: CRON_SECRET.',
