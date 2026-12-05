@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { resolveQuotes } from './quote-providers'
+import { resolveQuotes, type ProviderContext } from './quote-providers'
 import { feedActiveOn, type PriceFeed } from './quotes'
 
 // ---------------------------------------------------------------------------
@@ -41,6 +41,9 @@ export function feedFromRow(f: any): PriceFeed {
     activeUntil: f.active_until,
     restrictionUntil: f.restriction_until,
     restrictionDiscount: f.restriction_discount == null ? null : Number(f.restriction_discount),
+    chain: f.chain ?? null,
+    contractAddress: f.contract_address ?? null,
+    providerId: f.provider_id ?? null,
   }
 }
 
@@ -54,6 +57,8 @@ export async function syncFundQuotes(
   admin: SupabaseClient,
   fundId: string,
   today: string,
+  /** A backfill: price these feeds (default: every syncable one) on a past date, such as a period end. */
+  opts: { asOfDate?: string; feedIds?: string[]; fetchImpl?: ProviderContext['fetchImpl'] } = {},
 ): Promise<SyncResult> {
   const result: SyncResult = { fundId, fetched: 0, stored: 0, errors: [] }
 
@@ -65,10 +70,11 @@ export async function syncFundQuotes(
   const feeds = rows.map(feedFromRow)
   const providerByFeed = new Map<string, string>(rows.map(f => [f.id as string, (f.provider ?? 'manual') as string]))
 
-  const due = syncableFeeds(feeds, providerByFeed, today)
+  const on = opts.asOfDate ?? today
+  const due = syncableFeeds(feeds, providerByFeed, on).filter(f => !opts.feedIds || opts.feedIds.includes(f.id))
   if (due.length === 0) return result
 
-  const { quotes, errors } = await resolveQuotes(due, { fundId }, providerByFeed)
+  const { quotes, errors } = await resolveQuotes(due, { fundId, asOfDate: opts.asOfDate, fetchImpl: opts.fetchImpl }, providerByFeed)
   result.errors.push(...errors)
   result.fetched = quotes.length
 

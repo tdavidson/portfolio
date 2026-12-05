@@ -261,6 +261,7 @@ function soiSheet(payloads: StatementPayload[]): XLSX.WorkSheet {
   group('By industry', soi.byIndustry)
   group('By geography', soi.byGeography)
   group('By asset type', soi.byAssetType)
+  group('Digital assets by group', soi.byAssetGroup ?? [])
   return sheet(rows, [30, 18, 14, ...valueCols.map(() => 16), 16])
 }
 

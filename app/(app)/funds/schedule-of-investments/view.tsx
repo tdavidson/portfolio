@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
 import { Loader2, AlertTriangle, Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useCurrency, formatCurrencyPrice, formatSharePrice } from '@/components/currency-context'
@@ -22,6 +22,8 @@ interface SoiRow {
   companyId?: string
   industry?: string | null
   assetType?: string
+  /** Digital assets only: the asset group the holding's tokens are in. */
+  assetGroup?: string | null
   shares?: number | null
   sharePrice?: number | null
   moic?: number | null
@@ -56,6 +58,8 @@ interface Soi {
   byIndustry: SoiGroup[]
   byGeography: SoiGroup[]
   byAssetType: SoiGroup[]
+  /** Digital assets by asset group; present only when a token holding is grouped. */
+  byAssetGroup?: SoiGroup[]
   /** Empty for a wholly private book, where every position is Level 3. */
   byLevel: SoiGroup[]
 }
@@ -254,35 +258,58 @@ export function ScheduleOfInvestmentsView() {
             </tr>
           </thead>
           <tbody>
-            {rs.map((r, i) => (
-              <tr key={r.name + i} className="border-b last:border-b-0 hover:bg-muted/20">
-                <td className="px-3 py-2">
-                  {nameCell(r)}
-                  {/* A per-company tie-out is only possible once the company has its own
-                      accounts. The aggregate line can't tell you which position is off. */}
-                  {r.tiesOut === false && (
-                    <span className="ml-1.5 text-[10px] uppercase tracking-wider px-1 py-0.5 rounded bg-warning/15 text-warning">off ledger</span>
-                  )}
-                </td>
-                <td className="px-3 py-2 text-xs text-muted-foreground">{r.industry ?? '—'}</td>
-                <td className="px-3 py-2 text-xs text-muted-foreground">{r.assetType ?? '—'}</td>
-                {showLevel && (
-                  <td className="px-3 py-2 text-xs text-muted-foreground tabular-nums">{r.valuationLevel ?? 3}</td>
+            {/* Tokens are listed under their asset group, each group with its subtotal, when the
+                fund has grouped them (the Wallets page's asset groups). */}
+            {(isCrypto && (soi.byAssetGroup?.length ?? 0) > 0
+              ? soi.byAssetGroup!.map(g => [g, rs.filter(r => (r.assetGroup ?? 'Ungrouped') === g.name)] as const)
+              : [[null, rs] as const]
+            ).map(([g, grs]) => (
+              <Fragment key={g?.name ?? 'all'}>
+                {g && (
+                  <tr className="border-b bg-muted/20">
+                    <td className="px-3 py-1.5 text-xs font-medium text-muted-foreground" colSpan={(showLevel ? 9 : 8) + 2}>{g.name}</td>
+                  </tr>
                 )}
-                <td className="px-3 py-2 text-right tabular-nums text-xs">{num(r.shares)}</td>
-                {isCrypto && (
-                  <td className="px-3 py-2 text-right tabular-nums text-xs">
-                    {!r.chain ? <span className="text-muted-foreground">—</span>
-                      : r.chain.agrees ? <span className="text-muted-foreground" title={`Read ${r.chain.asOf}`}>agrees</span>
-                      : <span className="text-sm text-warning" title={`Chain ${num(r.chain.observedUnits, 4)}, read ${r.chain.asOf}`}>{r.chain.delta > 0 ? '+' : '−'}{num(Math.abs(r.chain.delta), 4)}</span>}
+                {grs.map((r, i) => (
+                <tr key={r.name + i} className="border-b last:border-b-0 hover:bg-muted/20">
+                  <td className="px-3 py-2">
+                    {nameCell(r)}
+                    {/* A per-company tie-out is only possible once the company has its own
+                        accounts. The aggregate line can't tell you which position is off. */}
+                    {r.tiesOut === false && (
+                      <span className="ml-1.5 text-[10px] uppercase tracking-wider px-1 py-0.5 rounded bg-warning/15 text-warning">off ledger</span>
+                    )}
                   </td>
+                  <td className="px-3 py-2 text-xs text-muted-foreground">{r.industry ?? '—'}</td>
+                  <td className="px-3 py-2 text-xs text-muted-foreground">{r.assetType ?? '—'}</td>
+                  {showLevel && (
+                    <td className="px-3 py-2 text-xs text-muted-foreground tabular-nums">{r.valuationLevel ?? 3}</td>
+                  )}
+                  <td className="px-3 py-2 text-right tabular-nums text-xs">{num(r.shares)}</td>
+                  {isCrypto && (
+                    <td className="px-3 py-2 text-right tabular-nums text-xs">
+                      {!r.chain ? <span className="text-muted-foreground">—</span>
+                        : r.chain.agrees ? <span className="text-muted-foreground" title={`Read ${r.chain.asOf}`}>agrees</span>
+                        : <span className="text-sm text-warning" title={`Chain ${num(r.chain.observedUnits, 4)}, read ${r.chain.asOf}`}>{r.chain.delta > 0 ? '+' : '−'}{num(Math.abs(r.chain.delta), 4)}</span>}
+                    </td>
+                  )}
+                  <td className="px-3 py-2 text-right tabular-nums text-xs">{r.sharePrice == null ? '—' : formatSharePrice(r.sharePrice, currency)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{fmt(r.cost)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{fmt(r.fairValue)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums text-xs text-muted-foreground">{r.moic == null ? '—' : `${r.moic.toFixed(2)}×`}</td>
+                  <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">{pct(r.pctOfNetAssets)}</td>
+                </tr>
+                ))}
+                {g && (
+                  <tr className="border-b bg-muted/10 text-xs">
+                    <td className="px-3 py-1.5 font-medium" colSpan={(showLevel ? 6 : 5) + 1}>Total {g.name}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums font-medium">{fmt(g.cost)}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums font-medium">{fmt(g.fairValue)}</td>
+                    <td />
+                    <td className="px-3 py-1.5 text-right tabular-nums text-muted-foreground">{pct(g.pctOfNetAssets)}</td>
+                  </tr>
                 )}
-                <td className="px-3 py-2 text-right tabular-nums text-xs">{r.sharePrice == null ? '—' : formatSharePrice(r.sharePrice, currency)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{fmt(r.cost)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{fmt(r.fairValue)}</td>
-                <td className="px-3 py-2 text-right tabular-nums text-xs text-muted-foreground">{r.moic == null ? '—' : `${r.moic.toFixed(2)}×`}</td>
-                <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">{pct(r.pctOfNetAssets)}</td>
-              </tr>
+              </Fragment>
             ))}
           </tbody>
           <tfoot>
@@ -311,6 +338,7 @@ export function ScheduleOfInvestmentsView() {
         <div className="grid gap-4 md:grid-cols-2">
           {soi.byIndustry.length > 0 && groupTable('By industry', soi.byIndustry)}
           {soi.byAssetType.length > 0 && groupTable('By asset type', soi.byAssetType)}
+          {(soi.byAssetGroup?.length ?? 0) > 0 && groupTable('Digital assets by group', soi.byAssetGroup!)}
           {soi.byGeography.length > 0 && groupTable('By geography', soi.byGeography)}
           {/* ASC 820. Present only once a position is priced by something other than judgement. */}
           {(soi.byLevel?.length ?? 0) > 0 && groupTable('By fair value level', soi.byLevel)}

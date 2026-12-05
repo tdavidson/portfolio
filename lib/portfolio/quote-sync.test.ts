@@ -52,3 +52,10 @@ describe('provider registry', () => {
     expect(providerFor('a-vendor-we-dropped').name).toBe('manual')
   })
 })
+
+describe('token price providers', () => {
+  it('registers DefiLlama and CoinGecko', () => {
+    expect(PROVIDER_NAMES).toEqual(expect.arrayContaining(['defillama', 'coingecko']))
+    expect(providerFor('defillama').name).toBe('defillama')
+  })
+})

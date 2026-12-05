@@ -77,7 +77,7 @@ export function helpTopic(raw: unknown): HelpTopic {
   if ((HELP_TOPICS as readonly string[]).includes(t)) return t as HelpTopic
   const alias: [RegExp, HelpTopic][] = [
     [/checklist|sign ?off|maker|checker/, 'checklists'],
-    [/wallet|token|crypto|chain|onchain|zerion|bitcoin|composition/, 'wallets'],
+    [/wallet|token|crypto|chain|onchain|zerion|bitcoin|composition|gemini|cutover/, 'wallets'],
     [/who am i|whoami|signed in|logged in|access|permission|my role|credential|api key|refus|denied/, 'access'],
     [/starter|template|common|example|gallery/, 'starters'],
     [/view/, 'views'],
@@ -273,18 +273,23 @@ export function buildHelp(input: HelpInput): HelpResult {
       break
     }
     case 'wallets': {
-      lines.push('A wallet account is an on-chain address or an exchange account held by one entity, kept like a bank account: every movement of every token in or out, read from the chain or imported from a CSV. Nothing here posts to the books yet.')
+      lines.push('A wallet account is an on-chain address or an exchange account held by one entity, kept like a bank account: every movement of every token in or out, read from the chain, an exchange or a CSV. Classified movements post to the books as holding transactions.')
       lines.push(...bullet([
-        'Add a wallet with its entity, chain and address (a public, watch-only address; never a key). EVM and Solana history comes from Zerion, which needs an API key an admin saves on the Wallets page; Bitcoin needs none; an exchange account is filled from a CSV export.',
+        'Add a wallet with its entity, chain and address (a public, watch-only address; never a key). EVM and Solana history comes from Zerion, which needs an API key an admin saves on the Wallets page; Bitcoin needs none; a Gemini account reads through a read-only (Auditor) API key an admin saves; any other exchange is filled from a CSV export.',
         'Sync reads the history. A long one is read over several syncs, each carrying on where the last stopped. With daily sync on, new movements arrive every day.',
         'Each movement is classified (buy, sell, swap, between own wallets, transfer, income, fee, other). Likely spam, such as a look-alike address or worthless dust from a stranger, is set aside as ignored and can be restored.',
         'Each token maps to the holding it is reported under, and to one of the fund\'s asset groups. Several tokens can share one holding. A locked or LP position can be carried at its total value only.',
-        'Composition shows the token portfolio on a date by token, group, holding, wallet or chain, using what each wallet last reported.',
-        'In the app, all of this is on the Wallets page under Portfolio.',
+        'Posting: review what each on-chain transaction would write, pick, and post. A buy is a purchase paid in cash, a sell an exit with its basis from the fund\'s lot method, a swap an exit and a purchase settled in kind, income is income in kind, a payment in tokens for a holding is an investment paid in tokens, and gas is capitalised into what was acquired or written off. Unposting takes a whole transaction back off the books.',
+        'Prices: each token holding gets a price feed (DefiLlama, with CoinGecko as the fallback) priced at the end of each day in UTC. The daily job stores yesterday\'s prices; any date can be fetched for a period end. The close books marks from them like any quoted holding, and warns when wallet movements in the period are not posted or the books\' units differ from the wallets\'.',
+        'Cutover: an entity that carried its tokens as one lump holding moves to one holding per token on a date. The lump\'s cost is transferred to each token holding by value, each is marked to its value that day, and the movements on or before the date are covered by that opening position.',
+        'The schedule of investments lists digital assets under their asset groups with subtotals. Composition values the ledger\'s units at the daily price, or the wallet\'s own last reading where there is none.',
+        'In the app, all of this is on the Wallets page under Portfolio (the Books tab holds prices and the cutover).',
       ]))
       forAssistant = 'crypto_wallets lists wallets; crypto_wallet_save adds or changes one; crypto_wallet_sync reads its history; crypto_wallet_import_csv imports a CSV; ' +
-        'crypto_wallet_ledger reads the ledger and crypto_wallet_classify classifies or ignores rows; crypto_tokens and crypto_token_update map tokens to holdings and groups; ' +
-        'crypto_asset_groups and crypto_asset_group_save manage groups; crypto_composition reports composition; crypto_wallet_settings (admins) saves the history key.'
+        'crypto_wallet_ledger reads the ledger and crypto_wallet_classify classifies, values or ignores rows; crypto_tokens and crypto_token_update map tokens to holdings and groups; ' +
+        'crypto_asset_groups and crypto_asset_group_save manage groups; crypto_composition reports composition; crypto_wallet_settings (admins) saves the history key. ' +
+        'crypto_wallet_post_preview then crypto_wallet_post post rows to the books, crypto_wallet_unpost takes them back; crypto_token_prices sets up price feeds and fetches a date; ' +
+        'crypto_cutover_preview then crypto_cutover move an entity from a lump holding (crypto_cutover_undo, admins, undoes it); crypto_wallet_credentials (admins) saves a Gemini key.'
       break
     }
     case 'funds': {

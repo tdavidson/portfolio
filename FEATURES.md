@@ -104,11 +104,15 @@ Two charts sit above the tables and follow the same filters. **Fair value and co
 
 ### Wallets
 
-Token positions are kept per wallet, like bank accounts. Each entity can have any number of wallet accounts: on-chain addresses (any EVM chain, Solana or Bitcoin) and exchange accounts. Each wallet keeps a ledger of every token movement in or out. History is read from Zerion for EVM and Solana (an API key an admin saves on the page), from a public explorer for Bitcoin, and from a CSV for exchanges and anything else. With daily sync on, new movements arrive each day.
+Token positions are kept per wallet, like bank accounts. Each entity can have any number of wallet accounts: on-chain addresses (any EVM chain, Solana or Bitcoin) and exchange accounts. Each wallet keeps a ledger of every token movement in or out. History is read from Zerion for EVM and Solana (an API key an admin saves on the page), from a public explorer for Bitcoin, from Gemini through a read-only API key, and from a CSV for other exchanges and anything else. With daily sync on, new movements arrive each day.
 
 Movements are classified as buy, sell, swap, between own wallets, transfer, income, fee or other. Likely spam (look-alike addresses, provider-flagged junk, zero-value transfers, dust from strangers) is set aside and can be restored.
 
-Each token maps to the holding it is reported under, and several tokens can share one. Each token also belongs to one of the fund's own asset groups (Majors, DeFi, Stablecoins, whatever the fund uses). A locked, staked or LP position can be carried at its total value. **Composition** shows the token portfolio on a date by token, group, holding, wallet or chain. The chain's own reading of each wallet sits beside the ledger's sum so a gap shows. Posting the ledger to the books comes in a later release.
+Each token maps to the holding it is reported under, and several tokens can share one. Each token also belongs to one of the fund's own asset groups (Majors, DeFi, Stablecoins, whatever the fund uses). A locked, staked or LP position can be carried at its total value. **Composition** shows the token portfolio on a date by token, group, holding, wallet or chain. The chain's own reading of each wallet sits beside the ledger's sum so a gap shows.
+
+**Posting** turns classified movements into the holding transactions the books already understand, after a review of what each on-chain transaction would write: purchases, exits with cost basis from the fund's lot method, swaps settled in kind, staking and airdrop income in kind, investments paid in tokens, and gas capitalised or written off. Each books its journal entry; unposting takes a transaction back.
+
+**Daily token prices** come from DefiLlama, with CoinGecko as the fallback, priced at the end of each day in UTC. Token holdings are marked from them at the close like any quoted holding, and the close warns when wallet movements are not posted or units disagree. A fund moving from one lump token holding to one holding per token does it with a **cutover** on a date: cost transferred by value, each holding marked to its value that day, and earlier movements covered by that opening position. The schedule of investments lists digital assets under their asset groups with subtotals.
 
 ## Funds
 

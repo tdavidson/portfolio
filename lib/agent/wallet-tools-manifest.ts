@@ -15,6 +15,14 @@
 //   crypto_asset_group_save     → create, rename or remove an asset group
 //   crypto_composition          → what the token portfolio is made of, by token, group, holding, wallet or chain
 //   crypto_wallet_settings      → whether a history key is set; save or clear it (admins)
+//   crypto_wallet_post_preview  → what posting rows would write to the books, and what stops each transaction
+//   crypto_wallet_post          → post classified rows to the books (holding transactions and their entries)
+//   crypto_wallet_unpost        → take posted rows back off the books
+//   crypto_token_prices         → set up token holdings' price feeds; fetch prices for a date
+//   crypto_cutover_preview      → what moving an entity from a lump holding to per-token holdings would write
+//   crypto_cutover              → apply that cutover
+//   crypto_cutover_undo         → undo an entity's cutover (admins)
+//   crypto_wallet_credentials   → save or remove a Gemini account's read-only API key (admins)
 
 import type { AgentToolMeta } from '@/lib/accounting/agent-tools-manifest'
 import { CLASSIFICATIONS, ONCHAIN_CHAINS, TOKEN_STATUSES, TOKEN_VALUATIONS, WALLET_KINDS, WALLET_PROVIDERS } from '@/lib/crypto-wallets/types'
@@ -43,7 +51,8 @@ export const WALLET_TOOL_MANIFEST: AgentToolMeta[] = [
     description:
       'Add a wallet account, or change one (pass id). A new wallet needs vehicle (the entity whose wallet it is), chain and address. ' +
       `On-chain chains: ${ONCHAIN_CHAINS.join(', ')} (evm = one address across every EVM chain). An exchange account has kind exchange, ` +
-      'the exchange\'s name as chain and an account name or number as address, and imports its history from CSV. The provider ' +
+      'the exchange\'s name as chain and an account name or number as address, and imports its history from CSV; a Gemini account ' +
+      '(chain gemini, provider gemini) reads it through a read-only API key instead (crypto_wallet_credentials). The provider ' +
       'defaults to zerion for EVM and Solana, bitcoin for Bitcoin and csv for exchanges. history_from limits how far back history is ' +
       'read. active: false switches a wallet off (its ledger stays). Wallet addresses are public, but say back only what the person gave.',
     scope: 'write',
@@ -127,6 +136,9 @@ export const WALLET_TOOL_MANIFEST: AgentToolMeta[] = [
         classification: { type: 'string', enum: [...CLASSIFICATIONS] },
         status: { type: 'string', enum: ['unmatched', 'ignored'] },
         note: { type: 'string' },
+        value_usd: { type: ['number', 'null'], description: 'Correct the row\'s dollar value before posting (null clears it).' },
+        pays_for_company_id: { type: ['string', 'null'], description: 'transfer_external out: the holding this payment bought (an investment paid in tokens).' },
+        income_kind: { type: ['string', 'null'], enum: ['staking', 'airdrop', 'other', null], description: 'income: what produced it (staking by default).' },
       },
     },
   },
@@ -186,8 +198,9 @@ export const WALLET_TOOL_MANIFEST: AgentToolMeta[] = [
     name: 'crypto_composition',
     description:
       'What the token portfolio is made of on a date, by token, asset group (default), holding, wallet or chain: each line\'s USD ' +
-      'value and share of the total. Values are what the chain data provider reported on the wallet\'s last reading on or before ' +
-      'the date; tokens it could not value are listed under unvalued.',
+      'value and share of the total. A token is valued at the ledger\'s units times its holding\'s stored daily price on the date ' +
+      '(crypto_token_prices); with no price that day, at what the wallet last reported on or before it. Tokens with neither are ' +
+      'listed under unvalued; valuedBy counts positions priced each way.',
     scope: 'read',
     ...BASE,
     inputSchema: {
@@ -209,5 +222,124 @@ export const WALLET_TOOL_MANIFEST: AgentToolMeta[] = [
       type: 'object', additionalProperties: false,
       properties: { zerion_api_key: { type: 'string', description: 'Omit to only read the status.' } },
     },
+  },
+  {
+    name: 'crypto_wallet_post_preview',
+    description:
+      'What posting ledger rows would write to the books, without writing anything. Rows post one on-chain transaction at a ' +
+      'time: a buy is a purchase of the token\'s holding paid in cash; a sell an exit for cash (cost basis from the fund\'s lot ' +
+      'method); a swap exits what left and buys what arrived, settled in kind through 1360 (securities received); income is income ' +
+      'in kind (staking, airdrop); a transfer_external out paying for a holding is an investment paid in tokens; a move between the ' +
+      'entity\'s own wallets writes nothing; gas is capitalised into what the transaction acquired, otherwise written off. Each ' +
+      'transaction that cannot post says why (not classified, token not mapped, no dollar value, before the cutover).',
+    scope: 'write',
+    ...BASE,
+    runsDirectly: true,
+    inputSchema: { type: 'object', additionalProperties: false, properties: {
+        ids: { type: 'array', items: { type: 'string' }, description: 'Ledger row ids (up to 2000). The other rows of the same on-chain transactions come with them.' },
+        wallet_id: { ...WALLET_ID, description: 'Or every waiting row of one wallet (with from and to).' },
+        from: DATE,
+        to: DATE,
+    } },
+  },
+  {
+    name: 'crypto_wallet_post',
+    description:
+      'Post classified ledger rows to the books, as crypto_wallet_post_preview describes: each becomes the holding transactions ' +
+      'it implies, each booking its journal entry like a hand-recorded transaction. A transaction posts whole or not at all. ' +
+      'Returns how many posted and, for each that did not, why. Preview first and say what will be written.',
+    scope: 'write',
+    ...BASE,
+    inputSchema: { type: 'object', additionalProperties: false, properties: {
+        ids: { type: 'array', items: { type: 'string' }, description: 'Ledger row ids (up to 2000). The other rows of the same on-chain transactions come with them.' },
+        wallet_id: { ...WALLET_ID, description: 'Or every waiting row of one wallet (with from and to).' },
+        from: DATE,
+        to: DATE,
+    } },
+  },
+  {
+    name: 'crypto_wallet_unpost',
+    description:
+      'Take posted ledger rows back off the books: deletes the holding transactions they produced (each retracting its journal ' +
+      'entry; a closed period refuses) and returns the rows to unmatched so they can be corrected and posted again. The whole ' +
+      'on-chain transaction comes back together.',
+    scope: 'write',
+    ...BASE,
+    inputSchema: { type: 'object', additionalProperties: false, properties: {
+        ids: { type: 'array', items: { type: 'string' }, description: 'Ledger row ids (up to 2000). The other rows of the same on-chain transactions come with them.' },
+        wallet_id: { ...WALLET_ID, description: 'Or every waiting row of one wallet (with from and to).' },
+        from: DATE,
+        to: DATE,
+    } },
+  },
+  {
+    name: 'crypto_token_prices',
+    description:
+      'Daily token prices. setup_feeds: give every holding a token is mapped to a price feed (DefiLlama, with CoinGecko for what ' +
+      'it cannot price), unless it already has one; dry_run shows which would be created. date: fetch and store the price for that ' +
+      'date (the end of that day in UTC) for every token feed, for a period end or a cutover date. The daily worker stores ' +
+      'yesterday\'s prices by itself once feeds exist; the close books quote marks from them as for any quoted holding.',
+    scope: 'write',
+    ...BASE,
+    inputSchema: { type: 'object', additionalProperties: false, properties: {
+      setup_feeds: { type: 'boolean' },
+      dry_run: { type: 'boolean', description: 'With setup_feeds: only show which feeds would be created.' },
+      date: DATE,
+    } },
+  },
+  {
+    name: 'crypto_cutover_preview',
+    description:
+      'What moving an entity from one lump token holding to one holding per token on a date would write, without writing: the ' +
+      'units each token holding holds on the date (from the ledger), its value (units × the stored price, the wallet\'s own ' +
+      'valuation, or a value you give), the share of the lump\'s cost each takes (by value), the lump\'s marks to reverse, how ' +
+      'many ledger rows the opening position covers, and anything that stops it. Also returns the entity\'s existing cutover.',
+    scope: 'write',
+    ...BASE,
+    runsDirectly: true,
+    inputSchema: { type: 'object', additionalProperties: false, required: ['vehicle', 'date'], properties: {
+      vehicle: { type: 'string', description: 'The entity.' },
+      date: DATE,
+      source_company_id: { type: 'string', description: 'The lump holding the cost comes from (omit for an entity starting fresh).' },
+      values: { type: 'object', additionalProperties: { type: 'number' }, description: 'Dollar values by holding id, for holdings with no price on the date.' },
+      keep_source_marks: { type: 'boolean', description: 'Leave the lump\'s marks in place.' },
+    } },
+  },
+  {
+    name: 'crypto_cutover',
+    description:
+      'Apply the cutover crypto_cutover_preview describes: cost transfers from the lump to each token holding (no cash, no gain), ' +
+      'a mark of each to its value on the date, the lump\'s marks reversed, and the ledger rows on or before the date marked as ' +
+      'covered by the opening position. Refused while the preview lists a problem. One per entity.',
+    scope: 'write',
+    ...BASE,
+    inputSchema: { type: 'object', additionalProperties: false, required: ['vehicle', 'date'], properties: {
+      vehicle: { type: 'string' },
+      date: DATE,
+      source_company_id: { type: 'string' },
+      values: { type: 'object', additionalProperties: { type: 'number' } },
+      keep_source_marks: { type: 'boolean' },
+    } },
+  },
+  {
+    name: 'crypto_cutover_undo',
+    description: 'Undo an entity\'s cutover: voids its cost transfers, removes its marks and returns the covered rows to unmatched. Admins only.',
+    scope: 'write',
+    ...BASE,
+    inputSchema: { type: 'object', additionalProperties: false, required: ['vehicle'], properties: { vehicle: { type: 'string' } } },
+  },
+  {
+    name: 'crypto_wallet_credentials',
+    description:
+      'Save a Gemini exchange account\'s read-only API key and secret (an Auditor key, which cannot trade or withdraw), or remove ' +
+      'them with empty strings. Admins only. Stored encrypted, apart from the wallet. Saving switches the account\'s daily sync on. ' +
+      'Prefer the Wallets page over pasting a secret into a chat.',
+    scope: 'write',
+    domain: 'portfolio',
+    accessDomain: 'admin',
+    runsDirectly: true,
+    inputSchema: { type: 'object', additionalProperties: false, required: ['wallet_id'], properties: {
+      wallet_id: WALLET_ID, api_key: { type: 'string' }, api_secret: { type: 'string' },
+    } },
   },
 ]

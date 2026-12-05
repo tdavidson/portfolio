@@ -7,6 +7,10 @@ import {
   composition, importWalletCsv, listGroups, listLedger, listTokens, listWallets, saveGroup, saveWallet, saveWalletSettings,
   syncWallet, updateLedgerRows, updateToken, walletSettings,
 } from '@/lib/crypto-wallets/service'
+import { saveWalletCredentials } from '@/lib/crypto-wallets/service'
+import { postLedgerRows, previewPosting, unpostLedgerRows } from '@/lib/crypto-wallets/posting'
+import { applyTokenCutover, previewTokenCutover, undoTokenCutover } from '@/lib/crypto-wallets/cutover'
+import { ensureTokenFeeds, priceTokensOn } from '@/lib/crypto-wallets/prices'
 import { unwrap } from '@/lib/service-outcome'
 
 export const WALLET_HANDLERS: Record<string, AgentToolHandler> = {
@@ -53,4 +57,27 @@ export const WALLET_HANDLERS: Record<string, AgentToolHandler> = {
     if (input?.zerion_api_key === undefined) return unwrap(await walletSettings(ctx.admin, actor))
     return unwrap(await saveWalletSettings(ctx.admin, actor, { zerion_api_key: input.zerion_api_key }))
   },
+  crypto_wallet_post_preview: async (ctx, input) => {
+    const r = unwrap(await previewPosting(ctx.admin, await walletActorForTool(ctx.admin, ctx), input ?? {}))
+    return { ...r, next: r.ready > 0 ? `${r.ready} transaction(s) ready. Say what they will write, then post them with crypto_wallet_post.` : 'Nothing is ready to post. Fix what each blocked transaction says first.' }
+  },
+  crypto_wallet_post: async (ctx, input) =>
+    unwrap(await postLedgerRows(ctx.admin, await walletActorForTool(ctx.admin, ctx), input ?? {})),
+  crypto_wallet_unpost: async (ctx, input) =>
+    unwrap(await unpostLedgerRows(ctx.admin, await walletActorForTool(ctx.admin, ctx), input ?? {})),
+  crypto_token_prices: async (ctx, input) => {
+    const actor = await walletActorForTool(ctx.admin, ctx)
+    const out: Record<string, unknown> = {}
+    if (input?.setup_feeds) out.feeds = unwrap(await ensureTokenFeeds(ctx.admin, actor, { dry_run: input?.dry_run === true })).feeds
+    if (input?.date || !input?.setup_feeds) out.prices = unwrap(await priceTokensOn(ctx.admin, actor, { date: input?.date }))
+    return out
+  },
+  crypto_cutover_preview: async (ctx, input) =>
+    unwrap(await previewTokenCutover(ctx.admin, await walletActorForTool(ctx.admin, ctx), input ?? {})),
+  crypto_cutover: async (ctx, input) =>
+    unwrap(await applyTokenCutover(ctx.admin, await walletActorForTool(ctx.admin, ctx), input ?? {})),
+  crypto_cutover_undo: async (ctx, input) =>
+    unwrap(await undoTokenCutover(ctx.admin, await walletActorForTool(ctx.admin, ctx), input ?? {})),
+  crypto_wallet_credentials: async (ctx, input) =>
+    unwrap(await saveWalletCredentials(ctx.admin, await walletActorForTool(ctx.admin, ctx), input ?? {})),
 }

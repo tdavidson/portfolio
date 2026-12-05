@@ -249,6 +249,8 @@ export interface SoiRow {
    *  otherwise unreadable. Absent on ledger-sourced rows, which know no company status. */
   status?: CompanyStatus
   assetType?: string
+  /** Digital assets only: the asset group the holding's tokens are in (the wallet ledger's groups). */
+  assetGroup?: string | null
   /** Digital assets only: what the entity's watched wallets say beside the recorded units. */
   chain?: ChainBalance | null
   shares?: number | null
@@ -329,6 +331,8 @@ export interface ScheduleOfInvestments {
   byIndustry: SoiGroup[]
   byGeography: SoiGroup[]
   byAssetType: SoiGroup[]
+  /** Digital assets by asset group. Present only when a token holding is grouped. */
+  byAssetGroup?: SoiGroup[]
   /** ASC 820 leveling. EMPTY for a wholly private book, where every position is Level 3 and
    *  the breakout would restate the total on a single line. */
   byLevel: SoiGroup[]

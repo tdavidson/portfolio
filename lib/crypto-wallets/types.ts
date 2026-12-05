@@ -8,7 +8,7 @@
 // See supabase/migrations/20261205120000_crypto_wallet_ledger.sql.
 
 /** Where a wallet's history comes from. */
-export const WALLET_PROVIDERS = ['zerion', 'bitcoin', 'csv', 'manual'] as const
+export const WALLET_PROVIDERS = ['zerion', 'bitcoin', 'csv', 'manual', 'gemini'] as const
 export type WalletProvider = typeof WALLET_PROVIDERS[number]
 
 export const WALLET_KINDS = ['onchain', 'exchange'] as const

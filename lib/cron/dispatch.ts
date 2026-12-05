@@ -106,7 +106,9 @@ export const GATES: Gate[] = [
     // Only funds with an on-chain wallet account set to sync its history (lib/crypto-wallets).
     worker: 'crypto-wallet-sync',
     daily: true,
-    due: admin => exists(admin.from('crypto_wallets').select('id').eq('active', true).eq('sync_enabled', true).eq('kind', 'onchain').in('provider', ['zerion', 'bitcoin']).is('company_id', null).limit(1)),
+    // Wallet history, and the daily token prices for holdings priced by a token provider.
+    due: async admin => (await exists(admin.from('crypto_wallets').select('id').eq('active', true).eq('sync_enabled', true).in('provider', ['zerion', 'bitcoin', 'gemini']).is('company_id', null).limit(1)))
+      || exists(admin.from('price_feeds').select('id').in('provider', ['defillama', 'coingecko']).limit(1)),
   },
   {
     // Weekly: Mondays (UTC) only, for funds that screen inbound deals.

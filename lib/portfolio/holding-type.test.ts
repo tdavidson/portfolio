@@ -67,6 +67,9 @@ const ALLOWLIST = new Map<string, string>([
   ['lib/portfolio/cost-transfer.ts', 'by-id name lookup of the two holdings in a cost transfer; cost moves between holdings of any kind'],
   ['lib/accounting/escrow-exit-review.ts', 'by-id name lookup for exits with escrow; an exit from a fund or crypto holding is reviewed the same way'],
   ['lib/vehicles.ts', 'vehicle rollups cover every holding a vehicle owns, funds included'],
+  ['lib/crypto-wallets/posting.ts', 'by-id name lookup of the holdings tokens map to; a token can belong to a company holding as well as a crypto one'],
+  ['lib/crypto-wallets/cutover.ts', 'by-id name lookup of the lump and token holdings; the lump is often a company-type holding'],
+  ['lib/crypto-wallets/close-check.ts', 'by-id name lookup of the holdings tokens map to, for the close warning'],
   ['lib/accounting/holdings-firm.ts', 'the firm-wide schedule of investments reports every holding an entity owns, fund and crypto holdings included, sectioned by type'],
   ['app/api/settings/route.ts', 'fund deletion must remove every holding, fund holdings included'],
 ])

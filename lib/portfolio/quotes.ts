@@ -29,6 +29,10 @@ export interface PriceFeed {
   activeUntil?: string | null
   restrictionUntil?: string | null
   restrictionDiscount?: number | null
+  /** A token's network and contract, and the provider's own id for it (digital assets). */
+  chain?: string | null
+  contractAddress?: string | null
+  providerId?: string | null
 }
 
 export interface PriceObservation {
@@ -368,6 +372,9 @@ export function feedFromRow(f: any): PriceFeed {
     activeUntil: f.active_until ?? null,
     restrictionUntil: f.restriction_until ?? null,
     restrictionDiscount: f.restriction_discount == null ? null : Number(f.restriction_discount),
+    chain: f.chain ?? null,
+    contractAddress: f.contract_address ?? null,
+    providerId: f.provider_id ?? null,
   }
 }
 
