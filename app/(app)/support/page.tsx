@@ -895,7 +895,9 @@ export default function SupportPage() {
             can compare with an earlier date. The <em>Token composition</em> starter view puts the same figures into a custom view.
           </p>
           <p className="text-muted-foreground">
-            The <strong>Books</strong> tab sets up daily token prices (DefiLlama, with CoinGecko as the fallback) and the
+            The <strong>Books</strong> tab sets up token prices (DefiLlama, with CoinGecko as the fallback), stored on the schedule
+            you choose and fetched for any date on demand. A stored price books nothing: <strong>Book marks for a date</strong> reviews
+            every token holding&rsquo;s unrealized gain or loss and books the ones you pick. The same tab runs the
             <strong> cutover</strong>: an entity that carried its tokens as one lump holding moves to one holding per token on a date,
             by cost transfer, with each token marked to its price that day. After that, <strong>Post</strong> on the Ledger tab turns
             classified movements into holding transactions and their journal entries, after a review of what each would write. The

@@ -131,9 +131,10 @@ Ranked by how often each blocks a chat- or script-driven workflow, not by count.
 | Token composition (by custodian, compared with an earlier date; token_positions dataset for views) | `crypto/composition` | match | `crypto_composition`, `query_portfolio` (`token_positions`) | |
 | Wallet statement for a period | `crypto/wallets/[id]/statement` | match | `crypto_wallet_statement` | |
 | Wallet account proof of control | `crypto/wallets/[id]/verify` | match | `crypto_wallet_verify` | |
-| History provider key, digital assets balance sheet line | `crypto/settings` | match | `crypto_wallet_settings` | |
+| History provider key, digital assets balance sheet line, token price schedule | `crypto/settings` | match | `crypto_wallet_settings` | |
 | Post wallet rows to the books: preview, post, unpost | `crypto/posting` | match | `crypto_wallet_post_preview`, `crypto_wallet_post`, `crypto_wallet_unpost` | |
 | Token price feeds and prices for a date | `crypto/prices` | match | `crypto_token_prices` | |
+| Book token marks for a date (review, pick, book) | `crypto/marks` | match | `crypto_token_marks_preview`, `crypto_token_marks_book` | |
 | Cutover from a lump holding: preview, apply, undo | `crypto/cutover` | match | `crypto_cutover_preview`, `crypto_cutover`, `crypto_cutover_undo` | |
 | Exchange API key (Gemini) | `crypto/wallets/[id]/credentials` | match | `crypto_wallet_credentials` | |
 | A company's recent interactions; the interactions log | `companies/[id]/interactions`, `interactions (GET)` | gap | - | |

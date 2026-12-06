@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useFeatureVisibility } from '@/components/feature-visibility-context'
 import { formatCurrencyPrice } from '@/components/currency-context'
+import { CADENCE_LABEL, WEEKDAYS } from '@/lib/crypto-wallets/cadence'
 
 interface Wallet {
   id: string; vehicle: string | null; kind: string; chain: string; address: string; label: string | null
@@ -55,6 +56,11 @@ interface Composition {
   compareTo: string | null; priorTotalValueUsd: number | null
 }
 interface Entity { id: string; name: string; active?: boolean }
+interface MarkLine {
+  companyId: string; holding: string; vehicle: string; symbol: string | null; units: number | null; price: number | null; quoteDate: string | null
+  ledgerCarrying: number | null; value: number | null; delta: number | null; problem: string | null
+}
+interface MarkPreview { date: string; lines: MarkLine[]; toBook: number }
 interface Holding { id: string; name: string; holdingType: string }
 
 const CHAINS = ['evm', 'ethereum', 'base', 'arbitrum', 'optimism', 'polygon', 'avalanche', 'binance-smart-chain', 'solana', 'bitcoin']
@@ -1167,6 +1173,41 @@ function BooksTab({ entities, say }: { entities: Entity[]; say: Say }) {
   const [form, setForm] = useState({ vehicle: '', date: '', source: '' })
   const [values, setValues] = useState<Record<string, string>>({})
   const [plan, setPlan] = useState<CutoverPlan | null>(null)
+  const [schedule, setSchedule] = useState<{ cadence: string; weekday: number } | null>(null)
+  const [markDate, setMarkDate] = useState(() => new Date(Date.now() - 86_400_000).toISOString().slice(0, 10))
+  const [marks, setMarks] = useState<MarkPreview | null>(null)
+  const [skip, setSkip] = useState<Set<string>>(new Set())
+
+  useEffect(() => {
+    // Admins only: the settings route refuses anyone else, and the schedule stays hidden.
+    call<{ priceCadence?: string; priceWeekday?: number }>('/api/crypto/settings')
+      .then(r => setSchedule({ cadence: r.priceCadence ?? 'daily', weekday: r.priceWeekday ?? 5 }))
+      .catch(() => setSchedule(null))
+  }, [])
+  async function saveSchedule(next: { cadence: string; weekday: number }) {
+    setBusy('schedule')
+    try {
+      const r = await call<{ priceCadence: string; priceWeekday: number }>('/api/crypto/settings', { method: 'POST', body: JSON.stringify({ price_cadence: next.cadence, price_weekday: next.weekday }) })
+      setSchedule({ cadence: r.priceCadence, weekday: r.priceWeekday })
+      say('Price schedule saved.')
+    } catch (e) { say(null, (e as Error).message) } finally { setBusy(null) }
+  }
+  async function previewMarks() {
+    setBusy('marks')
+    try { setMarks(await call<MarkPreview>(`/api/crypto/marks?date=${markDate}`)); setSkip(new Set()) }
+    catch (e) { say(null, (e as Error).message) } finally { setBusy(null) }
+  }
+  async function bookMarks() {
+    if (!marks) return
+    const picks = marks.lines.filter(l => l.delta !== null && !skip.has(`${l.companyId}|${l.vehicle}`)).map(l => ({ company_id: l.companyId, vehicle: l.vehicle }))
+    if (picks.length === 0) return
+    setBusy('book')
+    try {
+      const r = await call<{ booked: unknown[]; skipped: { holding: string; vehicle: string; reason: string }[] }>('/api/crypto/marks', { method: 'POST', body: JSON.stringify({ date: marks.date, picks }) })
+      say(`${r.booked.length} mark${r.booked.length === 1 ? '' : 's'} booked for ${marks.date}.`, r.skipped.length ? r.skipped.map(x => `${x.holding} (${x.vehicle}): ${x.reason}`).join(' ') : null)
+      setMarks(null)
+    } catch (e) { say(null, (e as Error).message) } finally { setBusy(null) }
+  }
 
   const loadFeeds = useCallback(async () => {
     try { setFeeds((await call<{ feeds: FeedPlan[] }>('/api/crypto/prices')).feeds) } catch (e) { say(null, (e as Error).message) }
@@ -1223,9 +1264,9 @@ function BooksTab({ entities, say }: { entities: Entity[]; say: Say }) {
   return (
     <section className="space-y-6">
       <div className="space-y-3">
-        <h2 className="text-base font-medium">Daily token prices</h2>
+        <h2 className="text-base font-medium">Token prices</h2>
         <p className="text-sm text-muted-foreground max-w-3xl">
-          Each holding a token is mapped to is priced like a quoted holding: one price feed, a price stored every day (the end of the day in UTC, from DefiLlama, or CoinGecko where DefiLlama has none), and marks booked from it at the close.
+          Each holding a token is mapped to is priced like a quoted holding: one price feed and stored prices (the end of the day in UTC, from DefiLlama, or CoinGecko where DefiLlama has none). A stored price changes nothing on the books; a mark, booked below after review, records the unrealized gain or loss.
         </p>
         {feeds === null ? <Spinner text="Loading…" /> : feeds.length === 0 ? (
           <p className="text-sm text-muted-foreground">No token is mapped to a holding yet. Map tokens on the Tokens tab first.</p>
@@ -1265,6 +1306,86 @@ function BooksTab({ entities, say }: { entities: Entity[]; say: Say }) {
             {busy === 'fetch' && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />}Fetch
           </Button>
         </div>
+        {schedule && (
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="space-y-1">
+              <Label className="text-xs">Store prices automatically</Label>
+              <select value={schedule.cadence} disabled={busy === 'schedule'} onChange={e => void saveSchedule({ ...schedule, cadence: e.target.value })} className={SELECT}>
+                {Object.entries(CADENCE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+            </div>
+            {schedule.cadence === 'weekly' && (
+              <div className="space-y-1">
+                <Label className="text-xs">On</Label>
+                <select value={schedule.weekday} disabled={busy === 'schedule'} onChange={e => void saveSchedule({ ...schedule, weekday: Number(e.target.value) })} className={SELECT}>
+                  {WEEKDAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}
+                </select>
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground pb-2">Fetch above works any time, whatever the schedule.</p>
+          </div>
+        )}
+      </div>
+
+      <div className="space-y-3">
+        <h2 className="text-base font-medium">Book marks for a date</h2>
+        <p className="text-sm text-muted-foreground max-w-3xl">
+          For each token holding of each entity past its cutover: the units it holds, the stored price on or before the date, and the unrealized gain or loss that brings the books to that value. Untick any to leave, then book. Each mark is its own transaction and journal entry, and the close asks for these at period end.
+        </p>
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="space-y-1">
+            <Label className="text-xs">Date</Label>
+            <Input type="date" value={markDate} onChange={e => { setMarks(null); setMarkDate(e.target.value) }} className="h-9" />
+          </div>
+          <Button size="sm" variant="outline" className="h-9" disabled={!markDate || busy === 'marks'} onClick={() => void previewMarks()}>
+            {busy === 'marks' && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />}Review marks
+          </Button>
+        </div>
+        {marks && (marks.lines.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No entity is past its cutover on {marks.date}, or none holds a token holding yet.</p>
+        ) : (
+          <>
+            <div className="border rounded-card overflow-x-auto max-w-5xl">
+              <table className="w-full text-sm whitespace-nowrap">
+                <thead><tr className="border-b bg-muted/50">
+                  <th className="px-3 py-2" />
+                  <th className="text-left px-3 py-2 font-medium">Holding</th>
+                  <th className="text-left px-3 py-2 font-medium">Entity</th>
+                  <th className="text-right px-3 py-2 font-medium">Units</th>
+                  <th className="text-right px-3 py-2 font-medium">Price</th>
+                  <th className="text-right px-3 py-2 font-medium">On the books</th>
+                  <th className="text-right px-3 py-2 font-medium">Value</th>
+                  <th className="text-right px-3 py-2 font-medium">Gain (loss)</th>
+                </tr></thead>
+                <tbody>
+                  {marks.lines.map(l => {
+                    const k = `${l.companyId}|${l.vehicle}`
+                    return (
+                      <Fragment key={k}>
+                        <tr className={`border-b ${l.delta === null ? 'text-muted-foreground' : ''}`}>
+                          <td className="px-3 py-2">
+                            {l.delta !== null && <input type="checkbox" aria-label={`Book ${l.holding}`} checked={!skip.has(k)} onChange={e => setSkip(s0 => { const n = new Set(s0); if (e.target.checked) n.delete(k); else n.add(k); return n })} />}
+                          </td>
+                          <td className="px-3 py-2">{l.holding}{l.symbol && <span className="ml-1 text-xs text-muted-foreground">{l.symbol}</span>}</td>
+                          <td className="px-3 py-2">{l.vehicle}</td>
+                          <td className="px-3 py-2 text-right tabular-nums">{l.units === null ? '—' : l.units.toLocaleString('en-US', { maximumFractionDigits: 8 })}</td>
+                          <td className="px-3 py-2 text-right tabular-nums" title={l.quoteDate ? `Price of ${l.quoteDate}` : undefined}>{l.price === null ? '—' : formatCurrencyPrice(l.price, 'USD')}</td>
+                          <td className="px-3 py-2 text-right tabular-nums">{usd(l.ledgerCarrying)}</td>
+                          <td className="px-3 py-2 text-right tabular-nums">{usd(l.value)}</td>
+                          <td className="px-3 py-2 text-right tabular-nums">{usd(l.delta)}</td>
+                        </tr>
+                        {l.problem && <tr className="border-b"><td /><td colSpan={7} className="px-3 py-1 text-xs text-muted-foreground whitespace-normal">{l.problem}</td></tr>}
+                      </Fragment>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <Button size="sm" className="h-9" disabled={busy === 'book' || marks.lines.filter(l => l.delta !== null && !skip.has(`${l.companyId}|${l.vehicle}`)).length === 0} onClick={() => void bookMarks()}>
+              {busy === 'book' && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />}Book {marks.lines.filter(l => l.delta !== null && !skip.has(`${l.companyId}|${l.vehicle}`)).length} mark(s)
+            </Button>
+          </>
+        ))}
       </div>
 
       <div className="space-y-3">

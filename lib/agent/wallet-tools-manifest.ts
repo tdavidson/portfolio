@@ -21,6 +21,8 @@
 //   crypto_wallet_post          → post classified rows to the books (holding transactions and their entries)
 //   crypto_wallet_unpost        → take posted rows back off the books
 //   crypto_token_prices         → set up token holdings' price feeds; fetch prices for a date
+//   crypto_token_marks_preview  → the mark each token holding owes on a date (books nothing)
+//   crypto_token_marks_book     → book the marks picked for a date
 //   crypto_cutover_preview      → what moving an entity from a lump holding to per-token holdings would write
 //   crypto_cutover              → apply that cutover
 //   crypto_cutover_undo         → undo an entity's cutover (admins)
@@ -249,8 +251,8 @@ export const WALLET_TOOL_MANIFEST: AgentToolMeta[] = [
     name: 'crypto_wallet_settings',
     description:
       'Whether a wallet history key (Zerion, for EVM chains and Solana) is set, and where from (settings or the deployment\'s ' +
-      'ZERION_API_KEY), and whether the balance sheet shows digital assets as their own line. Pass zerion_api_key to save a key, ' +
-      'or an empty string to clear it, and digital_assets_line (true or false) to set the line (admins only). Prefer the ' +
+      'ZERION_API_KEY), whether the balance sheet shows digital assets as their own line, and the token price schedule. Pass zerion_api_key to save a key, ' +
+      'or an empty string to clear it, digital_assets_line (true or false) to set the line, and price_cadence / price_weekday for the price schedule (admins only). Prefer the ' +
       'deployment variable or the Wallets page over pasting a key into a chat.',
     scope: 'write',
     domain: 'portfolio',
@@ -260,6 +262,8 @@ export const WALLET_TOOL_MANIFEST: AgentToolMeta[] = [
       type: 'object', additionalProperties: false,
       properties: {
         zerion_api_key: { type: 'string', description: 'Omit to leave the key as it is.' },
+        price_cadence: { type: 'string', enum: ['on_demand', 'daily', 'weekly', 'month_end', 'quarter_end', 'year_end'], description: 'How often the daily tick stores token prices. Prices only; marks are booked with crypto_token_marks_book.' },
+        price_weekday: { type: 'number', description: 'For weekly: 0 (Sunday) to 6 (Saturday).' },
         digital_assets_line: { type: 'boolean', description: 'true: the balance sheet shows digital-asset holdings (cost and unrealized) as one "Digital assets, at fair value" line instead of inside investments.' },
       },
     },
@@ -319,7 +323,7 @@ export const WALLET_TOOL_MANIFEST: AgentToolMeta[] = [
       'Daily token prices. setup_feeds: give every holding a token is mapped to a price feed (DefiLlama, with CoinGecko for what ' +
       'it cannot price), unless it already has one; dry_run shows which would be created. date: fetch and store the price for that ' +
       'date (the end of that day in UTC) for every token feed, for a period end or a cutover date. The daily worker stores ' +
-      'yesterday\'s prices by itself once feeds exist; the close books quote marks from them as for any quoted holding.',
+      'yesterday\'s prices by itself once feeds exist; stored prices book nothing: book marks with crypto_token_marks_book (the close asks for them at period end).',
     scope: 'write',
     ...BASE,
     inputSchema: { type: 'object', additionalProperties: false, properties: {
@@ -327,6 +331,34 @@ export const WALLET_TOOL_MANIFEST: AgentToolMeta[] = [
       dry_run: { type: 'boolean', description: 'With setup_feeds: only show which feeds would be created.' },
       date: DATE,
     } },
+  },
+  {
+    name: 'crypto_token_marks_preview',
+    description:
+      'The mark each token holding owes on a date, per entity past its cutover, without booking: units held, the stored price on ' +
+      'or before the date, what the books carry, the value, and the unrealized gain or loss (delta) a mark would book. A stored ' +
+      'price changes nothing on the books; a mark does. Lines with nothing to book say why (no price, already at value, a later ' +
+      'mark). Then book the ones the person picks with crypto_token_marks_book.',
+    scope: 'read',
+    ...BASE,
+    inputSchema: { type: 'object', additionalProperties: false, properties: { date: DATE } },
+  },
+  {
+    name: 'crypto_token_marks_book',
+    description:
+      'Book token holdings\' marks for a date: each an unrealized gain or loss (a valuation change on the holding and its journal ' +
+      'entry), as on a quoted holding\'s page. Pass picks ([{ company_id, vehicle }] from crypto_token_marks_preview) or all: true ' +
+      'for every mark owed. One refused (a closed period, a later mark) does not stop the rest; skipped lists why.',
+    scope: 'write',
+    ...BASE,
+    inputSchema: {
+      type: 'object', additionalProperties: false, required: ['date'],
+      properties: {
+        date: DATE,
+        picks: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['company_id', 'vehicle'], properties: { company_id: { type: 'string' }, vehicle: { type: 'string' } } } },
+        all: { type: 'boolean' },
+      },
+    },
   },
   {
     name: 'crypto_cutover_preview',
