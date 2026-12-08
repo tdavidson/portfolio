@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import puppeteer from 'puppeteer-core'
 import JSZip from 'jszip'
-import { getChromeConfig, buildReportHtml, computeRow, computeTotals, runPool, type InvestmentRow } from '@/lib/lp-report-pdf'
+import { launchBrowser, buildReportHtml, computeRow, computeTotals, runPool, type InvestmentRow } from '@/lib/lp-report-pdf'
 import { displayFontOf } from '@/lib/theme'
 import { buildLiveReportCards } from '@/lib/lp-report-cards'
 import { renderReportCardsZip } from '@/lib/lp-report-cards-zip'
@@ -223,13 +222,7 @@ export async function POST(req: NextRequest) {
   }
 
   // --- Launch browser and generate PDFs concurrently ---
-  const chrome = await getChromeConfig()
-  const browser = await puppeteer.launch({
-    args: chrome.args,
-    defaultViewport: { width: 1024, height: 1400 },
-    executablePath: chrome.executablePath,
-    headless: true,
-  })
+  const browser = await launchBrowser()
 
   const safeSnapshotName = (snapshotName || 'Report').replace(/[^a-zA-Z0-9 _-]/g, '').trim()
 
