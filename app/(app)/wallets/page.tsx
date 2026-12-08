@@ -6,6 +6,7 @@
 // Posting turns classified movements into holding transactions (lib/crypto-wallets/posting.ts);
 // the Books tab sets up daily token prices and the cutover from a lump holding.
 
+import Link from 'next/link'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, Check, Loader2, Plus, RefreshCw, Upload, Lock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -14,7 +15,7 @@ import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useFeatureVisibility } from '@/components/feature-visibility-context'
 import { formatCurrencyPrice } from '@/components/currency-context'
-import { CADENCE_LABEL, WEEKDAYS } from '@/lib/crypto-wallets/cadence'
+import { CADENCE_LABEL, ENTRY_MODE_LABEL, WEEKDAYS } from '@/lib/crypto-wallets/cadence'
 
 interface Wallet {
   id: string; vehicle: string | null; kind: string; chain: string; address: string; label: string | null
@@ -61,6 +62,12 @@ interface MarkLine {
   ledgerCarrying: number | null; value: number | null; delta: number | null; problem: string | null
 }
 interface MarkPreview { date: string; lines: MarkLine[]; toBook: number }
+interface StageResult {
+  date: string
+  status: 'draft' | 'posted'
+  movements: { posted: number; transactions: number; notReady: number; problems: string[] }
+  marks: { booked: number; skipped: number; problems: string[] }
+}
 interface Holding { id: string; name: string; holdingType: string }
 
 const CHAINS = ['evm', 'ethereum', 'base', 'arbitrum', 'optimism', 'polygon', 'avalanche', 'binance-smart-chain', 'solana', 'bitcoin']
@@ -1173,23 +1180,34 @@ function BooksTab({ entities, say }: { entities: Entity[]; say: Say }) {
   const [form, setForm] = useState({ vehicle: '', date: '', source: '' })
   const [values, setValues] = useState<Record<string, string>>({})
   const [plan, setPlan] = useState<CutoverPlan | null>(null)
-  const [schedule, setSchedule] = useState<{ cadence: string; weekday: number } | null>(null)
+  const [schedule, setSchedule] = useState<{ cadence: string; weekday: number; mode: string } | null>(null)
+  const [stageDate, setStageDate] = useState(() => new Date(Date.now() - 86_400_000).toISOString().slice(0, 10))
+  const [stageMode, setStageMode] = useState<'draft' | 'post'>('draft')
+  const [staged, setStaged] = useState<StageResult | null>(null)
   const [markDate, setMarkDate] = useState(() => new Date(Date.now() - 86_400_000).toISOString().slice(0, 10))
   const [marks, setMarks] = useState<MarkPreview | null>(null)
   const [skip, setSkip] = useState<Set<string>>(new Set())
 
   useEffect(() => {
     // Admins only: the settings route refuses anyone else, and the schedule stays hidden.
-    call<{ priceCadence?: string; priceWeekday?: number }>('/api/crypto/settings')
-      .then(r => setSchedule({ cadence: r.priceCadence ?? 'daily', weekday: r.priceWeekday ?? 5 }))
+    call<{ priceCadence?: string; priceWeekday?: number; entryMode?: string }>('/api/crypto/settings')
+      .then(r => setSchedule({ cadence: r.priceCadence ?? 'daily', weekday: r.priceWeekday ?? 5, mode: r.entryMode ?? 'draft' }))
       .catch(() => setSchedule(null))
   }, [])
-  async function saveSchedule(next: { cadence: string; weekday: number }) {
+  async function saveSchedule(next: { cadence: string; weekday: number; mode: string }) {
     setBusy('schedule')
     try {
-      const r = await call<{ priceCadence: string; priceWeekday: number }>('/api/crypto/settings', { method: 'POST', body: JSON.stringify({ price_cadence: next.cadence, price_weekday: next.weekday }) })
-      setSchedule({ cadence: r.priceCadence, weekday: r.priceWeekday })
-      say('Price schedule saved.')
+      const r = await call<{ priceCadence: string; priceWeekday: number; entryMode: string }>('/api/crypto/settings', { method: 'POST', body: JSON.stringify({ price_cadence: next.cadence, price_weekday: next.weekday, entry_mode: next.mode }) })
+      setSchedule({ cadence: r.priceCadence, weekday: r.priceWeekday, mode: r.entryMode })
+      say('Schedule saved.')
+    } catch (e) { say(null, (e as Error).message) } finally { setBusy(null) }
+  }
+  async function stageNow() {
+    setBusy('stage')
+    try {
+      const r = await call<StageResult>('/api/crypto/stage', { method: 'POST', body: JSON.stringify({ date: stageDate, status: stageMode, fetch_prices: true }) })
+      setStaged(r)
+      say(`${r.status === 'draft' ? 'Staged' : 'Posted'} ${r.movements.transactions} holding transaction${r.movements.transactions === 1 ? '' : 's'} and ${r.marks.booked} mark${r.marks.booked === 1 ? '' : 's'} for ${r.date}.`)
     } catch (e) { say(null, (e as Error).message) } finally { setBusy(null) }
   }
   async function previewMarks() {
@@ -1309,7 +1327,7 @@ function BooksTab({ entities, say }: { entities: Entity[]; say: Say }) {
         {schedule && (
           <div className="flex flex-wrap items-end gap-2">
             <div className="space-y-1">
-              <Label className="text-xs">Store prices automatically</Label>
+              <Label className="text-xs">Price tokens automatically</Label>
               <select value={schedule.cadence} disabled={busy === 'schedule'} onChange={e => void saveSchedule({ ...schedule, cadence: e.target.value })} className={SELECT}>
                 {Object.entries(CADENCE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
@@ -1322,7 +1340,51 @@ function BooksTab({ entities, say }: { entities: Entity[]; say: Say }) {
                 </select>
               </div>
             )}
-            <p className="text-xs text-muted-foreground pb-2">Fetch above works any time, whatever the schedule.</p>
+            {schedule.cadence !== 'on_demand' && (
+              <div className="space-y-1">
+                <Label className="text-xs">On each pricing day</Label>
+                <select value={schedule.mode} disabled={busy === 'schedule'} onChange={e => void saveSchedule({ ...schedule, mode: e.target.value })} className={SELECT}>
+                  {Object.entries(ENTRY_MODE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                </select>
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground pb-2">
+              {schedule.cadence === 'on_demand' || schedule.mode === 'off'
+                ? 'Fetch above works any time, whatever the schedule.'
+                : `Each pricing day books the wallets' classified movements up to that day and every token holding's mark at its price${schedule.mode === 'draft' ? ', as draft journal entries to review and post' : ''}.`}
+            </p>
+          </div>
+        )}
+      </div>
+
+      <div className="space-y-3">
+        <h2 className="text-base font-medium">Book entries for a date</h2>
+        <p className="text-sm text-muted-foreground max-w-3xl">
+          What a pricing day does, for any date: fetches that day&rsquo;s prices, books every classified wallet movement up to the date as holding transactions, then each token holding&rsquo;s mark at the price. Staged entries wait in the journal as drafts to post. A newer staged mark replaces an earlier draft mark from the same month, so one mark per holding waits; month-end marks stay for the close.
+        </p>
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="space-y-1">
+            <Label className="text-xs">Date</Label>
+            <Input type="date" value={stageDate} onChange={e => setStageDate(e.target.value)} className="h-9" />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Entries</Label>
+            <select value={stageMode} onChange={e => setStageMode(e.target.value as 'draft' | 'post')} className={SELECT}>
+              <option value="draft">Stage as drafts</option>
+              <option value="post">Post</option>
+            </select>
+          </div>
+          <Button size="sm" className="h-9" disabled={!stageDate || busy === 'stage'} onClick={() => void stageNow()}>
+            {busy === 'stage' && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />}Book entries
+          </Button>
+          {staged?.status === 'draft' && (staged.movements.transactions > 0 || staged.marks.booked > 0) && (
+            <Link href="/funds/journal" className="text-sm underline pb-2">Review drafts in the journal</Link>
+          )}
+        </div>
+        {staged && (staged.movements.notReady > 0 || staged.movements.problems.length > 0 || staged.marks.problems.length > 0) && (
+          <div className="text-sm text-muted-foreground space-y-1">
+            {staged.movements.notReady > 0 && <p>{staged.movements.notReady} wallet transaction{staged.movements.notReady === 1 ? ' is' : 's are'} not ready to book (classify or map them on the Ledger tab).</p>}
+            {[...staged.movements.problems, ...staged.marks.problems].slice(0, 8).map((p, i) => <p key={i}>{p}</p>)}
           </div>
         )}
       </div>
@@ -1330,7 +1392,7 @@ function BooksTab({ entities, say }: { entities: Entity[]; say: Say }) {
       <div className="space-y-3">
         <h2 className="text-base font-medium">Book marks for a date</h2>
         <p className="text-sm text-muted-foreground max-w-3xl">
-          For each token holding of each entity past its cutover: the units it holds, the stored price on or before the date, and the unrealized gain or loss that brings the books to that value. Untick any to leave, then book. Each mark is its own transaction and journal entry, and the close asks for these at period end.
+          For each token holding of each entity past its cutover: the units it holds, the stored price on or before the date, and the unrealized gain or loss that brings the books to that value. Untick any to leave, then book. Each mark is its own transaction and journal entry, posted at once. The schedule above books these by itself on each pricing day; use this to book a date by hand.
         </p>
         <div className="flex flex-wrap items-end gap-2">
           <div className="space-y-1">

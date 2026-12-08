@@ -497,11 +497,13 @@ The Wallets page keeps each on-chain address or exchange account as a ledger of 
 - **Anything else:** a CSV import of the account's history.
 - **Prices:** DefiLlama, with CoinGecko as the fallback; neither needs a key (`COINGECKO_API_KEY`, a
   demo key, raises CoinGecko's limits). The daily tick stores
-  prices on the fund's schedule (daily by default), only once a fund has token price feeds.
+  prices on the fund's schedule (daily by default), only once a fund has token price feeds, and on
+  each pricing day books that day's wallet movements and token marks as draft journal entries (or
+  posts them, or neither, as the fund chooses).
 
 The tables come from the migrations `20261205120000_crypto_wallet_ledger.sql`,
 `20261205180000_crypto_wallet_posting.sql`, `20261206090000_crypto_wallet_presentation.sql` and
-`20261206160000_crypto_price_cadence.sql`, applied
+`20261206160000_crypto_price_cadence.sql` and `20261208160000_crypto_entry_mode.sql`, applied
 in that order.
 
 ### Optional: Google Drive

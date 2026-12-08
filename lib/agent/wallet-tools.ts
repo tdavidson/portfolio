@@ -13,6 +13,7 @@ import { applyTokenCutover, previewTokenCutover, undoTokenCutover } from '@/lib/
 import { ensureTokenFeeds, priceTokensOn } from '@/lib/crypto-wallets/prices'
 import { walletStatement } from '@/lib/crypto-wallets/statement'
 import { bookTokenMarks, previewTokenMarks } from '@/lib/crypto-wallets/marks'
+import { stageEntries } from '@/lib/crypto-wallets/stage'
 import { unwrap } from '@/lib/service-outcome'
 
 export const WALLET_HANDLERS: Record<string, AgentToolHandler> = {
@@ -49,6 +50,15 @@ export const WALLET_HANDLERS: Record<string, AgentToolHandler> = {
   },
   crypto_token_marks_book: async (ctx, input) =>
     unwrap(await bookTokenMarks(ctx.admin, await walletActorForTool(ctx.admin, ctx), input ?? {})),
+  crypto_stage_entries: async (ctx, input) => {
+    const r = unwrap(await stageEntries(ctx.admin, await walletActorForTool(ctx.admin, ctx), input ?? {}, { deadline: Date.now() + 270_000 }))
+    return {
+      ...r,
+      next: r.status === 'draft' && (r.movements.transactions > 0 || r.marks.booked > 0)
+        ? 'The entries are drafts in the journal. Show them (list_journal), then post the ones the person approves with post_drafts.'
+        : 'Done.',
+    }
+  },
   crypto_wallet_verify: async (ctx, input) =>
     unwrap(await verifyWallet(ctx.admin, await walletActorForTool(ctx.admin, ctx), input ?? {})),
   crypto_wallet_statement: async (ctx, input) =>
@@ -66,11 +76,11 @@ export const WALLET_HANDLERS: Record<string, AgentToolHandler> = {
     unwrap(await composition(ctx.admin, await walletActorForTool(ctx.admin, ctx), { as_of: input?.as_of, by: input?.by, compare_to: input?.compare_to })),
   crypto_wallet_settings: async (ctx, input) => {
     const actor = await walletActorForTool(ctx.admin, ctx)
-    if (input?.zerion_api_key === undefined && input?.digital_assets_line === undefined && input?.price_cadence === undefined && input?.price_weekday === undefined) {
+    if (input?.zerion_api_key === undefined && input?.digital_assets_line === undefined && input?.price_cadence === undefined && input?.price_weekday === undefined && input?.entry_mode === undefined) {
       return unwrap(await walletSettings(ctx.admin, actor))
     }
     return unwrap(await saveWalletSettings(ctx.admin, actor, {
-      zerion_api_key: input.zerion_api_key, digital_assets_line: input.digital_assets_line, price_cadence: input.price_cadence, price_weekday: input.price_weekday,
+      zerion_api_key: input.zerion_api_key, digital_assets_line: input.digital_assets_line, price_cadence: input.price_cadence, price_weekday: input.price_weekday, entry_mode: input.entry_mode,
     }))
   },
   crypto_wallet_post_preview: async (ctx, input) => {

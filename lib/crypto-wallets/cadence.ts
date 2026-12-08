@@ -35,3 +35,21 @@ export function cadenceDue(cadence: PriceCadence, weekday: number | null | undef
     case 'year_end': return monthEnd && d.getUTCMonth() === 11
   }
 }
+
+// What a pricing day does with the books (fund_settings.token_entry_mode). On each day the schedule
+// prices, the run also books the wallets' classified movements up to that day and every token
+// holding's mark at that day's price (stage.ts): staged as draft journal entries for a person to
+// post (the default), posted straight away, or not at all (prices only).
+export const ENTRY_MODES = ['draft', 'post', 'off'] as const
+export type EntryMode = (typeof ENTRY_MODES)[number]
+
+export const ENTRY_MODE_LABEL: Record<EntryMode, string> = {
+  draft: 'Stage entries for review',
+  post: 'Post entries automatically',
+  off: 'Store prices only',
+}
+
+/** Read a stored mode, defaulting to staging drafts. */
+export function parseEntryMode(v: unknown): EntryMode {
+  return (ENTRY_MODES as readonly unknown[]).includes(v) ? (v as EntryMode) : 'draft'
+}

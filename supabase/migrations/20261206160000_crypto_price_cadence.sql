@@ -1,6 +1,6 @@
 -- How often the daily tick stores token prices for a fund: only on demand, every day, weekly on a
--- chosen weekday (0 = Sunday), or at each month, quarter or year end. Prices are only stored;
--- marks are booked after review. Prices can be fetched for any date on demand whatever the setting.
+-- chosen weekday (0 = Sunday), or at each month, quarter or year end. What each pricing day
+-- books is token_entry_mode (20261208160000). Prices can be fetched for any date whatever the setting.
 --
 -- Paste after the other wallet migrations. Idempotent: safe to paste again.
 

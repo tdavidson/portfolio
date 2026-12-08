@@ -369,6 +369,7 @@ export const ROUTE_DOMAINS: Record<string, RouteAccess> = {
   'api/crypto/cutover': { domain: 'portfolio', feature: 'investments' },
   'api/crypto/prices': { domain: 'portfolio', feature: 'investments' },
   'api/crypto/marks': { domain: 'portfolio', feature: 'investments' },
+  'api/crypto/stage': { domain: 'portfolio', feature: 'investments' },
   // An exchange account's API secret, like the history key below: admins.
   'api/crypto/wallets/[id]/credentials': { domain: 'admin' },
   // The history provider's API key: an integration key, like the others in Settings.

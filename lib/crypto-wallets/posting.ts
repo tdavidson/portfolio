@@ -181,7 +181,8 @@ function txnRow(actor: WalletActor, vehicle: string, date: string, line: PlanLin
 }
 
 /** Post every ready transaction in the selection; report the ones that could not post and why. */
-export async function postLedgerRows(admin: Admin, actor: WalletActor, sel: PostingSelection): Promise<Outcome<PostingResult>> {
+/** opts.status 'draft' records the holding transactions and stages their entries in the journal for a person to post. */
+export async function postLedgerRows(admin: Admin, actor: WalletActor, sel: PostingSelection, opts: { status?: 'posted' | 'draft' } = {}): Promise<Outcome<PostingResult>> {
   const loaded = await load(admin, actor, sel, ['unmatched'])
   if (!loaded.ok) return loaded
   const groups = plan(loaded.value).filter(g => g.problem !== 'Nothing here is waiting to be posted.')
@@ -223,7 +224,7 @@ export async function postLedgerRows(admin: Admin, actor: WalletActor, sel: Post
       if (error || !inserted) { problem = `A holding transaction could not be saved: ${error?.message ?? 'unknown error'}.`; break }
       written.push({ id: inserted.id, companyId: line.companyId, rowIds: line.rowIds })
       ;(await historyFor(line.companyId, g.vehicle!)).push(inserted)
-      const ledger = await draftEntryForTransaction(admin, actor.fundId, actor.userId, inserted, loaded.value.holdingNames.get(line.companyId) ?? 'Holding')
+      const ledger = await draftEntryForTransaction(admin, actor.fundId, actor.userId, inserted, loaded.value.holdingNames.get(line.companyId) ?? 'Holding', { status: opts.status ?? 'posted' })
       if (!ledger.drafted && !(ledger as any).nothingToBook) { problem = ledger.reason ?? 'The journal entry could not be booked.'; break }
       if (ledger.drafted && ledger.posted === false && ledger.reason) out.warnings.push(`${g.date}: entry kept as a draft. ${ledger.reason}`)
       if ((ledger as any).warning) out.warnings.push(`${g.date}: ${(ledger as any).warning}`)

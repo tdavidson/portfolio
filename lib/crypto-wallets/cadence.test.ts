@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cadenceDue, parseCadence } from './cadence'
+import { cadenceDue, parseCadence, parseEntryMode } from './cadence'
 
 describe('cadenceDue', () => {
   it('prices every day, never, or on the chosen weekday', () => {
@@ -21,5 +21,14 @@ describe('cadenceDue', () => {
   it('reads an unknown or missing setting as daily', () => {
     expect(parseCadence(undefined)).toBe('daily')
     expect(parseCadence('weekly')).toBe('weekly')
+  })
+})
+
+describe('parseEntryMode', () => {
+  it('stages drafts unless the fund chose otherwise', () => {
+    expect(parseEntryMode(undefined)).toBe('draft')
+    expect(parseEntryMode('nonsense')).toBe('draft')
+    expect(parseEntryMode('post')).toBe('post')
+    expect(parseEntryMode('off')).toBe('off')
   })
 })

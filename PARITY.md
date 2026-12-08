@@ -135,6 +135,7 @@ Ranked by how often each blocks a chat- or script-driven workflow, not by count.
 | Post wallet rows to the books: preview, post, unpost | `crypto/posting` | match | `crypto_wallet_post_preview`, `crypto_wallet_post`, `crypto_wallet_unpost` | |
 | Token price feeds and prices for a date | `crypto/prices` | match | `crypto_token_prices` | |
 | Book token marks for a date (review, pick, book) | `crypto/marks` | match | `crypto_token_marks_preview`, `crypto_token_marks_book` | |
+| Book a date's wallet movements and token marks (staged or posted) | `crypto/stage` | match | `crypto_stage_entries` | |
 | Cutover from a lump holding: preview, apply, undo | `crypto/cutover` | match | `crypto_cutover_preview`, `crypto_cutover`, `crypto_cutover_undo` | |
 | Exchange API key (Gemini) | `crypto/wallets/[id]/credentials` | match | `crypto_wallet_credentials` | |
 | A company's recent interactions; the interactions log | `companies/[id]/interactions`, `interactions (GET)` | gap | - | |

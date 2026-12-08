@@ -87,7 +87,7 @@ export async function previewTokenMarks(admin: Admin, actor: WalletActor, input:
 }
 
 /** Book the marks picked (or every one owed, with all: true) for a date. */
-export async function bookTokenMarks(admin: Admin, actor: WalletActor, input: { date?: unknown; picks?: unknown; all?: unknown }): Promise<Outcome<{
+export async function bookTokenMarks(admin: Admin, actor: WalletActor, input: { date?: unknown; picks?: unknown; all?: unknown }, opts: { status?: 'posted' | 'draft' } = {}): Promise<Outcome<{
   date: string; booked: { companyId: string; vehicle: string; holding: string; delta: number; transactionId: string }[]; skipped: { companyId: string; vehicle: string; holding: string; reason: string }[]
 }>> {
   const date = input.date
@@ -106,11 +106,11 @@ export async function bookTokenMarks(admin: Admin, actor: WalletActor, input: { 
   const skipped: { companyId: string; vehicle: string; holding: string; reason: string }[] = []
   for (const p of chosen) {
     if (!writes(actor, p.vehicle)) { skipped.push({ ...p, reason: `You cannot change ${p.vehicle}'s books.` }); continue }
-    const r = await bookQuoteMark(admin, actor.fundId, actor.userId as string, p.companyId, p.vehicle, date)
+    const r = await bookQuoteMark(admin, actor.fundId, actor.userId, p.companyId, p.vehicle, date, opts)
     if (r.booked) booked.push({ ...p, delta: Math.round(r.mark.delta * 100) / 100, transactionId: r.transactionId })
     // "Already carries it at its quoted value" is not a failure on a bulk run: nothing was owed.
     else skipped.push({ ...p, reason: r.reason })
   }
-  if (actor.userId) logActivity(admin, actor.fundId, actor.userId, 'crypto_token.book_marks', { date, booked: booked.length, skipped: skipped.length, via: actor.via })
+  if (actor.userId) logActivity(admin, actor.fundId, actor.userId, 'crypto_token.book_marks', { date, booked: booked.length, skipped: skipped.length, status: opts.status ?? 'posted', via: actor.via })
   return done({ date, booked, skipped })
 }

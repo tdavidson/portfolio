@@ -23,7 +23,7 @@ vi.mock('@/lib/accounting/load', () => ({
 }))
 vi.mock('@/lib/accounting/periods', () => ({ closedPeriodRanges: async () => [], dateInAnyClosedPeriod: () => false }))
 vi.mock('@/lib/accounting/investment-bank-match', () => ({ linkOpenBankRow: vi.fn(async () => null) }))
-import { bookQuoteMark, quoteMarkForHolding } from './quote-marks'
+import { bookQuoteMark, quoteMarkForHolding, supersededStagedMarks } from './quote-marks'
 
 const seed = (o: { currency?: string; quoteCurrency?: string; observations?: any[]; maxRows?: number } = {}) => memoryAdmin({
   fund_settings: [{ fund_id: 'f', currency: o.currency ?? 'USD' }],
@@ -194,5 +194,56 @@ describe('bookQuoteMark', () => {
     h.carrying['Fund I'] = 1500
     expect(await bookQuoteMark(seed().admin, 'f', 'u', 'co', 'Fund I', '2026-03-31'))
       .toEqual({ booked: false, reason: expect.stringMatching(/already carries/) })
+  })
+})
+
+describe('staged (draft) entries', () => {
+  const draftEntry = (id: string, txnId: string, date: string, postings: [string, number][], status = 'draft') => ({
+    entry: { id, fund_id: 'f', book: 'actual', vehicle_id: 'v1', status, source_ref: `txn:${txnId}`, entry_date: date },
+    postings: postings.map(([account_id, amount], n) => ({ id: `${id}-${n}`, journal_entry_id: id, fund_id: 'f', book: 'actual', vehicle_id: 'v1', account_id, amount })),
+  })
+  const withEntries = (m: ReturnType<typeof seed>, ...es: ReturnType<typeof draftEntry>[]) => {
+    m.tables.journal_entries = [...(m.tables.journal_entries ?? []), ...es.map(e => e.entry)]
+    m.tables.journal_postings = [...(m.tables.journal_postings ?? []), ...es.flatMap(e => e.postings)]
+    return m
+  }
+  const stagedMark = (m: ReturnType<typeof seed>, id: string, date: string, delta: number) => {
+    m.tables.investment_transactions.push({ id, fund_id: 'f', company_id: 'co', transaction_type: 'unrealized_gain_change', transaction_date: date, portfolio_group: 'Fund I', valuation_change_source: 'quote', unrealized_value_change: delta, current_share_price: 100 + delta / 10 })
+  }
+
+  it('counts a draft entry derived from a transaction as carrying value', async () => {
+    const m = withEntries(seed(), draftEntry('d1', 'i9', '2026-02-01', [['cost', 500]]))
+    const r = await quoteMarkForHolding(m.admin, 'f', 'co', 'Fund I', '2026-03-31')
+    expect(r.mark).toBeNull()
+    expect(r.problem).toMatch(/already carries/)
+  })
+
+  it('stages a mark as a draft entry when asked', async () => {
+    const m = seed()
+    expect(await bookQuoteMark(m.admin, 'f', null, 'co', 'Fund I', '2026-03-31', { status: 'draft' }))
+      .toMatchObject({ booked: true, ledger: { drafted: true, posted: false } })
+    expect(h.persistEntry).toHaveBeenCalledWith(m.admin, 'f', 'Fund I', null, expect.anything(), 'draft')
+  })
+
+  it('finds earlier draft marks of the same month, not posted ones or last month\'s', async () => {
+    const m = seed()
+    stagedMark(m, 'q-feb', '2026-02-28', 100)
+    stagedMark(m, 'q-mid', '2026-03-15', 200)
+    stagedMark(m, 'q-posted', '2026-03-20', 300)
+    withEntries(m,
+      draftEntry('e-feb', 'q-feb', '2026-02-28', [['unr', 100]]),
+      draftEntry('e-mid', 'q-mid', '2026-03-15', [['unr', 200]]),
+      draftEntry('e-posted', 'q-posted', '2026-03-20', [['unr', 300]], 'posted'))
+    expect(await supersededStagedMarks(m.admin, 'f', 'co', 'Fund I', '2026-03-31')).toEqual({ txnIds: ['q-mid'], entryIds: ['e-mid'] })
+  })
+
+  it('replaces an earlier draft mark of the month, striking the new one without it', async () => {
+    const m = seed()
+    stagedMark(m, 'q-mid', '2026-03-15', 200)
+    // On the cost account, which the stand-in ledger maps to the holding: counted, it would cut the delta to 300.
+    withEntries(m, draftEntry('e-mid', 'q-mid', '2026-03-15', [['cost', 200]]))
+    const r = await bookQuoteMark(m.admin, 'f', null, 'co', 'Fund I', '2026-03-31', { status: 'draft' })
+    expect(r).toMatchObject({ booked: true, mark: { delta: 500 } })
+    expect(quoteMarks(m).map((t: any) => t.transaction_date)).toEqual(['2026-03-31'])
   })
 })

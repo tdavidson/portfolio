@@ -896,8 +896,10 @@ export default function SupportPage() {
           </p>
           <p className="text-muted-foreground">
             The <strong>Books</strong> tab sets up token prices (DefiLlama, with CoinGecko as the fallback), stored on the schedule
-            you choose and fetched for any date on demand. A stored price books nothing: <strong>Book marks for a date</strong> reviews
-            every token holding&rsquo;s unrealized gain or loss and books the ones you pick. The same tab runs the
+            you choose and fetched for any date on demand. Each pricing day also books its entries: the wallets&rsquo; classified
+            movements up to that day and every token holding&rsquo;s mark at its price, staged as draft journal entries to review and
+            post (or posted straight away, or prices only, as an admin chooses). <strong>Book entries for a date</strong> does the same
+            for any date, and <strong>Book marks for a date</strong> reviews marks by hand and books the ones you pick. The same tab runs the
             <strong> cutover</strong>: an entity that carried its tokens as one lump holding moves to one holding per token on a date,
             by cost transfer, with each token marked to its price that day. After that, <strong>Post</strong> on the Ledger tab turns
             classified movements into holding transactions and their journal entries, after a review of what each would write. The

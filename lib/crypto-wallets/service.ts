@@ -9,7 +9,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { EntityScope } from '@/lib/access/entity-scope'
-import { PRICE_CADENCES, parseCadence, type PriceCadence } from './cadence'
+import { PRICE_CADENCES, parseCadence, type PriceCadence, ENTRY_MODES, parseEntryMode, type EntryMode } from './cadence'
 import { done, fail, dbFail, type Outcome } from '@/lib/service-outcome'
 import { decryptApiKey, encrypt, decrypt } from '@/lib/crypto'
 import { envCredential } from '@/lib/credentials/env'
@@ -86,6 +86,8 @@ export interface WalletSettings {
   /** How often the daily tick stores token prices (cadence.ts), and the weekday for weekly (0 = Sunday). */
   priceCadence: PriceCadence
   priceWeekday: number
+  /** What each pricing day does with the books: stage drafts, post, or nothing (cadence.ts). */
+  entryMode: EntryMode
 }
 
 export async function walletSettings(admin: Admin, actor: WalletActor): Promise<Outcome<WalletSettings>> {
@@ -97,16 +99,21 @@ export async function walletSettings(admin: Admin, actor: WalletActor): Promise<
     digitalAssetsLine: data?.digital_assets_line === true,
     priceCadence: parseCadence(data?.token_price_cadence),
     priceWeekday: Number.isInteger(data?.token_price_weekday) ? data.token_price_weekday : 5,
+    entryMode: parseEntryMode(data?.token_entry_mode),
   })
 }
 
 /** Save (or clear, with an empty string) the fund's Zerion key, or set the balance sheet line. Admins only. */
-export async function saveWalletSettings(admin: Admin, actor: WalletActor, input: { zerion_api_key?: string | null; digital_assets_line?: unknown; price_cadence?: unknown; price_weekday?: unknown }): Promise<Outcome<WalletSettings>> {
+export async function saveWalletSettings(admin: Admin, actor: WalletActor, input: { zerion_api_key?: string | null; digital_assets_line?: unknown; price_cadence?: unknown; price_weekday?: unknown; entry_mode?: unknown }): Promise<Outcome<WalletSettings>> {
   if (!actor.isAdmin) return fail(403, 'Only an admin can change the wallet settings.')
-  if (input.zerion_api_key === undefined && input.digital_assets_line === undefined && input.price_cadence === undefined && input.price_weekday === undefined) {
-    return fail(400, 'Pass zerion_api_key (an empty string clears it), digital_assets_line, price_cadence or price_weekday.')
+  if (input.zerion_api_key === undefined && input.digital_assets_line === undefined && input.price_cadence === undefined && input.price_weekday === undefined && input.entry_mode === undefined) {
+    return fail(400, 'Pass zerion_api_key (an empty string clears it), digital_assets_line, price_cadence, price_weekday or entry_mode.')
   }
   const updates: Record<string, unknown> = {}
+  if (input.entry_mode !== undefined) {
+    if (!(ENTRY_MODES as readonly unknown[]).includes(input.entry_mode)) return fail(400, `entry_mode must be one of ${ENTRY_MODES.join(', ')}.`)
+    updates.token_entry_mode = input.entry_mode
+  }
   if (input.price_cadence !== undefined) {
     if (!(PRICE_CADENCES as readonly unknown[]).includes(input.price_cadence)) return fail(400, `price_cadence must be one of ${PRICE_CADENCES.join(', ')}.`)
     updates.token_price_cadence = input.price_cadence
@@ -145,6 +152,7 @@ export async function saveWalletSettings(admin: Admin, actor: WalletActor, input
     ...(input.digital_assets_line !== undefined ? { digitalAssetsLine: input.digital_assets_line } : {}),
     ...(updates.token_price_cadence !== undefined ? { priceCadence: updates.token_price_cadence } : {}),
     ...(updates.token_price_weekday !== undefined ? { priceWeekday: updates.token_price_weekday } : {}),
+    ...(updates.token_entry_mode !== undefined ? { entryMode: updates.token_entry_mode } : {}),
     via: actor.via,
   })
   return walletSettings(admin, actor)

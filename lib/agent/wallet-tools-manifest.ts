@@ -23,6 +23,7 @@
 //   crypto_token_prices         → set up token holdings' price feeds; fetch prices for a date
 //   crypto_token_marks_preview  → the mark each token holding owes on a date (books nothing)
 //   crypto_token_marks_book     → book the marks picked for a date
+//   crypto_stage_entries        → book a date's wallet movements and token marks, staged as drafts or posted
 //   crypto_cutover_preview      → what moving an entity from a lump holding to per-token holdings would write
 //   crypto_cutover              → apply that cutover
 //   crypto_cutover_undo         → undo an entity's cutover (admins)
@@ -251,8 +252,8 @@ export const WALLET_TOOL_MANIFEST: AgentToolMeta[] = [
     name: 'crypto_wallet_settings',
     description:
       'Whether a wallet history key (Zerion, for EVM chains and Solana) is set, and where from (settings or the deployment\'s ' +
-      'ZERION_API_KEY), whether the balance sheet shows digital assets as their own line, and the token price schedule. Pass zerion_api_key to save a key, ' +
-      'or an empty string to clear it, digital_assets_line (true or false) to set the line, and price_cadence / price_weekday for the price schedule (admins only). Prefer the ' +
+      'ZERION_API_KEY), whether the balance sheet shows digital assets as their own line, the token price schedule, and what each pricing day books. Pass zerion_api_key to save a key, ' +
+      'or an empty string to clear it, digital_assets_line (true or false) to set the line, price_cadence / price_weekday for the price schedule, and entry_mode for what each pricing day books (admins only). Prefer the ' +
       'deployment variable or the Wallets page over pasting a key into a chat.',
     scope: 'write',
     domain: 'portfolio',
@@ -262,8 +263,9 @@ export const WALLET_TOOL_MANIFEST: AgentToolMeta[] = [
       type: 'object', additionalProperties: false,
       properties: {
         zerion_api_key: { type: 'string', description: 'Omit to leave the key as it is.' },
-        price_cadence: { type: 'string', enum: ['on_demand', 'daily', 'weekly', 'month_end', 'quarter_end', 'year_end'], description: 'How often the daily tick stores token prices. Prices only; marks are booked with crypto_token_marks_book.' },
+        price_cadence: { type: 'string', enum: ['on_demand', 'daily', 'weekly', 'month_end', 'quarter_end', 'year_end'], description: 'Which days the daily tick prices tokens. On each, it also books per entry_mode.' },
         price_weekday: { type: 'number', description: 'For weekly: 0 (Sunday) to 6 (Saturday).' },
+        entry_mode: { type: 'string', enum: ['draft', 'post', 'off'], description: 'What each pricing day books: the wallets\' classified movements up to that day and each token holding\'s mark at its price. draft (default): staged as draft journal entries to review and post. post: posted straight away. off: prices only.' },
         digital_assets_line: { type: 'boolean', description: 'true: the balance sheet shows digital-asset holdings (cost and unrealized) as one "Digital assets, at fair value" line instead of inside investments.' },
       },
     },
@@ -323,7 +325,7 @@ export const WALLET_TOOL_MANIFEST: AgentToolMeta[] = [
       'Daily token prices. setup_feeds: give every holding a token is mapped to a price feed (DefiLlama, with CoinGecko for what ' +
       'it cannot price), unless it already has one; dry_run shows which would be created. date: fetch and store the price for that ' +
       'date (the end of that day in UTC) for every token feed, for a period end or a cutover date. The daily worker stores ' +
-      'yesterday\'s prices by itself once feeds exist; stored prices book nothing: book marks with crypto_token_marks_book (the close asks for them at period end).',
+      'yesterday\'s prices by itself on the days the schedule prices, and books that day\'s movements and marks as crypto_wallet_settings entry_mode says (staged as drafts by default); for any other date use crypto_stage_entries.',
     scope: 'write',
     ...BASE,
     inputSchema: { type: 'object', additionalProperties: false, properties: {
@@ -357,6 +359,26 @@ export const WALLET_TOOL_MANIFEST: AgentToolMeta[] = [
         date: DATE,
         picks: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['company_id', 'vehicle'], properties: { company_id: { type: 'string' }, vehicle: { type: 'string' } } } },
         all: { type: 'boolean' },
+      },
+    },
+  },
+  {
+    name: 'crypto_stage_entries',
+    description:
+      'Book a date\'s wallet movements and token marks, what the schedule does on each pricing day: first every classified, ' +
+      'unposted wallet row dated up to the date becomes its holding transactions, then every token holding of every entity past ' +
+      'its cutover gets its mark at the stored price for the date. status draft (default) stages the journal entries for a person ' +
+      'to review and post (post_drafts); post posts them. A staged mark replaces an earlier draft mark of the same month for the ' +
+      'same holding and entity, so one mark per holding waits to be posted. Rows not ready (unclassified, unmapped) are counted, ' +
+      'not booked. fetch_prices: store the date\'s prices first. Running a date again books only what is still owed.',
+    scope: 'write',
+    ...BASE,
+    inputSchema: {
+      type: 'object', additionalProperties: false, required: ['date'],
+      properties: {
+        date: DATE,
+        status: { type: 'string', enum: ['draft', 'post'] },
+        fetch_prices: { type: 'boolean' },
       },
     },
   },
