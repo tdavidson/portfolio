@@ -73,7 +73,7 @@ export function escrowReceiptError(t: {
  */
 export function inKindExceeds(t: {
   transaction_type?: unknown; proceeds_received?: unknown; proceeds_escrow?: unknown
-  investment_cost?: unknown; consideration_in_kind?: unknown
+  investment_cost?: unknown; consideration_in_kind?: unknown; fee_amount?: unknown
 }): string | null {
   const inKind = n(t.consideration_in_kind)
   if (inKind <= 0) return null
@@ -85,7 +85,8 @@ export function inKindExceeds(t: {
     return null
   }
   if (t.transaction_type === 'investment') {
-    if (inKind - n(t.investment_cost) > 0.005) return 'The part paid in securities is larger than the investment cost.'
+    // Acquisition costs paid in tokens (gas on a swap) are settled in kind too, so they count.
+    if (inKind - n(t.investment_cost) - n(t.fee_amount) > 0.005) return 'The part paid in securities is larger than the investment cost.'
     return null
   }
   return 'consideration_in_kind applies only to an exit (proceeds) or a purchase (investment).'

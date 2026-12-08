@@ -13,7 +13,9 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { loadPostedLedger } from '@/lib/accounting/load'
 import { fundCurrency } from '@/lib/accounting/currency'
 import { vehicleIdByName } from '@/lib/accounting/vehicle-id'
-import { draftEntryForTransaction, type LedgerDraftResult } from '@/lib/accounting/from-portfolio'
+import { draftEntryForTransaction, draftTxnPostings, txnRef, type LedgerDraftResult } from '@/lib/accounting/from-portfolio'
+import { ACTUAL_BOOK } from '@/lib/accounting/books'
+import { deleteInvestmentTransaction } from './transaction-edit'
 import { buildSoiPositions, type SoiCompany } from '@/lib/accounting/soi'
 import { ledgerCarryingByHolding } from './fof-load'
 import {
@@ -55,6 +57,8 @@ export async function quoteMarkForHolding(
   companyId: string,
   group: string,
   asOf: string,
+  /** Draft entries about to be replaced: not carrying value for the mark that replaces them. */
+  opts: { excludeEntryIds?: string[] } = {},
 ): Promise<QuoteMarkCheck> {
   const { data: feedRows, error: feedError } = await (admin as any).from('price_feeds').select('*')
     .eq('fund_id', fundId).eq('company_id', companyId)
@@ -80,8 +84,9 @@ export async function quoteMarkForHolding(
   let observations: Awaited<ReturnType<typeof latestQuotesAsOf>>
   let txns: { data: unknown; error: unknown }
   let co: { data: unknown; error: unknown }
+  let drafts: Awaited<ReturnType<typeof draftTxnPostings>>
   try {
-    ;[observations, txns, co, ledger, currency] = await Promise.all([
+    ;[observations, txns, co, ledger, currency, drafts] = await Promise.all([
       // The one quote that prices `asOf` — never every quote, which the row cap would truncate.
       labelled(`the ${feed.symbol} quotes`, latestQuotesAsOf(admin, fundId, [feed.id], asOf)),
       (admin as any).from('investment_transactions').select('*').eq('fund_id', fundId).eq('company_id', companyId),
@@ -89,6 +94,7 @@ export async function quoteMarkForHolding(
         .eq('fund_id', fundId).eq('id', companyId).maybeSingle(),
       labelled(`${group}'s ledger`, loadPostedLedger(admin, fundId, group, asOf, new Map([[group, vehicleId]]))),
       labelled("the fund's currency", fundCurrency(admin, fundId)),
+      labelled(`${group}'s draft entries`, draftTxnPostings(admin, fundId, vehicleId)),
     ])
   } catch (e) {
     return e instanceof ReadFailure ? unread(e.what, e.error) : unread("the holding's data", e)
@@ -113,7 +119,11 @@ export async function quoteMarkForHolding(
   const position = buildSoiPositions(upTo, [company], group, new Date(asOf))[0]
   if (!position) return none(`${group} holds no ${company.name} on ${asOf}.`)
 
-  const carrying = ledgerCarryingByHolding(ledger.accounts as any, ledger.postings as any).get(companyId) ?? 0
+  // Entries derived from transactions but still drafts (staged by a scheduled run) carry value too:
+  // a mark struck against the posted ledger alone would book their change a second time.
+  const excluded = new Set(opts.excludeEntryIds ?? [])
+  const staged = drafts.filter(d => (d.entryDate ?? '') <= asOf && !excluded.has(d.entryId))
+  const carrying = ledgerCarryingByHolding(ledger.accounts as any, [...(ledger.postings as any[]), ...staged]).get(companyId) ?? 0
   const [mark] = periodEndQuoteMarks(
     [{ companyId, name: position.name, shares: position.shares ?? 0, ledgerCarrying: carrying }],
     [feed], observations, asOf,
@@ -131,12 +141,16 @@ export async function quoteMarkForHolding(
 export async function bookQuoteMark(
   admin: SupabaseClient,
   fundId: string,
-  userId: string,
+  userId: string | null,
   companyId: string,
   group: string,
   asOf: string,
+  /** 'draft' stages the mark's entry in the journal for a person to post (lib/crypto-wallets/stage.ts). */
+  opts: { status?: 'posted' | 'draft' } = {},
 ): Promise<BookQuoteMarkResult> {
-  const check = await quoteMarkForHolding(admin, fundId, companyId, group, asOf)
+  const superseded = await supersededStagedMarks(admin, fundId, companyId, group, asOf)
+  if ('error' in superseded) return { booked: false, reason: superseded.error }
+  const check = await quoteMarkForHolding(admin, fundId, companyId, group, asOf, { excludeEntryIds: superseded.entryIds })
   if (!check.mark) return { booked: false, reason: check.problem ?? 'Nothing to book.' }
   const m = check.mark
 
@@ -175,6 +189,12 @@ export async function bookQuoteMark(
     }
   }
 
+  // The newer mark replaces the earlier ones it was struck without: their change is inside its own.
+  for (const id of superseded.txnIds) {
+    const gone = await deleteInvestmentTransaction(admin, { fundId, userId, vehicleNames: null }, companyId, id)
+    if (!gone.ok) return { booked: false, reason: `An earlier staged mark for ${group} could not be replaced: ${gone.error}` }
+  }
+
   const { data: txn, error } = await (admin as any)
     .from('investment_transactions')
     .insert({
@@ -194,7 +214,7 @@ export async function bookQuoteMark(
     .single()
   if (error || !txn) return { booked: false, reason: error?.message ?? 'Could not record the mark.' }
 
-  const ledger = await draftEntryForTransaction(admin, fundId, userId, txn, m.name)
+  const ledger = await draftEntryForTransaction(admin, fundId, userId, txn, m.name, { status: opts.status ?? 'posted' })
   if (!ledger.drafted) {
     // No entry, no mark: a transaction left behind would be a value the ledger does not carry.
     const refused = ledger.reason ?? 'The ledger refused the mark.'
@@ -209,4 +229,39 @@ export async function bookQuoteMark(
     return { booked: false, reason: refused }
   }
   return { booked: true, transactionId: txn.id, mark: m, ledger }
+}
+
+/**
+ * Quoted marks of this holding in this entity, earlier in the same month as `asOf`, whose entries
+ * are all still drafts: staged by a scheduled run and not yet posted. A mark on `asOf` replaces
+ * them, so a daily schedule leaves one staged mark per holding, not one per day. A month's last
+ * staged mark is never replaced from the next month: the month-end close needs that date's mark.
+ */
+export async function supersededStagedMarks(
+  admin: SupabaseClient, fundId: string, companyId: string, group: string, asOf: string,
+): Promise<{ txnIds: string[]; entryIds: string[] } | { error: string }> {
+  const { data: marks, error } = await (admin as any).from('investment_transactions').select('id')
+    .eq('fund_id', fundId).eq('company_id', companyId).eq('portfolio_group', group)
+    .eq('transaction_type', 'unrealized_gain_change').eq('valuation_change_source', 'quote')
+    .gte('transaction_date', `${asOf.slice(0, 7)}-01`).lt('transaction_date', asOf)
+  if (error) return { error: `Could not read the holding's marks: ${error.message}` }
+  const ids = ((marks as { id: string }[]) ?? []).map(r => r.id)
+  if (ids.length === 0) return { txnIds: [], entryIds: [] }
+  const { data: entries, error: eErr } = await (admin as any).from('journal_entries').select('id, status, source_ref')
+    .eq('book', ACTUAL_BOOK).eq('fund_id', fundId).in('source_ref', ids.map(txnRef))
+  if (eErr) return { error: `Could not read the marks' entries: ${eErr.message}` }
+  const byTxn = new Map<string, { id: string; status: string }[]>()
+  for (const e of (entries as any[]) ?? []) {
+    const id = String(e.source_ref).slice(txnRef('').length)
+    byTxn.set(id, [...(byTxn.get(id) ?? []), { id: e.id, status: e.status }])
+  }
+  const txnIds: string[] = []
+  const entryIds: string[] = []
+  for (const id of ids) {
+    const es = byTxn.get(id) ?? []
+    if (es.length === 0 || es.some(e => e.status !== 'draft')) continue
+    txnIds.push(id)
+    entryIds.push(...es.map(e => e.id))
+  }
+  return { txnIds, entryIds }
 }

@@ -27,6 +27,7 @@ const src = (tool: string, dataset: string, query: Record<string, unknown> = {},
 
 const positions = (query: Record<string, unknown> = {}, computed?: { as: string; formula: string }[]) => src('query_portfolio', 'positions', query, computed)
 const lpPositions = (query: Record<string, unknown> = {}) => src('query_lps', 'lp_positions', query)
+const tokens = (query: Record<string, unknown> = {}) => src('query_portfolio', 'token_positions', query)
 const sum = (column: string, as = column) => ({ fn: 'sum', column, as })
 
 export const STARTER_VIEWS: StarterView[] = [
@@ -99,6 +100,33 @@ export const STARTER_VIEWS: StarterView[] = [
             { column: 'cost', format: 'currency' }, { column: 'fair_value', label: 'Fair value', format: 'currency' },
             { column: 'unrealized', label: 'Shortfall', format: 'currency', tone: 'sign' }, { column: 'moic', label: 'MOIC', format: 'multiple' },
           ],
+        },
+      ],
+    },
+  },
+  {
+    key: 'token-composition',
+    name: 'Token composition',
+    description: 'What the wallet accounts hold: value by asset group and by custodian, and every token with its units, price and value.',
+    area: 'portfolio',
+    spec: {
+      title: 'Token composition',
+      description: 'The wallet ledgers\' token holdings, valued at each holding\'s daily price.',
+      params: ['vehicle', 'as_of'],
+      blocks: [
+        { id: 'value', type: 'kpi', label: 'Token value', span: 4, source: tokens({ aggregates: [sum('value')] }), value: 'value', format: 'currency', compare: 'prior_quarter' },
+        {
+          type: 'pie', label: 'By asset group', span: 4, format: 'currency', x: 'asset_group', y: 'value',
+          source: tokens({ group_by: ['asset_group'], aggregates: [sum('value')], order_by: [{ column: 'value', direction: 'desc' }], limit: 10 }),
+        },
+        {
+          type: 'pie', label: 'By custodian', span: 4, format: 'currency', x: 'custodian', y: 'value',
+          source: tokens({ group_by: ['custodian'], aggregates: [sum('value')], order_by: [{ column: 'value', direction: 'desc' }] }),
+        },
+        {
+          type: 'table', label: 'Tokens', span: 12, totals: true,
+          source: tokens({ group_by: ['asset_group', 'symbol', 'holding'], aggregates: [sum('units'), sum('value')], order_by: [{ column: 'value', direction: 'desc' }] }),
+          columns: ['asset_group', 'symbol', 'holding', { column: 'units', format: 'number' }, { column: 'value', format: 'currency' }],
         },
       ],
     },

@@ -187,10 +187,24 @@ export function buildStatementsHtml(pkg: StatementPackage, meta: StatementsPdfMe
     'Schedule of investments', asOfLabel,
     `<table><thead><tr><th>Investment</th><th>Industry</th><th style="text-align:right;">Cost</th><th style="text-align:right;">Fair value</th><th style="text-align:right;">% of net assets</th></tr></thead>
     <tbody>
-      ${soi.rows.map(r => `<tr>
-        <td style="${TD}">${esc(r.name)}</td><td style="${TD}color:#888;">${esc(r.industry ?? '')}</td>
+      ${(() => {
+        const row = (r: (typeof soi.rows)[number], indent = false) => `<tr>
+        <td style="${TD}${indent ? 'padding-left:18px;' : ''}">${esc(r.name)}</td><td style="${TD}color:#888;">${esc(r.industry ?? '')}</td>
         <td style="${NUM}">${m(r.cost)}</td><td style="${NUM}">${m(r.fairValue)}</td><td style="${NUM}">${pct(r.pctOfNetAssets)}</td>
-      </tr>`).join('')}
+      </tr>`
+        // Digital assets with wallet-ledger asset groups: listed under each group, with its subtotal.
+        const groups = soi.byAssetGroup ?? []
+        if (groups.length === 0) return soi.rows.map(r => row(r)).join('')
+        const isToken = (r: (typeof soi.rows)[number]) => r.holdingType === 'crypto'
+        return soi.rows.filter(r => !isToken(r)).map(r => row(r)).join('') + groups.map(g => {
+          const rs = soi.rows.filter(r => isToken(r) && (r.assetGroup ?? 'Ungrouped') === g.name)
+          if (rs.length === 0) return ''
+          return `<tr><td style="${TD}font-weight:600;" colspan="5">${esc(g.name)}</td></tr>`
+            + rs.map(r => row(r, true)).join('')
+            + `<tr style="font-style:italic;"><td style="${TD}padding-left:18px;">Total ${esc(g.name)}</td><td style="${TD}"></td>
+        <td style="${NUM}">${m(g.cost)}</td><td style="${NUM}">${m(g.fairValue)}</td><td style="${NUM}">${pct(g.pctOfNetAssets)}</td></tr>`
+        }).join('')
+      })()}
       <tr style="font-weight:600;background:#fafafa;"><td style="${TD}">Total investments</td><td style="${TD}"></td>
         <td style="${NUM}">${m(soi.totalCost)}</td><td style="${NUM}">${m(soi.totalFairValue)}</td><td style="${NUM}">${pct(soi.netAssets ? soi.totalFairValue / soi.netAssets : 0)}</td></tr>
       <tr><td style="${TD}">Net assets</td><td style="${TD}"></td><td style="${TD}"></td><td style="${NUM}">${m(soi.netAssets)}</td><td style="${TD}"></td></tr>

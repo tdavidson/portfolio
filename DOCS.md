@@ -36,6 +36,7 @@ Designed as a single-tenant deployment per fund. You control your own data, your
 | Outbound email provider | Sends quarterly reporting requests and system notifications | If you want to email portfolio companies from the app. Choose **Resend**, **Postmark**, **Gmail** or **Outlook** (Microsoft 365). |
 | [Google Cloud](https://console.cloud.google.com) (OAuth) | Google Drive archiving + Gmail sending | If you want to save emails/attachments to Drive or send via Gmail |
 | [Microsoft Entra](https://entra.microsoft.com) app registration | Outlook (Microsoft 365) sending | If you want to send asks, follow-ups or notices from a company Microsoft 365 mailbox. See [Optional: Outlook](#optional-outlook-microsoft-365) |
+| [Zerion](https://zerion.io/api) API key | Wallet history for EVM chains and Solana | If you track token holdings through wallet accounts. See [Optional: Wallet accounts](#optional-wallet-accounts) |
 
 ### The quick way: `npm run setup`
 
@@ -373,7 +374,7 @@ instead be set as an environment variable on the deployment: in `.env` for a sel
 in your host's environment settings (on Vercel, Project → Settings → Environment Variables). The
 variables are `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `RESEND_API_KEY`,
 `POSTMARK_SERVER_TOKEN`, `RESEND_WEBHOOK_SECRET`, `GOOGLE_CLIENT_ID`,
-`GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` and `MICROSOFT_TENANT_ID` (all listed in `.env.example`). A key saved in Settings wins, and the environment
+`GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT_ID` and `ZERION_API_KEY` (all listed in `.env.example`). A key saved in Settings wins, and the environment
 fills in when Settings has none. The variables apply to every fund on the deployment and take effect
 after a redeploy.
 
@@ -482,6 +483,28 @@ With Gmail or Outlook selected, emails always go out from the connected mailbox 
 | Sending fails after months of working | The client secret expired, or an admin revoked consent or signed the person out everywhere. Paste a new secret, or connect again. |
 
 Company security policies (Conditional Access, such as requiring a managed device) apply at sign-in. If the sign-in is blocked, ask IT to allow the app registration or sign in from a compliant device; sending afterwards uses the stored token and is not affected.
+
+### Optional: Wallet accounts
+
+The Wallets page keeps each on-chain address or exchange account as a ledger of token movements
+(FEATURES.md, *Wallet accounts*). What each source needs:
+
+- **EVM chains and Solana:** a Zerion API key, saved on the Wallets page (admins) or set as
+  `ZERION_API_KEY` on the deployment. The free developer plan covers a few wallets.
+- **Bitcoin:** nothing; history comes from a public explorer.
+- **Gemini:** a read-only API key with only the **Auditor** role, saved on the wallet (admins). It is
+  encrypted with the fund's key and never shown again.
+- **Anything else:** a CSV import of the account's history.
+- **Prices:** DefiLlama, with CoinGecko as the fallback; neither needs a key (`COINGECKO_API_KEY`, a
+  demo key, raises CoinGecko's limits). The daily tick stores
+  prices on the fund's schedule (daily by default), only once a fund has token price feeds, and on
+  each pricing day books that day's wallet movements and token marks as draft journal entries (or
+  posts them, or neither, as the fund chooses).
+
+The tables come from the migrations `20261205120000_crypto_wallet_ledger.sql`,
+`20261205180000_crypto_wallet_posting.sql`, `20261206090000_crypto_wallet_presentation.sql` and
+`20261206160000_crypto_price_cadence.sql` and `20261208160000_crypto_entry_mode.sql`, applied
+in that order.
 
 ### Optional: Google Drive
 

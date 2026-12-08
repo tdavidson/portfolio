@@ -80,6 +80,21 @@ export const QUERY_CATALOG: Record<string, DatasetMeta[]> = {
         { name: 'value', type: 'number' }, { name: 'value_text', type: 'string' },
       ],
     },
+    {
+      name: 'token_positions',
+      description: 'One row per token per wallet account as of a date, from the wallet ledgers: units, the holding\'s stored daily price, value, the asset group and holding it maps to, and the wallet, entity, chain and custodian (on chain or an exchange). Group by asset_group, holding, custodian or wallet for the token composition; value_from says whether a value came from the daily price or the wallet\'s own reading.',
+      gate: { domain: 'portfolio', feature: 'investments' },
+      source: 'crypto_composition',
+      columns: [
+        { name: 'symbol', type: 'string' }, { name: 'token_id', type: 'string' }, { name: 'chain', type: 'string' },
+        { name: 'asset_group', type: 'string', description: 'The fund\'s asset group, or Ungrouped' },
+        { name: 'holding', type: 'string', description: 'The holding the token is reported under' }, { name: 'company_id', type: 'string' },
+        { name: 'wallet', type: 'string' }, { name: 'entity', type: 'string', description: 'The vehicle the wallet belongs to' },
+        { name: 'custodian', type: 'string', description: 'On chain (self-custody) or Exchange (name)' },
+        { name: 'units', type: 'number' }, { name: 'price', type: 'number', description: 'USD price per unit on the date, when priced' },
+        { name: 'value', type: 'number', description: 'USD value' }, { name: 'value_from', type: 'string', description: 'price, wallet, or empty when unvalued' },
+      ],
+    },
   ],
   query_lps: [
     {

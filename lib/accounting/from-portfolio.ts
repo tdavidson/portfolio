@@ -461,15 +461,35 @@ async function gapOrThrow(
     const owner = String(e.source_ref ?? '').startsWith(txnRef('')) ? String(e.source_ref).slice(txnRef('').length) : adoptedBy.get(e.id)
     if (owner === txn.id || (owner != null && (position.get(owner) ?? -1) > at)) laterToday.add(e.id)
   }
-  const ledger = await loadPostedLedger(admin, fundId, group)
+  const [ledger, drafts] = await Promise.all([loadPostedLedger(admin, fundId, group), draftTxnPostings(admin, fundId, vehicleId)])
   const ids = new Set([accts.costId, accts.unrealizedId, accts.fxId])
-  const carried = ((ledger.sourcedPostings ?? ledger.postings ?? []) as { accountId: string; amount: number; entryDate?: string | null; entryId?: string }[])
+  // Entries derived from other transactions that are still drafts (staged by a scheduled run, or
+  // kept back when their allocation failed) are the same facts as their transactions, as in
+  // companyCarrying: left out, this entry would true up their amounts a second time.
+  const carried = ([...((ledger.sourcedPostings ?? ledger.postings ?? []) as { accountId: string; amount: number; entryDate?: string | null; entryId?: string }[]), ...drafts])
     .filter(p => ids.has(p.accountId) && (p.entryDate ?? '') <= date && !(p.entryId && laterToday.has(p.entryId)))
     .reduce((sum, p) => sum + p.amount, 0)
   const own = ownPostings.filter(p => ids.has(p.accountId)).reduce((sum, p) => sum + p.amount, 0)
   const gap = roundCents(records - carried - own - rounding)
   // Cents of floating-point dust in shares × price are not a revaluation.
   return Math.abs(gap) < 0.5 ? 0 : gap
+}
+
+/**
+ * The postings of one vehicle's entries derived from transactions (source_ref `txn:…`) that are
+ * still drafts, shaped like the posted ledger's sourced postings.
+ */
+export async function draftTxnPostings(
+  admin: SupabaseClient, fundId: string, vehicleId: string,
+): Promise<{ entryId: string; accountId: string; amount: number; entryDate: string | null }[]> {
+  const { data, error } = await admin.from('journal_entries' as any)
+    .select('id, entry_date, journal_postings(account_id, amount)')
+    .eq('book', ACTUAL_BOOK).eq('fund_id', fundId).eq('vehicle_id', vehicleId)
+    .eq('status', 'draft').like('source_ref', `${txnRef('')}%`)
+  if (error) throw new Error(error.message)
+  return ((data as any[]) ?? []).flatMap(e => (e.journal_postings ?? []).map((p: any) => ({
+    entryId: e.id as string, accountId: p.account_id as string, amount: Number(p.amount), entryDate: (e.entry_date as string | null) ?? null,
+  })))
 }
 
 /** The `source_ref` of an entry that releases marks a closed holding still carried after its exit. */
@@ -990,7 +1010,13 @@ export async function draftEntryForTransaction(
   fundId: string,
   userId: string | null,
   txn: any,
-  companyName: string
+  companyName: string,
+  /**
+   * 'draft' stages the entry for review instead of posting it: a scheduled run books what the
+   * wallets and prices say, and a person posts it from the journal (lib/crypto-wallets/stage.ts).
+   * A draft links no bank row and releases nothing; both happen when it is posted.
+   */
+  opts: { status?: 'posted' | 'draft' } = {},
 ): Promise<LedgerDraftResult> {
   // A share price recorded for the whole company, not one vehicle, revalues every vehicle that
   // holds it: one entry in each, all owned by this transaction (so editing or deleting it retracts
@@ -1002,7 +1028,7 @@ export async function draftEntryForTransaction(
     const vehicles = Array.from(new Set(((held as any[]) ?? []).map(r => r.portfolio_group as string).filter(Boolean)))
     let first: LedgerDraftResult | null = null
     for (const group of vehicles) {
-      const r = await draftEntryForTransaction(admin, fundId, userId, { ...txn, portfolio_group: group }, companyName)
+      const r = await draftEntryForTransaction(admin, fundId, userId, { ...txn, portfolio_group: group }, companyName, opts)
       if (!first || (!first.drafted && r.drafted)) first = r
     }
     return first ?? skip('No vehicle holds this company yet — nothing to revalue.')
@@ -1011,6 +1037,12 @@ export async function draftEntryForTransaction(
     const built = await buildEntryForTransaction(admin, fundId, txn, companyName)
     if ('skip' in built) return built.skip
     const { entry, group, kind, amount } = built
+
+    if (opts.status === 'draft') {
+      const staged = await persistEntry(admin, fundId, group, userId, entry, 'draft')
+      if ('error' in staged) return skip(staged.error)
+      return { drafted: true, posted: false, entryId: staged.entryId, kind, amount, vehicle: group }
+    }
 
     // persistEntry still refuses a closed period — the right answer, and worth surfacing.
     const result = await persistEntry(admin, fundId, group, userId, entry, 'posted')
