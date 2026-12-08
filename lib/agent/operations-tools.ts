@@ -9,6 +9,7 @@
 import type { AgentToolContext, AgentToolHandler } from '@/lib/accounting/agent-tools'
 import { hasAccess } from '@/lib/access/effective'
 import { canSeeVehicle, visibleCompanyIds } from '@/lib/access/scope'
+import { resolveVehicleWithAccess } from '@/lib/accounting/http-vehicle'
 import { entityScopeFor } from '@/lib/access/entity-scope'
 import { loadLpScope, lpVisible, visibleLpItems } from '@/lib/access/lp-scope'
 import { vehicleIdByName } from '@/lib/accounting/vehicle-id'
@@ -21,7 +22,7 @@ import { listRecentDeliveries, type DeliveryKind } from '@/lib/lp-deliveries'
 import { collectReminders } from '@/lib/reminders/collect'
 import { loadFundReminderData, loadReminderSettings } from '@/lib/reminders/load'
 import type { ReminderSource } from '@/lib/reminders/types'
-import { PROFILE_COLUMNS, parseProfilePatch, profileFromRow } from '@/lib/vehicle-profile'
+import { PROFILE_COLUMNS, loadProfileRow, parseProfilePatch, profileFromRow } from '@/lib/vehicle-profile'
 import { BUNDLE_FILES, verifyAuditChain, type AuditEventRow } from '@portfolio/fund-engine'
 import { isMissingSchema, loadCloseBundle, verifyStoredBundle } from '@/lib/accounting/close-bundle'
 import { fetchAllRows } from '@/lib/accounting/load'
@@ -46,6 +47,7 @@ const INLINE_BUNDLE_CHARS = 60_000
 
 const MISSING_COLUMNS = /column|schema cache/i
 const NOT_MIGRATED = 'Entity profiles are not available yet: the database migration that adds them has not been applied.'
+const ADDRESS_NOT_MIGRATED = 'Entity mailing addresses are not available yet: the database migration that adds them (20261208140000_vehicle_mailing_address.sql) has not been applied.'
 
 async function entityId(ctx: AgentToolContext): Promise<string> {
   const id = await vehicleIdByName(ctx.admin, ctx.fundId, ctx.portfolioGroup)
@@ -68,21 +70,41 @@ const SOURCE_ACCESS: Record<ReminderSource, (ctx: AgentToolContext) => boolean> 
 export const OPERATIONS_HANDLERS: Record<string, AgentToolHandler> = {
   entity_profile: async ctx => {
     const id = await entityId(ctx)
-    const { data, error } = await (ctx.admin as any).from('fund_vehicles').select(PROFILE_COLUMNS).eq('fund_id', ctx.fundId).eq('id', id).maybeSingle()
-    if (error) throw new Error(MISSING_COLUMNS.test(error.message ?? '') ? NOT_MIGRATED : error.message)
-    return { vehicle: ctx.portfolioGroup, ...profileFromRow(data) }
+    const loaded = await loadProfileRow(ctx.admin, ctx.fundId, id)
+    if ('error' in loaded) throw new Error(loaded.error)
+    if (!loaded.available) throw new Error(NOT_MIGRATED)
+    return { vehicle: ctx.portfolioGroup, ...profileFromRow(loaded.row), ...(loaded.addressAvailable ? {} : { address_note: ADDRESS_NOT_MIGRATED }) }
   },
 
+  // One entity (the resolved `vehicle`), or several named in `vehicles`: one staged change, one
+  // approval. Each entity named must be one the caller may change; any refusal changes none.
   set_entity_profile: async (ctx, input) => {
-    const { vehicle: _vehicle, ...fields } = (input ?? {}) as Record<string, unknown>
+    const { vehicle: _vehicle, vehicles: names, ...fields } = (input ?? {}) as Record<string, unknown>
     const parsed = parseProfilePatch(fields)
     if ('error' in parsed) throw new Error(parsed.error)
     if (Object.keys(parsed.update).length === 0) throw new Error('Nothing to change: send at least one profile field.')
-    const id = await entityId(ctx)
+    const targets: { name: string; id: string }[] = []
+    if (names !== undefined) {
+      if (!Array.isArray(names) || names.length === 0 || names.some(n => typeof n !== 'string' || !n.trim())) throw new Error('vehicles must be a list of entity names')
+      if (names.length > 50) throw new Error('vehicles takes at most 50 entities at a time')
+      // The same resolution and write check the dispatcher gives `vehicle`, a management company's
+      // own grant included, for each; the first refusal changes nothing.
+      for (const n of Array.from(new Set((names as string[]).map(x => x.trim())))) {
+        const { name } = await resolveVehicleWithAccess(ctx.admin, ctx.access, n, 'write')
+        const id = await vehicleIdByName(ctx.admin, ctx.fundId, name)
+        if (!id) throw new Error(`Unknown entity "${n}"`)
+        if (!targets.some(t => t.id === id)) targets.push({ name, id })
+      }
+    } else {
+      targets.push({ name: ctx.portfolioGroup, id: await entityId(ctx) })
+    }
+    const ids = targets.map(t => t.id)
     const { data, error } = await (ctx.admin as any).from('fund_vehicles').update(parsed.update)
-      .eq('fund_id', ctx.fundId).eq('id', id).select(PROFILE_COLUMNS).maybeSingle()
-    if (error) throw new Error(MISSING_COLUMNS.test(error.message ?? '') ? NOT_MIGRATED : error.message)
-    return { vehicle: ctx.portfolioGroup, ...profileFromRow(data) }
+      .eq('fund_id', ctx.fundId).in('id', ids).select(`id, ${PROFILE_COLUMNS}`)
+    if (error) throw new Error(MISSING_COLUMNS.test(error.message ?? '') ? ('address' in fields ? ADDRESS_NOT_MIGRATED : NOT_MIGRATED) : error.message)
+    const byId = new Map(((data as any[]) ?? []).map(r => [String(r.id), r]))
+    const results = targets.map(t => ({ vehicle: t.name, ...profileFromRow(byId.get(t.id)) }))
+    return names !== undefined ? { updated: results.length, vehicles: results } : results[0]
   },
 
   approve_close: async (ctx, input) => {

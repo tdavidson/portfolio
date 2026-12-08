@@ -30,6 +30,25 @@ export const REPORT_TOOL_MANIFEST: AgentToolMeta[] = [
     },
   },
   {
+    name: 'partnership_invoice_pdf',
+    description:
+      'A download link to a partnership-expense invoice as a PDF, the same document the app produces: the invoice page ' +
+      '(From and Bill-to addresses, the period billed, each expense with its allocation basis, adjustments and the amount ' +
+      'due) with every receipt behind it appended. Works for draft (marked DRAFT) and issued invoices. invoiceId is from ' +
+      'partnership_invoices. Returns { url, expiresAt, fileName }. ' + LINK_NOTE,
+    scope: 'read',
+    domain: 'portfolio',
+    accessDomain: 'accounting',
+    inputSchema: {
+      type: 'object',
+      required: ['invoiceId'],
+      properties: {
+        invoiceId: { type: 'string', description: 'The invoice (partnership_invoices).' },
+        vehicle: { type: 'string', description: 'Optional: the entity that sent or received it, as a check.' },
+      },
+    },
+  },
+  {
     name: 'fund_performance_pdf',
     description:
       'A download link to the fund performance report as a PDF, the same document the app produces: contributions, ' +

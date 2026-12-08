@@ -11,7 +11,7 @@ import { listVehiclesWithId } from '@/lib/accounting/load'
 import { previousQuarter } from '@/lib/accounting/receipts-core'
 import { ensureIntercompanyAccounts, intercompanyChart, linkIntercompanyAccount } from '@/lib/accounting/intercompany'
 import {
-  previewPartnershipInvoice, createPartnershipInvoice, issuePartnershipInvoice, voidPartnershipInvoice, deletePartnershipInvoice, editPartnershipInvoice, addableInvoiceLines,
+  previewPartnershipInvoice, createPartnershipInvoice, issuePartnershipInvoice, voidPartnershipInvoice, deletePartnershipInvoice, editPartnershipInvoice, addableInvoiceLines, refreshInvoiceAddresses, setInvoiceBilledPeriod,
   listPartnershipInvoices, unbilledByCounterparty, getPartnershipInvoice, receivableCandidates,
 } from '@/lib/accounting/partnership-invoices'
 
@@ -108,7 +108,8 @@ export async function GET(req: NextRequest) {
  *     work on a draft or an issued invoice (descriptions are written to the expense's journal
  *     entry); add and remove (posting ids) change a draft's expenses and its amount;
  *     addAdjustments [{ description, amount }] and removeAdjustments (ids) change a draft's
- *     adjustments and its amount due
+ *     adjustments and its amount due; billedFrom / billedThrough (any invoice not void) set the
+ *     dates printed as its period; refreshAddresses (issued) reprints it with the current addresses
  */
 export async function POST(req: NextRequest) {
   const supabase = await createClient()
@@ -169,6 +170,18 @@ export async function POST(req: NextRequest) {
     if (to instanceof NextResponse) return to
     const ids = (v: unknown) => Array.isArray(v) ? v.filter((x: unknown): x is string => typeof x === 'string') : null
     const record = (v: unknown) => v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {}
+    // Print-only changes, shared with edit_partnership_invoice: the period printed, and the addresses.
+    if (body?.billedFrom !== undefined || body?.billedThrough !== undefined) {
+      const period = await setInvoiceBilledPeriod(admin, gate.fundId, id, {
+        from: body?.billedFrom !== undefined ? (body.billedFrom as string | null) : inv.billedFrom,
+        through: body?.billedThrough !== undefined ? (body.billedThrough as string | null) : inv.billedThrough,
+      })
+      if ('error' in period) return NextResponse.json({ error: period.error }, { status: period.status ?? 400 })
+    }
+    if (body?.refreshAddresses === true) {
+      const refreshed = await refreshInvoiceAddresses(admin, gate.fundId, id)
+      if ('error' in refreshed) return NextResponse.json({ error: refreshed.error }, { status: refreshed.status ?? 400 })
+    }
     const res = await editPartnershipInvoice(admin, gate.fundId, user.id, id, {
       allocations: Object.fromEntries(Object.entries(record(body?.allocations)).filter(([, v]) => typeof v === 'string')) as Record<string, string>,
       rememberPostingIds: ids(body?.remember),

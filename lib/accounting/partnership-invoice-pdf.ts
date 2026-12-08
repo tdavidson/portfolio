@@ -33,9 +33,10 @@ export interface PartnershipInvoicePdfData {
   toAddress: string | null
   invoiceNumber: string
   invoiceDate: string
+  /** "Q4 2026", "2026", or the dates themselves for any other span (printedInvoicePeriod). */
   periodLabel: string
-  periodStart: string
-  periodEnd: string
+  /** The dates printed, e.g. "1/1/2026–12/31/2026". */
+  periodRange: string
   currency: string
   /** The expenses billed. */
   amount: number
@@ -92,7 +93,7 @@ export function buildPartnershipInvoiceHtml(d: PartnershipInvoicePdfData): strin
     </div>
 
     <h1 style="font-family:${PDF_DISPLAY};font-size:22px;font-weight:400;letter-spacing:-0.01em;margin-bottom:3px;">Invoice ${esc(d.invoiceNumber)}</h1>
-    <p style="font-size:11px;color:#888;">Partnership expenses, ${esc(d.periodLabel)} (${esc(d.periodStart)} to ${esc(d.periodEnd)}) &middot; dated ${esc(d.invoiceDate)}</p>
+    <p style="font-size:11px;color:#888;">Partnership expenses, ${d.periodLabel === d.periodRange ? esc(d.periodRange) : `${esc(d.periodLabel)} (${esc(d.periodRange)})`} &middot; dated ${esc(d.invoiceDate)}</p>
 
     <div style="display:flex;gap:32px;margin-top:22px;">
       <div style="flex:1;">
@@ -168,16 +169,19 @@ export async function generatePartnershipInvoicePdf(d: PartnershipInvoicePdfData
 
 /**
  * The invoice, loaded and rendered with its receipts, ready to download or send. The CALLER has
- * already checked the caller may see both entities.
+ * already checked the caller may see both entities. An issued invoice prints the addresses copied
+ * onto it when it was issued (or last reprinted); a draft, and one issued before addresses were
+ * kept, print the current ones.
  */
 export async function partnershipInvoiceDocument(
   admin: import('@supabase/supabase-js').SupabaseClient,
   fundId: string,
   invoiceId: string,
 ): Promise<{ body: Buffer; fileName: string; skipped: string[] } | null> {
-  const { getPartnershipInvoice } = await import('./partnership-invoices')
+  const { getPartnershipInvoice, currentInvoiceAddresses } = await import('./partnership-invoices')
+  const { partnershipInvoiceFileName } = await import('./receipts-core')
   const { receiptsForEntry, receiptFileBytes } = await import('./receipts')
-  const { documentLetterhead, contactBlock, vehicleLetterheadDetail } = await import('@/lib/vehicle-letterhead')
+  const { documentLetterhead, vehicleLetterheadDetail } = await import('@/lib/vehicle-letterhead')
   const { displayFontOf } = await import('@/lib/theme')
 
   const inv = await getPartnershipInvoice(admin, fundId, invoiceId)
@@ -189,6 +193,10 @@ export async function partnershipInvoiceDocument(
     vehicleLetterheadDetail(admin, fundId, inv.to.name).catch(() => null),
   ])
   const from = await documentLetterhead(admin, fundId, fundRes.data, [inv.from.name])
+  const kept = inv.status === 'issued' && (inv.fromAddress != null || inv.toAddress != null)
+  const addresses = kept
+    ? { fromAddress: inv.fromAddress, toAddress: inv.toAddress }
+    : await currentInvoiceAddresses(admin, fundId, inv.from.name, inv.to.name)
 
   const backup: BackupDocument[] = []
   // One entry can carry two lines (a cost split between funds' Due-from accounts); its receipts are
@@ -219,14 +227,13 @@ export async function partnershipInvoiceDocument(
     // would be addressed to itself.
     fromName: from.name && from.name !== fundRes.data?.name ? from.name : inv.from.name,
     fromLogo: from.logo,
-    fromAddress: contactBlock(from),
+    fromAddress: addresses.fromAddress,
     toName: billed?.vehicle.name || inv.to.name,
-    toAddress: billed?.vehicle.address ?? null,
+    toAddress: addresses.toAddress,
     invoiceNumber: inv.invoiceNumber,
     invoiceDate: inv.invoiceDate,
-    periodLabel: inv.label,
-    periodStart: inv.periodStart,
-    periodEnd: inv.periodEnd,
+    periodLabel: inv.printedPeriod.label,
+    periodRange: inv.printedPeriod.range,
     currency: inv.currency,
     amount: inv.amount,
     adjustments: inv.adjustments.map(a => ({ description: a.description, amount: a.amount })),
@@ -235,5 +242,5 @@ export async function partnershipInvoiceDocument(
     draft: inv.status === 'draft',
     lines: inv.lines.map(l => ({ date: l.entryDate, vendor: l.vendorName, description: l.memo, allocationBasis: l.allocationBasis, amount: l.amount })),
   }, backup)
-  return { body: pdf, fileName: `${inv.invoiceNumber}.pdf`, skipped }
+  return { body: pdf, fileName: partnershipInvoiceFileName(billed?.vehicle.name || inv.to.name, inv.invoiceNumber), skipped }
 }

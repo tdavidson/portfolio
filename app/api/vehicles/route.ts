@@ -15,7 +15,7 @@ import { isStatementBasis, STATEMENT_BASES } from '@/lib/accounting/statement-ba
 import { loadAccessContext } from '@/lib/access/effective'
 import { canSeeVehicle, entityIdentityChangeDenial } from '@/lib/access/scope'
 import { safeLogo, fundLetterhead, loadFundEmail } from '@/lib/vehicle-letterhead'
-import { EMPTY_PROFILE, PROFILE_COLUMNS, parseProfilePatch, profileFromRow } from '@/lib/vehicle-profile'
+import { ADDRESS_COLUMNS, EMPTY_PROFILE, addressFromRow, loadProfileRow, parseAddress, parseProfilePatch, profileFromRow } from '@/lib/vehicle-profile'
 
 // Fund-wide investment-vehicle registry (fund_vehicles). Vehicles are used across
 // LP snapshots, portfolio, compliance, and accounting — so management lives here,
@@ -64,7 +64,13 @@ export async function GET(req: NextRequest) {
     const basisRes = await (admin as any)
       .from('fund_vehicles').select('statement_basis').eq('id', letterheadFor).eq('fund_id', gate.fundId).maybeSingle()
     const statementBasis = !basisRes.error && isStatementBasis(basisRes.data?.statement_basis) ? basisRes.data.statement_basis : null
+    // The mailing address (lib/vehicle-profile.ts), which is this vehicle's letterhead address once
+    // its migration (20261208140000_vehicle_mailing_address.sql) is pushed.
+    const addrRes = await (admin as any)
+      .from('fund_vehicles').select(ADDRESS_COLUMNS).eq('id', letterheadFor).eq('fund_id', gate.fundId).maybeSingle()
     return NextResponse.json({
+      mailingAddress: addrRes.error ? null : addressFromRow(addrRes.data),
+      addressAvailable: !addrRes.error,
       statementBasis,
       statementBasisAvailable: !basisRes.error,
       logo: safeLogo((data as any).logo_url),
@@ -82,12 +88,12 @@ export async function GET(req: NextRequest) {
   if (profileFor) {
     const access = await loadAccessContext(admin, gate.fundId, gate.userId, gate.role)
     if (!canSeeVehicle(access, profileFor)) return NextResponse.json({ error: 'Vehicle not found' }, { status: 404 })
-    const { data, error } = await (admin as any)
-      .from('fund_vehicles').select(PROFILE_COLUMNS).eq('id', profileFor).eq('fund_id', gate.fundId).maybeSingle()
-    // Columns not migrated yet (20261013165000_vehicle_reporting_profile.sql).
-    if (error) return NextResponse.json({ ...EMPTY_PROFILE, available: false })
-    if (!data) return NextResponse.json({ error: 'Vehicle not found' }, { status: 404 })
-    return NextResponse.json({ ...profileFromRow(data), available: true })
+    const loaded = await loadProfileRow(admin, gate.fundId, profileFor)
+    // Columns not migrated yet (20261013165000_vehicle_reporting_profile.sql; the address,
+    // 20261208140000_vehicle_mailing_address.sql).
+    if ('error' in loaded || !loaded.available) return NextResponse.json({ ...EMPTY_PROFILE, available: false, addressAvailable: false })
+    if (!loaded.row) return NextResponse.json({ error: 'Vehicle not found' }, { status: 404 })
+    return NextResponse.json({ ...profileFromRow(loaded.row), available: true, addressAvailable: loaded.addressAvailable })
   }
 
   // serves_vehicle_id / lp_entity_id may not exist until their migrations are pushed — fall back.
@@ -156,7 +162,9 @@ export async function POST(req: NextRequest) {
   return NextResponse.json(data)
 }
 
-// PATCH — update a vehicle. { id, name?, kind?, active?, logo?, letterheadName?, letterheadAddress?, letterheadEmail?, statementBasis? }
+// PATCH — update a vehicle. { id, name?, kind?, active?, logo?, letterheadName?, letterheadAddress?, letterheadEmail?, statementBasis?, profile? }
+// address (or profile.address; lib/vehicle-profile.ts parseAddress) is the mailing address, and also
+// rewrites letterhead_address so both stay in step; when both are sent, the address wins.
 // Renaming cascades the string across every vehicle-scoped table (pre-Phase-2);
 // the old name is kept as an alias so stray legacy rows still map back.
 export async function PATCH(req: NextRequest) {
@@ -242,11 +250,19 @@ export async function PATCH(req: NextRequest) {
     update.kind = body.kind
   }
   if (body.active !== undefined) update.active = !!body.active
+  // The mailing address, sent whole (null clears it). It also rewrites letterhead_address, so it is
+  // applied after the letterhead fields above and wins over a letterheadAddress sent beside it.
+  if (body.address !== undefined) {
+    const parsed = parseAddress(body.address)
+    if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 })
+    Object.assign(update, parsed.update)
+  }
   // The reporting profile: strategy, administrator, LP reporting days (lib/vehicle-profile.ts).
   if (body.profile !== undefined) {
     if (!body.profile || typeof body.profile !== 'object') return NextResponse.json({ error: 'profile must be an object' }, { status: 400 })
     const parsed = parseProfilePatch(body.profile)
     if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 })
+    // Applied after the letterhead fields above, so the address's letterhead text wins.
     Object.assign(update, parsed.update)
   }
 

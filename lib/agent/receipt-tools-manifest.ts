@@ -99,7 +99,7 @@ export const RECEIPT_TOOL_MANIFEST: AgentToolMeta[] = [
   },
   {
     name: 'partnership_invoices',
-    description: "This entity's partnership-expense invoices (sent and received), which funds have posted debits on their 'Due from <fund>' account not yet billed, and, given billTo + year + quarter, a preview of exactly what that quarter's invoice would bill (each posted debit to Due from <billTo> dated on or before the quarter's end that no invoice has billed, earlier ones flagged beforePeriod; intercompany charges such as management fees are excluded; drafts are listed as a warning).",
+    description: "This entity's partnership-expense invoices (sent and received), which funds have posted debits on their 'Due from <fund>' account not yet billed, and, given billTo + year + quarter, a preview of exactly what that quarter's invoice would bill (each posted debit to Due from <billTo> dated on or before the quarter's end that no invoice has billed, earlier ones flagged beforePeriod; intercompany charges such as management fees are excluded; drafts are listed as a warning). With invoiceId, one invoice with its lines, the period it prints, and pdf: a signed download link that works for an hour without signing in (call partnership_invoice_pdf for a fresh one each time a PDF is asked for).",
     scope: 'read',
     inputSchema: {
       type: 'object',
@@ -114,7 +114,7 @@ export const RECEIPT_TOOL_MANIFEST: AgentToolMeta[] = [
   },
   {
     name: 'create_partnership_invoice',
-    description: "Bill a fund for the partnership expenses this entity paid for it in a quarter: freezes every posted, unbilled debit to this entity's 'Due from <fund>' account dated on or before the quarter's end (earlier unbilled ones included; the preview flags them beforePeriod) into a DRAFT invoice (nothing is booked yet). excludePostingIds leaves lines off; they stay open for the next invoice. issue: true also books the fund's side (Dr partnership expenses, Cr due to this entity); this entity's receivable is already on its books from each expense. adjustments are credits (negative) or charges (positive) typed below the expenses, e.g. a credit for an earlier invoice that asked for more than the books said and was paid: they change the amount due, never what is booked. When the fund pays, settle the charge on the Intercompany tab: it moves the amount due and clears the receivable. The PDF with receipts appended is at /api/accounting/partnership-invoices/<id>/pdf.",
+    description: "Bill a fund for the partnership expenses this entity paid for it in a quarter: freezes every posted, unbilled debit to this entity's 'Due from <fund>' account dated on or before the quarter's end (earlier unbilled ones included; the preview flags them beforePeriod) into a DRAFT invoice (nothing is booked yet). excludePostingIds leaves lines off; they stay open for the next invoice. issue: true also books the fund's side (Dr partnership expenses, Cr due to this entity); this entity's receivable is already on its books from each expense. adjustments are credits (negative) or charges (positive) typed below the expenses, e.g. a credit for an earlier invoice that asked for more than the books said and was paid: they change the amount due, never what is booked. When the fund pays, settle the charge on the Intercompany tab: it moves the amount due and clears the receivable. from / through are printed as the invoice's period (a whole year prints as the year). For the PDF with receipts appended, call partnership_invoice_pdf.",
     scope: 'write',
     inputSchema: {
       type: 'object',
@@ -147,7 +147,7 @@ export const RECEIPT_TOOL_MANIFEST: AgentToolMeta[] = [
   },
   {
     name: 'edit_partnership_invoice',
-    description: 'Edit a partnership invoice already created. On a draft or an issued one: allocations maps posting id (from partnership_invoices with invoiceId) to the allocation basis (empty string clears it); rememberPostingIds also saves those bases for that vendor\'s future expenses billed to the same fund; descriptions maps posting id to { vendor?, description? }, written to the expense\'s journal entry. On a draft only: addPostingIds puts unbilled expenses on it (listAddable: true lists them), removePostingIds takes lines off and back to unbilled; the amount follows. addAdjustments adds credits (negative) or charges (positive) that change the amount due but not what is booked (for an earlier invoice that asked for too much or too little), and removeAdjustmentIds (ids from partnership_invoices with invoiceId) takes them off. An issued invoice\'s expenses cannot change: void it and bill again.',
+    description: 'Edit a partnership invoice already created. On a draft or an issued one: allocations maps posting id (from partnership_invoices with invoiceId) to the allocation basis (empty string clears it); rememberPostingIds also saves those bases for that vendor\'s future expenses billed to the same fund; descriptions maps posting id to { vendor?, description? }, written to the expense\'s journal entry. On a draft only: addPostingIds puts unbilled expenses on it (listAddable: true lists them), removePostingIds takes lines off and back to unbilled; the amount follows. addAdjustments adds credits (negative) or charges (positive) that change the amount due but not what is booked (for an earlier invoice that asked for too much or too little), and removeAdjustmentIds (ids from partnership_invoices with invoiceId) takes them off. An issued invoice\'s expenses cannot change: void it and bill again. Print-only, on any invoice not void: billedFrom / billedThrough set the dates printed as its period (null prints the quarter\'s start or end); refreshAddresses: true reprints an issued invoice with both entities\' current mailing addresses (it keeps the ones it was issued with otherwise).',
     scope: 'write',
     inputSchema: {
       type: 'object',
@@ -162,6 +162,9 @@ export const RECEIPT_TOOL_MANIFEST: AgentToolMeta[] = [
         addAdjustments: { type: 'array', items: { type: 'object', required: ['description', 'amount'], properties: { description: { type: 'string', description: 'printed on the invoice' }, amount: { type: 'number', description: 'negative for a credit to the fund, positive for a charge' } } } },
         removeAdjustmentIds: { type: 'array', items: { type: 'string' } },
         descriptions: { type: 'object', additionalProperties: { type: 'object', properties: { vendor: { type: 'string' }, description: { type: 'string' } } } },
+        billedFrom: { type: ['string', 'null'], description: 'YYYY-MM-DD: the first date printed as the period; null prints the quarter start' },
+        billedThrough: { type: ['string', 'null'], description: 'YYYY-MM-DD: the last date printed as the period; null prints the quarter end' },
+        refreshAddresses: { type: 'boolean', description: "issued invoices: copy both entities' current mailing addresses onto it, so its PDF prints them" },
       },
     },
   },

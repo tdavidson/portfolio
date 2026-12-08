@@ -30,7 +30,7 @@ export function PartnershipExpensesView() {
   return <PartnershipInvoices />
 }
 
-interface InvoiceRow { id: string; invoice_number: string; invoice_date: string; period_start: string; period_end: string; amount: number; adjustment_total?: number | null; status: string; from_vehicle_id: string; to_vehicle_id: string; from_name: string | null; to_name: string | null }
+interface InvoiceRow { id: string; invoice_number: string; invoice_date: string; period_start: string; period_end: string; billed_from?: string | null; billed_through?: string | null; amount: number; adjustment_total?: number | null; status: string; from_vehicle_id: string; to_vehicle_id: string; from_name: string | null; to_name: string | null }
 interface Line { entryId: string; postingId: string; entryDate: string; memo: string | null; reference: string | null; vendorName: string | null; amount: number; receiptCount: number; status: string; beforePeriod?: boolean; allocationBasis: string | null; allocationSource?: 'receipt' | 'vendor' | null }
 interface Adjustment { id: string; description: string; amount: number }
 interface Preview { quarter: { year: number; quarter: number; label: string; start: string; end: string }; range: { from: string | null; through: string }; to: { vehicleId: string; name: string }; lines: Line[]; total: number; drafts: Line[]; hasReceivableAccount: boolean; receivableAccount: { id: string; code: string; name: string } | null; existing: { id: string; invoiceNumber: string; status: string } | null }
@@ -67,7 +67,9 @@ function PartnershipInvoices() {
   const [allocations, setAllocations] = useState<Record<string, string>>({})
   const [remember, setRemember] = useState<Set<string>>(new Set())
   // An invoice already created whose allocation bases are being corrected in place.
-  const [editing, setEditing] = useState<{ id: string; invoiceNumber: string; status: string; toName: string; lines: Line[]; addable: Line[]; adjustments: Adjustment[] } | null>(null)
+  const [editing, setEditing] = useState<{ id: string; invoiceNumber: string; status: string; toName: string; lines: Line[]; addable: Line[]; adjustments: Adjustment[]; printed: { start: string; end: string; label: string; range: string } | null } | null>(null)
+  // The dates printed as the invoice's period (print-only, any invoice not void).
+  const [editPeriod, setEditPeriod] = useState<{ start: string; end: string }>({ start: '', end: '' })
   const [editBases, setEditBases] = useState<Record<string, string>>({})
   const [editRemember, setEditRemember] = useState<Set<string>>(new Set())
   const [editRemove, setEditRemove] = useState<Set<string>>(new Set())
@@ -147,7 +149,8 @@ function PartnershipInvoices() {
     if (!r.ok) { setError(j.error ?? 'Could not open the invoice'); return }
     const inv = j.invoice
     const lines = inv.lines as Line[]
-    setEditing({ id: inv.id, invoiceNumber: inv.invoiceNumber, status: inv.status, toName: inv.to.name, lines, addable: Array.isArray(j.addable) ? j.addable : [], adjustments: Array.isArray(inv.adjustments) ? inv.adjustments : [] })
+    setEditing({ id: inv.id, invoiceNumber: inv.invoiceNumber, status: inv.status, toName: inv.to.name, lines, addable: Array.isArray(j.addable) ? j.addable : [], adjustments: Array.isArray(inv.adjustments) ? inv.adjustments : [], printed: inv.printedPeriod ?? null })
+    setEditPeriod({ start: inv.printedPeriod?.start ?? '', end: inv.printedPeriod?.end ?? '' })
     setEditBases(Object.fromEntries(lines.map(l => [l.postingId, l.allocationBasis ?? ''])))
     setEditDesc(Object.fromEntries(lines.map(l => [l.postingId, { vendor: l.vendorName ?? '', description: l.memo ?? '' }])))
     setEditRemember(new Set()); setEditRemove(new Set()); setEditAdd(new Set()); setReceiptsFor(null)
@@ -168,7 +171,10 @@ function PartnershipInvoices() {
     }))
     // A row left blank is ignored; one half filled in is sent, so the server says what is missing.
     const addAdjustments = editNewAdj.filter(a => a.description.trim() || a.amount.trim())
-    const j = await post({ action: 'edit', id: editing.id, allocations: editBases, remember: Array.from(editRemember), add: Array.from(editAdd), remove, descriptions, addAdjustments, removeAdjustments: Array.from(editRemoveAdj) }, 'Could not save the invoice')
+    // The printed period is sent only when it changed.
+    const period = editing.printed && (editPeriod.start !== editing.printed.start || editPeriod.end !== editing.printed.end)
+      ? { billedFrom: editPeriod.start || null, billedThrough: editPeriod.end || null } : {}
+    const j = await post({ action: 'edit', id: editing.id, allocations: editBases, remember: Array.from(editRemember), add: Array.from(editAdd), remove, descriptions, addAdjustments, removeAdjustments: Array.from(editRemoveAdj), ...period }, 'Could not save the invoice')
     if (j) {
       const unsaved = Array.isArray(j.basesNotSaved) && j.basesNotSaved.length ? ` The note for ${j.basesNotSaved.join(', ')} was not saved for next time.` : ''
       const moved = j.added || j.removed ? ` ${[j.added ? `Added ${j.added}` : '', j.removed ? `removed ${j.removed}` : ''].filter(Boolean).join(', ')} ${(j.added || 0) + (j.removed || 0) === 1 ? 'expense' : 'expenses'}; the invoice is now ${fmt(j.amount)}.` : ''
@@ -178,6 +184,11 @@ function PartnershipInvoices() {
       // Stay open, so an expense just added can get its note and receipt.
       await editOf(editing.id)
     }
+  }
+  async function reprint(id: string) {
+    if (!window.confirm('Reprint this invoice with both entities’ current mailing addresses? The PDF prints them from now on.')) return
+    const j = await post({ action: 'edit', id, refreshAddresses: true }, 'Could not reprint the invoice')
+    if (j) { setNotice('Reprinted with the current addresses. Download the PDF to send the new copy.'); await load() }
   }
   async function addAccounts() {
     const j = await post({ action: 'accounts', to }, 'Could not add the accounts')
@@ -301,7 +312,7 @@ function PartnershipInvoices() {
               return (
                 <tr key={i.id} className="border-t">
                   <td className="py-1.5">{i.invoice_number}</td>
-                  <td className="py-1.5 tabular-nums text-xs">{i.period_start} – {i.period_end}</td>
+                  <td className="py-1.5 tabular-nums text-xs">{i.billed_from ?? i.period_start} – {i.billed_through ?? i.period_end}</td>
                   <td className="py-1.5 text-xs">{i.from_name ?? '—'} → {i.to_name ?? '—'}</td>
                   <td className="py-1.5 text-right tabular-nums" title={Number(i.adjustment_total || 0) ? `Expenses ${fmt(Number(i.amount))}, adjustments ${fmt(Number(i.adjustment_total))}` : undefined}>{fmt(Number(i.amount) + Number(i.adjustment_total || 0))}</td>
                   <td className="py-1.5 text-xs capitalize">{i.status}</td>
@@ -319,6 +330,7 @@ function PartnershipInvoices() {
                               ]
                             : [
                                 { label: 'Edit', hint: 'Change descriptions, notes and receipts', run: () => void editOf(i.id) },
+                                { label: 'Reprint addresses', hint: 'Print both entities’ current mailing addresses on it', run: () => void reprint(i.id) },
                                 { label: 'Void', hint: 'Cancel a sent invoice; its expenses go back to unbilled', run: () => void voidIt(i.id) },
                               ]}
                         />
@@ -350,6 +362,17 @@ function PartnershipInvoices() {
           </div>
           {!draft && <p className="text-xs text-muted-foreground">Already issued, so its expenses and amount are booked on the fund’s books and can’t change here; void it and bill again for that. Descriptions, notes and receipts can still change; send the fund the new PDF if it needs one.</p>}
           <p className="text-xs text-muted-foreground">Vendor and description are the expense’s own: a change here is made on its journal entry too.</p>
+          {editing.printed && (
+            <div className="flex flex-wrap items-end gap-2 text-xs text-muted-foreground">
+              <label>Period printed, from
+                <input type="date" value={editPeriod.start} onChange={e => setEditPeriod(p => ({ ...p, start: e.target.value }))} className="mt-0.5 block rounded border border-input bg-transparent px-2 py-1 text-sm tabular-nums" />
+              </label>
+              <label>through
+                <input type="date" value={editPeriod.end} onChange={e => setEditPeriod(p => ({ ...p, end: e.target.value }))} className="mt-0.5 block rounded border border-input bg-transparent px-2 py-1 text-sm tabular-nums" />
+              </label>
+              <span className="pb-1">Prints as {editing.printed.label === editing.printed.range ? editing.printed.range : `${editing.printed.label} (${editing.printed.range})`}. Changes no amount.</span>
+            </div>
+          )}
           <table className="w-full text-sm">
             <thead><tr className="text-left text-xs text-muted-foreground">
               <th className="pb-1 font-medium">Date</th><th className="pb-1 font-medium">Vendor</th><th className="pb-1 font-medium">Description</th><th className="pb-1 font-medium">Allocation basis</th><th className="pb-1 text-right font-medium">Amount</th><th />
