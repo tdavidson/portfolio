@@ -1,9 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import JSZip from 'jszip'
-import puppeteer from 'puppeteer-core'
 import type { LiveCard } from '@/lib/lp-report-cards'
 import { formatAsOf } from '@/lib/report-card-footer'
-import { buildReportHtml, computeRow, computeTotals, getChromeConfig, renderHtmlToPdf, runPool, type InvestmentRow } from '@/lib/lp-report-pdf'
+import { buildReportHtml, computeRow, computeTotals, launchBrowser, renderHtmlToPdf, runPool, type InvestmentRow } from '@/lib/lp-report-pdf'
 import { contactBlock, fundLetterhead, loadFundEmail, loadVehicleLetterheads, pickLetterhead } from '@/lib/vehicle-letterhead'
 import { displayFontOf } from '@/lib/theme'
 
@@ -101,8 +100,7 @@ export async function renderReportCardsZip(
 
   const zip = new JSZip()
   if (docs.length > 0) {
-    const chrome = await getChromeConfig()
-    const browser = await puppeteer.launch({ args: chrome.args, defaultViewport: { width: 1024, height: 1400 }, executablePath: chrome.executablePath, headless: true })
+    const browser = await launchBrowser()
     try {
       await runPool(docs.map((d, i) => ({ ...d, fileName: fileNames[i] })), opts.concurrency ?? 8, async doc => {
         const page = await browser.newPage()

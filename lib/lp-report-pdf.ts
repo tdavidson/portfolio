@@ -20,7 +20,25 @@ import { chartBytes, chartDataUris } from '@/lib/lp-letters/charts'
 // Chrome config
 // ---------------------------------------------------------------------------
 
-export async function getChromeConfig(): Promise<{ executablePath: string; args: string[] }> {
+// On Vercel, @sparticuz/chromium unpacks its binary to /tmp/chromium on first use, and it treats
+// "the file exists" as "it is ready". Two renders starting together on one instance (Fluid compute
+// serves concurrent requests from one instance; a link clicked twice; a batch) could both ask for
+// it: the second saw the half-written file and spawning it failed with ETXTBSY ("text file busy"),
+// which the report link answered as "This document could not be generated". So the unpack runs at
+// most once per instance, every caller awaiting the same promise, and a launch that still meets a
+// busy binary waits briefly and tries again.
+let chromeConfig: Promise<{ executablePath: string; args: string[] }> | null = null
+
+export function getChromeConfig(): Promise<{ executablePath: string; args: string[] }> {
+  if (!chromeConfig) {
+    chromeConfig = loadChromeConfig()
+    // A failed unpack is not remembered: the next render tries again.
+    chromeConfig.catch(() => { chromeConfig = null })
+  }
+  return chromeConfig
+}
+
+async function loadChromeConfig(): Promise<{ executablePath: string; args: string[] }> {
   if (process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.VERCEL) {
     const chromium = (await import('@sparticuz/chromium')).default
     return { executablePath: await chromium.executablePath(), args: chromium.args }
@@ -40,6 +58,32 @@ export async function getChromeConfig(): Promise<{ executablePath: string; args:
   return {
     executablePath: process.env.CHROME_EXECUTABLE_PATH || found,
     args: ['--no-sandbox', '--disable-setuid-sandbox'],
+  }
+}
+
+/** The binary is still being written (another process or instance unpacking it): worth a retry. */
+export function isBusyBinary(e: unknown): boolean {
+  return (e as { code?: string } | null)?.code === 'ETXTBSY' || /ETXTBSY/.test(String((e as Error)?.message ?? ''))
+}
+
+/**
+ * Headless Chromium for one render, through the shared config. Every PDF path launches through
+ * here. A busy binary (ETXTBSY) is retried a few times with a short wait; any other failure throws.
+ */
+export async function launchBrowser(
+  viewport: { width: number; height: number; deviceScaleFactor?: number } = { width: 1024, height: 1400 },
+  opts: { attempts?: number; waitMs?: number } = {},
+): Promise<import('puppeteer-core').Browser> {
+  const attempts = opts.attempts ?? 4
+  const waitMs = opts.waitMs ?? 300
+  for (let i = 1; ; i++) {
+    try {
+      const chrome = await getChromeConfig()
+      return await puppeteer.launch({ args: chrome.args, defaultViewport: viewport, executablePath: chrome.executablePath, headless: true })
+    } catch (e) {
+      if (i >= attempts || !isBusyBinary(e)) throw e
+      await new Promise(r => setTimeout(r, waitMs * i))
+    }
   }
 }
 
@@ -392,13 +436,7 @@ export interface RenderPdfOptions {
 }
 
 export async function renderHtmlToPdf(html: string, opts: RenderPdfOptions = {}): Promise<Buffer> {
-  const chrome = await getChromeConfig()
-  const browser = await puppeteer.launch({
-    args: chrome.args,
-    defaultViewport: { width: 1024, height: 1400 },
-    executablePath: chrome.executablePath,
-    headless: true,
-  })
+  const browser = await launchBrowser()
   try {
     const page = await browser.newPage()
     // These reports are static HTML — no script should ever run. Disabling JS
@@ -435,13 +473,7 @@ export async function renderHtmlToPdf(html: string, opts: RenderPdfOptions = {})
  * the PDF. Offline and without JavaScript, like every render here.
  */
 export async function renderSvgToPng(svg: string, size: { width: number; height: number }): Promise<Buffer> {
-  const chrome = await getChromeConfig()
-  const browser = await puppeteer.launch({
-    args: chrome.args,
-    defaultViewport: { width: size.width, height: size.height, deviceScaleFactor: 2 },
-    executablePath: chrome.executablePath,
-    headless: true,
-  })
+  const browser = await launchBrowser({ width: size.width, height: size.height, deviceScaleFactor: 2 })
   try {
     const page = await browser.newPage()
     await page.setJavaScriptEnabled(false)
