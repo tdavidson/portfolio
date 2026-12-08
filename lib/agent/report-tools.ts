@@ -16,6 +16,9 @@ import { siteOrigin } from '@/lib/site-links'
 import { listPlans } from '@/lib/forecast/service'
 import { monthDiff } from '@/lib/forecast/months'
 import { listFeePeriods } from '@/lib/accounting/fee-periods'
+import { getPartnershipInvoice } from '@/lib/accounting/partnership-invoices'
+import { partnershipInvoiceFileName } from '@/lib/accounting/receipts-core'
+import { resolveVehicleWithAccess } from '@/lib/accounting/http-vehicle'
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
@@ -60,6 +63,34 @@ export const REPORT_HANDLERS: Record<string, AgentToolHandler> = {
     return {
       document: `Management fee invoice ${p.invoice.number} (PDF)`, vehicle, invoice: p.invoice,
       ...link(ctx, userId, 'fee_invoice', { vehicle, id: periodId }),
+    }
+  },
+
+  // The same check as the app's PDF route (/api/accounting/partnership-invoices/<id>/pdf): the
+  // caller must see both entities on the invoice, a management company through its own grant.
+  partnership_invoice_pdf: async (ctx: AgentToolContext, input: any) => {
+    const userId = requireUser(ctx.userId)
+    const id = String(input?.invoiceId ?? '').trim()
+    if (!id) throw new Error('invoiceId is required (from partnership_invoices)')
+    const inv = await getPartnershipInvoice(ctx.admin, ctx.fundId, id)
+    if (!inv) throw new Error(`No partnership invoice ${id}`)
+    for (const name of [inv.from.name, inv.to.name]) await resolveVehicleWithAccess(ctx.admin, ctx.access, name, 'read')
+    if (input?.vehicle) {
+      const { name: named } = await resolveVehicleWithAccess(ctx.admin, ctx.access, String(input.vehicle), 'read')
+      if (named !== inv.from.name && named !== inv.to.name) throw new Error(`Invoice ${inv.invoiceNumber} is between ${inv.from.name} and ${inv.to.name}, not ${named}.`)
+    }
+    if (inv.status === 'void') throw new Error(`Invoice ${inv.invoiceNumber} is void.`)
+    const { token, expiresAt } = signReportLink({ fundId: ctx.fundId, userId, kind: 'partnership_invoice', args: { id } })
+    return {
+      document: `Partnership invoice ${inv.invoiceNumber} (PDF)${inv.status === 'draft' ? ', marked DRAFT' : ''}`,
+      url: reportLinkUrl(ctx.origin ?? siteOrigin(), token),
+      expiresAt,
+      fileName: partnershipInvoiceFileName(inv.to.name, inv.invoiceNumber),
+      invoice: {
+        id: inv.id, number: inv.invoiceNumber, status: inv.status, from: inv.from.name, to: inv.to.name,
+        period: inv.printedPeriod.range, amountDue: inv.amountDue, currency: inv.currency, lines: inv.lines.length,
+      },
+      note: NOTE,
     }
   },
 

@@ -14,12 +14,30 @@ import {
 } from '@/lib/accounting/receipts'
 import {
   previewPartnershipInvoice, createPartnershipInvoice, issuePartnershipInvoice, voidPartnershipInvoice, deletePartnershipInvoice, editPartnershipInvoice, addableInvoiceLines,
-  listPartnershipInvoices, unbilledByCounterparty, getPartnershipInvoice,
+  listPartnershipInvoices, unbilledByCounterparty, getPartnershipInvoice, refreshInvoiceAddresses, setInvoiceBilledPeriod,
 } from '@/lib/accounting/partnership-invoices'
 import { ACTUAL_BOOK } from '@/lib/accounting/books'
+import { partnershipInvoiceFileName } from '@/lib/accounting/receipts-core'
+import { linkNote, reportLinkUrl, signReportLink } from '@/lib/agent/report-links'
+import { siteOrigin } from '@/lib/site-links'
 import { linkIntercompanyAccount } from '@/lib/accounting/intercompany'
 
 const INLINE_MAX = 3 * 1024 * 1024
+
+/**
+ * Where an invoice's PDF is: a signed link good for an hour without an app session (the
+ * `partnership_invoice` report link), or, for a credential with no member behind it, the tool that
+ * makes one. Never the bare app path, which needs a signed-in browser.
+ */
+export function partnershipInvoicePdfLink(ctx: AgentToolContext, inv: { id: string; invoiceNumber: string; to: { name: string } }) {
+  const fileName = partnershipInvoiceFileName(inv.to.name, inv.invoiceNumber)
+  if (!ctx.userId) return { tool: 'partnership_invoice_pdf', fileName, note: 'Call partnership_invoice_pdf with this invoiceId for a download link.' }
+  const { token, expiresAt } = signReportLink({ fundId: ctx.fundId, userId: ctx.userId, kind: 'partnership_invoice', args: { id: inv.id } })
+  return {
+    url: reportLinkUrl(ctx.origin ?? siteOrigin(), token), expiresAt, fileName,
+    note: linkNote('The invoice PDF with its receipts appended. The link works for an hour, and only for this member; call partnership_invoice_pdf again for a fresh one rather than reusing it.'),
+  }
+}
 
 async function here(ctx: AgentToolContext): Promise<string> {
   const id = await vehicleIdByName(ctx.admin, ctx.fundId, ctx.portfolioGroup)
@@ -169,7 +187,7 @@ export const RECEIPT_HANDLERS: Record<string, AgentToolHandler> = {
       const inv = await getPartnershipInvoice(ctx.admin, ctx.fundId, String(input.invoiceId))
       if (!inv || (inv.from.vehicleId !== vehicleId && inv.to.vehicleId !== vehicleId)) throw new Error(`No invoice ${input.invoiceId} on ${ctx.portfolioGroup}`)
       await otherEntity(ctx, inv.from.vehicleId === vehicleId ? inv.to.name : inv.from.name, 'read')
-      return { invoice: inv, pdf: `/api/accounting/partnership-invoices/${inv.id}/pdf` }
+      return { invoice: inv, pdf: partnershipInvoicePdfLink(ctx, inv) }
     }
     if (input?.billTo) {
       const to = await otherEntity(ctx, input.billTo, 'read')
@@ -181,7 +199,7 @@ export const RECEIPT_HANDLERS: Record<string, AgentToolHandler> = {
       listPartnershipInvoices(ctx.admin, ctx.fundId, vehicleId),
       unbilledByCounterparty(ctx.admin, ctx.fundId, vehicleId),
     ])
-    return { invoices, unbilled }
+    return { invoices, unbilled, pdf_note: 'For an invoice PDF, call partnership_invoice_pdf with its id: it returns a link that works for an hour without signing in.' }
   },
 
   create_partnership_invoice: async (ctx, input) => {
@@ -201,10 +219,11 @@ export const RECEIPT_HANDLERS: Record<string, AgentToolHandler> = {
       adjustments: Array.isArray(input?.adjustments) ? input.adjustments : null,
     })
     if ('error' in res) fail(res)
-    if (!input?.issue) return { ...res, status: 'draft', pdf: `/api/accounting/partnership-invoices/${res.id}/pdf` }
+    const pdfNote = 'For the PDF, call partnership_invoice_pdf with invoiceId: it returns a link that works for an hour without signing in.'
+    if (!input?.issue) return { ...res, status: 'draft', pdf_note: pdfNote }
     const issued = await issuePartnershipInvoice(ctx.admin, ctx.fundId, ctx.userId, res.id)
     if ('error' in issued) return { ...res, status: 'draft', issueError: issued.error }
-    return { ...res, status: 'issued', intercompanyTransactionId: issued.intercompanyTransactionId, pdf: `/api/accounting/partnership-invoices/${res.id}/pdf` }
+    return { ...res, status: 'issued', intercompanyTransactionId: issued.intercompanyTransactionId, pdf_note: pdfNote }
   },
 
   issue_partnership_invoice: async (ctx, input) => {
@@ -231,6 +250,22 @@ export const RECEIPT_HANDLERS: Record<string, AgentToolHandler> = {
     const record = (v: unknown) => v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, any> : {}
     const ids = (v: unknown) => Array.isArray(v) ? v.filter((x: unknown): x is string => typeof x === 'string') : null
     if (input?.listAddable) return { invoiceId: id, status: inv.status, addable: await addableInvoiceLines(ctx.admin, ctx.fundId, inv) }
+    // Print-only changes, on their own or beside the others: the period printed and the addresses.
+    let printedPeriod: unknown
+    if (input?.billedFrom !== undefined || input?.billedThrough !== undefined) {
+      const period = await setInvoiceBilledPeriod(ctx.admin, ctx.fundId, id, {
+        from: input?.billedFrom !== undefined ? input.billedFrom : inv.billedFrom,
+        through: input?.billedThrough !== undefined ? input.billedThrough : inv.billedThrough,
+      })
+      if ('error' in period) fail(period)
+      printedPeriod = period.printedPeriod
+    }
+    let addresses: unknown
+    if (input?.refreshAddresses) {
+      const refreshed = await refreshInvoiceAddresses(ctx.admin, ctx.fundId, id)
+      if ('error' in refreshed) fail(refreshed)
+      addresses = { fromAddress: refreshed.fromAddress, toAddress: refreshed.toAddress }
+    }
     const res = await editPartnershipInvoice(ctx.admin, ctx.fundId, ctx.userId, id, {
       allocations: Object.fromEntries(Object.entries(record(input?.allocations)).filter(([, v]) => typeof v === 'string')) as Record<string, string>,
       rememberPostingIds: ids(input?.rememberPostingIds),
@@ -244,7 +279,12 @@ export const RECEIPT_HANDLERS: Record<string, AgentToolHandler> = {
       })),
     })
     if ('error' in res) fail(res)
-    return { ...res, pdf: `/api/accounting/partnership-invoices/${id}/pdf` }
+    return {
+      ...res,
+      ...(printedPeriod ? { printedPeriod } : {}),
+      ...(addresses ? { addresses } : {}),
+      pdf_note: 'For the PDF, call partnership_invoice_pdf with invoiceId: it returns a link that works for an hour without signing in.',
+    }
   },
 
 }

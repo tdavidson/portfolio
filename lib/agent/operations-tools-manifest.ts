@@ -26,7 +26,9 @@ export const ENTITY_OPERATIONS_TOOL_MANIFEST: AgentToolMeta[] = [
     description:
       "An entity's reporting profile: its strategy (venture, buyout, …), who administers its books (an outside " +
       "administrator's name, or In-house), and how many days after a quarter-end its LP reporting is due (quarterly, " +
-      'and annual for the December quarter). Use it before planning a quarter-end instead of asking the user for these. ' +
+      'and annual for the December quarter), and its mailing address (address: address_line1, address_line2, city, region, ' +
+      'postal_code, country; null when none is set), which its documents print in the From and Bill-to blocks. ' +
+      'Use it before planning a quarter-end instead of asking the user for these. ' +
       'A field that is null has not been set: ask, then save it with set_entity_profile.',
     scope: 'read',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
@@ -34,7 +36,12 @@ export const ENTITY_OPERATIONS_TOOL_MANIFEST: AgentToolMeta[] = [
   {
     name: 'set_entity_profile',
     description:
-      "Set an entity's reporting profile. Send only the fields to change. The same fields as the Edit vehicle form in the app.",
+      "Set an entity's reporting profile and mailing address. Send only the fields to change. The same fields as the Edit " +
+      'vehicle form in the app. address replaces the whole address: a field left out is cleared, country defaults to US, ' +
+      'and null clears the address; it is what partnership invoices, fee invoices, notices, statements and letters print ' +
+      'for the entity (an issued partnership invoice keeps the address it was issued with until reprinted with ' +
+      'edit_partnership_invoice refreshAddresses). vehicles sets the same fields on several entities in one change with ' +
+      'one approval (pass vehicle as one of them).',
     scope: 'write',
     inputSchema: {
       type: 'object',
@@ -43,6 +50,21 @@ export const ENTITY_OPERATIONS_TOOL_MANIFEST: AgentToolMeta[] = [
         administrator: { type: 'string', description: 'The outside administrator\'s name, or "In-house". At most 200 characters; empty string clears it.' },
         lp_report_days_quarterly: { type: 'integer', description: 'Days after a quarter-end that quarterly LP reporting is due (1 to 365). Send null to clear it.' },
         lp_report_days_annual: { type: 'integer', description: 'Days after the December quarter-end that annual reporting is due (1 to 365). Send null to clear it.' },
+        address: {
+          type: ['object', 'null'],
+          description: 'The mailing address, replaced whole. null clears it.',
+          required: ['address_line1'],
+          properties: {
+            address_line1: { type: 'string', maxLength: 200, description: 'Street address. Required when any address field is set.' },
+            address_line2: { type: 'string', maxLength: 200, description: 'Suite or floor. Optional.' },
+            city: { type: 'string', maxLength: 100 },
+            region: { type: 'string', maxLength: 100, description: 'State or province.' },
+            postal_code: { type: 'string', maxLength: 20, description: 'Kept as text, so leading zeros survive.' },
+            country: { type: 'string', description: 'ISO 3166-1 alpha-2, e.g. US. Default US.' },
+          },
+          additionalProperties: false,
+        },
+        vehicles: { type: 'array', items: { type: 'string' }, description: 'Optional: several entities by name, each set to the same fields in one change.' },
       },
       additionalProperties: false,
     },

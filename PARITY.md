@@ -142,7 +142,7 @@ Ranked by how often each blocks a chat- or script-driven workflow, not by count.
 | Compliance resource links | `compliance/links` | gap | - | |
 | Known referrers: list, add, remove | `known-referrers` | gap | `query_deals` | |
 | Rename a vehicle, change its kind, deactivate, set aliases | `vehicles (PATCH)` | gap | `merge_vehicles`, `set_entity_profile` | |
-| Vehicle letterhead (logo, name, address, email): view, set | `vehicles (GET/PATCH)` | gap | `entity_profile` | |
+| Vehicle letterhead (logo, name, address, email): view, set | `vehicles (GET/PATCH)` | partial | `entity_profile`, `set_entity_profile` (mailing address, which is the letterhead address) | Logo, name, email |
 | Vehicle groups | `vehicle-groups (GET)`, `settings/vehicle-groups` | gap | - | View; create, rename, reorder, delete, assign |
 
 ### Deal flow and diligence
@@ -276,7 +276,7 @@ The earlier file listed each of these as a gap or partial. They now have tools.
 - **Statements and performance:** `show_financial_statements` and `financial_statements_pdf` take a period and include cash flows, partners' capital and the schedule of investments; `fund_performance` is LP-only, from the books, with an as-of IRR; `fund_performance_pdf`, `ilpa_performance`, `ilpa_reporting_template`, `ilpa_notice_data`.
 - **Bank:** `ignore_bank_transaction`, `restore_bank_transaction`, `link_bank_transaction`, `book_distribution_from_bank`, `auto_match_bank_capital`, `bank_call_candidates`, `set_bank_transaction_account`, `bank_reconciliation`.
 - **Statement review:** `statement_review_run`, `_extract`, `_findings`, `_note`, `_sign_off`, `_export`, `_settings`, `_settings_save`.
-- **Capital, distributions and fees:** `declare_distribution`, `preview_distribution`, `void_distribution`, `distribution_sign_off`, `distribution_workbook`, `distribution_payout_sheet`, `preview_distribution_notices`, `publish_distribution_notices`, `issue_capital_call`, the proposed-call tools, `capital_settlements`, `review_capital_settlement`, `fee_schedule`, `set_fee_schedule`, `fee_periods`, `update_fee_periods`, `fee_invoice_pdf`, `forecast_set_fee_link` (`active: false` retires a link), `credit_facilities`, `set_credit_facility`, `record_facility_event`, `recycling`, `set_recycling_terms`, `record_recycling`.
+- **Capital, distributions and fees:** `declare_distribution`, `preview_distribution`, `void_distribution`, `distribution_sign_off`, `distribution_workbook`, `distribution_payout_sheet`, `preview_distribution_notices`, `publish_distribution_notices`, `issue_capital_call`, the proposed-call tools, `capital_settlements`, `review_capital_settlement`, `fee_schedule`, `set_fee_schedule`, `fee_periods`, `update_fee_periods`, `fee_invoice_pdf`, `partnership_invoice_pdf`, `forecast_set_fee_link` (`active: false` retires a link), `credit_facilities`, `set_credit_facility`, `record_facility_event`, `recycling`, `set_recycling_terms`, `record_recycling`.
 - **Carry and GP links:** `waterfall_terms`, `set_waterfall_terms`, `extract_lpa_terms`, `allocation_terms`, `set_allocation_terms`, `gp_links`, `set_gp_link`, `remove_gp_link`.
 - **Tax:** `tax_adjustments`, `post_tax_adjustments`, `holding_k_ones`, `mark_holding_k_one`, `tax_package_zip`, `schedule_k_pdf`.
 - **Administrator figures:** `admin_pulls`, `pull_admin_figures`, `stage_admin_figures`, `set_vehicle_record_source`, `record_fund_figures`, `reconcile`, `lp_reconcile_snapshot`.

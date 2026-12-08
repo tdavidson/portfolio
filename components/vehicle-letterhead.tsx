@@ -18,6 +18,10 @@ import { BASIS_LABELS, STATEMENT_BASES, type StatementBasis } from '@/lib/accoun
 
 interface FundDefaults { name: string | null; address: string | null; email: string | null }
 
+/** The mailing address as the form edits it (lib/vehicle-profile.ts MailingAddress), every field text. */
+export interface AddressDraft { address_line1: string; address_line2: string; city: string; region: string; postal_code: string; country: string }
+const EMPTY_ADDRESS: AddressDraft = { address_line1: '', address_line2: '', city: '', region: '', postal_code: '', country: 'US' }
+
 export interface VehicleLetterheadState {
   /** False while loading, and when the columns aren't migrated yet — the fields stay hidden. */
   available: boolean
@@ -33,13 +37,18 @@ export interface VehicleLetterheadState {
   setAddress: (v: string) => void
   email: string
   setEmail: (v: string) => void
+  /** True once the mailing-address columns are migrated: the address is then edited field by field
+   *  and saved as the vehicle's mailing address, which is also what its letterhead prints. */
+  addressAvailable: boolean
+  mailing: AddressDraft
+  setMailing: (patch: Partial<AddressDraft>) => void
   fund: FundDefaults
   /** The vehicle's default capital statement basis; null while loading or when not migrated. */
   statementBasis: StatementBasis | null
   setStatementBasis: (v: StatementBasis) => void
   /** The PATCH /api/vehicles fields for the text parts. Empty until loaded, so a slow fetch can't
    *  save blanks over a letterhead that exists. */
-  payload: () => Record<string, string>
+  payload: () => Record<string, unknown>
 }
 
 export function useVehicleLetterhead(vehicleId: string): VehicleLetterheadState {
@@ -51,6 +60,8 @@ export function useVehicleLetterhead(vehicleId: string): VehicleLetterheadState 
   const [name, setName] = useState('')
   const [address, setAddress] = useState('')
   const [email, setEmail] = useState('')
+  const [addressAvailable, setAddressAvailable] = useState(false)
+  const [mailing, setMailingState] = useState<AddressDraft>(EMPTY_ADDRESS)
   const [fund, setFund] = useState<FundDefaults>({ name: null, address: null, email: null })
   const [statementBasis, setStatementBasis] = useState<StatementBasis | null>(null)
 
@@ -64,6 +75,12 @@ export function useVehicleLetterhead(vehicleId: string): VehicleLetterheadState 
       setName(data?.name ?? '')
       setAddress(data?.address ?? '')
       setEmail(data?.email ?? '')
+      setAddressAvailable(!!data?.addressAvailable)
+      const m = data?.mailingAddress
+      setMailingState(m ? {
+        address_line1: m.address_line1 ?? '', address_line2: m.address_line2 ?? '', city: m.city ?? '',
+        region: m.region ?? '', postal_code: m.postal_code ?? '', country: m.country ?? 'US',
+      } : EMPTY_ADDRESS)
       if (data?.fund) setFund(data.fund)
       setStatementBasis(data?.statementBasisAvailable ? (data.statementBasis ?? 'fair_value') : null)
     }).catch(() => { if (!cancelled) setLogo(null) })
@@ -97,8 +114,17 @@ export function useVehicleLetterhead(vehicleId: string): VehicleLetterheadState 
   return {
     available, emailAvailable, logo, logoBusy, logoErr, pickLogo, removeLogo: () => { void saveLogo(null) },
     name, setName, address, setAddress, email, setEmail, fund, statementBasis, setStatementBasis,
+    addressAvailable, mailing, setMailing: patch => setMailingState(prev => ({ ...prev, ...patch })),
     payload: () => !available ? {} : {
-      letterheadName: name, letterheadAddress: address,
+      letterheadName: name,
+      // The whole address, or null when every street field is blank (the fund's address then prints).
+      // Left unsent while the fields are blank but an older free-text address is saved, so opening and
+      // saving the form never wipes it.
+      ...(addressAvailable
+        ? ([mailing.address_line1, mailing.address_line2, mailing.city, mailing.region, mailing.postal_code].some(v => v.trim())
+          ? { address: mailing }
+          : address.trim() ? {} : { address: null })
+        : { letterheadAddress: address }),
       ...(emailAvailable ? { letterheadEmail: email } : {}),
       ...(statementBasis ? { statementBasis } : {}),
     },
@@ -144,10 +170,43 @@ export function VehicleLetterheadFields({ lh, vehicleName }: { lh: VehicleLetter
       </div>
       {lh.logoErr && <p className="text-sm text-destructive">{lh.logoErr}</p>}
       <Input value={lh.name} onChange={e => lh.setName(e.target.value)} placeholder={lh.fund.name ? `Name (fund: ${lh.fund.name})` : 'Name, e.g. Northwind Holdings'} className="h-8" />
-      <Textarea value={lh.address} onChange={e => lh.setAddress(e.target.value)} placeholder={lh.fund.address ? `Address (fund: ${lh.fund.address})` : 'Address'} rows={3} />
+      {lh.addressAvailable ? (
+        <MailingAddressFields lh={lh} />
+      ) : (
+        <Textarea value={lh.address} onChange={e => lh.setAddress(e.target.value)} placeholder={lh.fund.address ? `Address (fund: ${lh.fund.address})` : 'Address'} rows={3} />
+      )}
       {lh.emailAvailable && (
         <Input type="email" value={lh.email} onChange={e => lh.setEmail(e.target.value)} placeholder={lh.fund.email ? `Email (fund: ${lh.fund.email})` : 'Email'} className="h-8" />
       )}
+    </div>
+  )
+}
+
+/**
+ * The mailing address, field by field: the same address entity_profile / set_entity_profile read
+ * and write, printed in the From and Bill-to blocks of the vehicle's documents.
+ */
+function MailingAddressFields({ lh }: { lh: VehicleLetterheadState }) {
+  const m = lh.mailing
+  const blank = ![m.address_line1, m.address_line2, m.city, m.region, m.postal_code].some(v => v.trim())
+  // Text typed into the old free-form address before the fields existed, shown so it can be retyped.
+  const legacy = blank && lh.address.trim() ? lh.address.trim() : null
+  return (
+    <div className="space-y-1.5">
+      <p className="text-[11px] text-muted-foreground">
+        Mailing address{blank && lh.fund.address ? ` (blank prints the fund's: ${lh.fund.address.replace(/\s*\n\s*/g, ', ')})` : ''}
+      </p>
+      {legacy && <p className="text-[11px] text-muted-foreground">Saved as free text: {legacy.replace(/\s*\n\s*/g, ', ')}. Fill in the fields to replace it.</p>}
+      <Input value={m.address_line1} onChange={e => lh.setMailing({ address_line1: e.target.value })} placeholder="Street address" maxLength={200} className="h-8" aria-label="Address line 1" />
+      <Input value={m.address_line2} onChange={e => lh.setMailing({ address_line2: e.target.value })} placeholder="Suite, floor (optional)" maxLength={200} className="h-8" aria-label="Address line 2" />
+      <div className="flex gap-2">
+        <Input value={m.city} onChange={e => lh.setMailing({ city: e.target.value })} placeholder="City" maxLength={100} className="h-8" aria-label="City" />
+        <Input value={m.region} onChange={e => lh.setMailing({ region: e.target.value })} placeholder="State" maxLength={100} className="h-8 w-24" aria-label="State or province" />
+      </div>
+      <div className="flex gap-2">
+        <Input value={m.postal_code} onChange={e => lh.setMailing({ postal_code: e.target.value })} placeholder="Postal code" maxLength={20} className="h-8 tabular-nums" aria-label="Postal code" />
+        <Input value={m.country} onChange={e => lh.setMailing({ country: e.target.value.toUpperCase() })} placeholder="US" maxLength={2} className="h-8 w-16 uppercase" aria-label="Country (two-letter code)" />
+      </div>
     </div>
   )
 }

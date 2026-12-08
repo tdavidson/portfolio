@@ -30,7 +30,11 @@
 //      and the fund's entry has to be voided first (a void here never unposts the other side's books).
 //
 // The invoice row is the document; the ledger is the fact. Once issued, the amount on the row never
-// moves, the same way a capital call notice keeps the number the partner was told. A draft, never
+// moves, the same way a capital call notice keeps the number the partner was told. Nor do the
+// addresses: issuing copies both entities' mailing addresses onto the row (from_address,
+// to_address), so a later move doesn't rewrite a document already sent; refreshInvoiceAddresses
+// reprints it with the current ones. The dates billed (billed_from / billed_through) are printed as
+// the invoice's period, since the person may bill other dates than the quarter that numbers it. A draft, never
 // sent, can still gain and lose lines (editPartnershipInvoice), and its amount follows.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -39,9 +43,10 @@ import { vehicleNameById } from './vehicle-id'
 import { ACTUAL_BOOK } from './books'
 import { INTERCOMPANY_RECEIVABLE_SUBTYPE } from './chart'
 import { postIntercompanyCharge, intercompanyChart, pickIntercompanyAccounts, type IntercompanyChartRow } from './intercompany'
-import { amountDue, billablePostings, invoiceNumber, isoDateOrNull, parseAdjustments, quarterBounds, type InvoiceAdjustmentInput, type Quarter } from './receipts-core'
+import { amountDue, billablePostings, invoiceNumber, isoDateOrNull, parseAdjustments, printedInvoicePeriod, quarterBounds, type InvoiceAdjustmentInput, type Quarter } from './receipts-core'
 import { allocationRules, saveAllocationRule, startingAllocationBasis, type AllocationSource } from './allocation-basis'
 import { ensureVendor } from './vendors'
+import { contactBlock, documentLetterhead, vehicleLetterheadDetail } from '@/lib/vehicle-letterhead'
 
 export interface InvoiceLine {
   entryId: string
@@ -326,8 +331,11 @@ export async function createPartnershipInvoice(
   // A voided invoice for the same quarter keeps its number; the reissue gets the next suffix.
   let row: any = null
   let lastError = ''
+  // The dates billed, printed as the period (20261208140000; dropped before that migration is pushed).
+  let billed: Record<string, unknown> | null = { billed_from: preview.range.from, billed_through: preview.range.through }
   for (let attempt = 0; attempt < 10 && !row; attempt++) {
     const { data, error } = await admin.from('partnership_invoices' as any).insert({
+      ...(billed ?? {}),
       fund_id: fundId,
       from_vehicle_id: args.fromVehicleId,
       to_vehicle_id: args.toVehicleId,
@@ -344,6 +352,7 @@ export async function createPartnershipInvoice(
     }).select('id, invoice_number').single()
     if (data) { row = data; break }
     lastError = error?.message ?? 'unknown error'
+    if (billed && /billed_(from|through)/.test(lastError)) { billed = null; attempt--; continue }
     // 23505 on the number index: try the next suffix. On the period index: someone else just made it.
     if ((error as any)?.code !== '23505' || /period/.test(lastError)) break
   }
@@ -399,6 +408,14 @@ export interface InvoiceDetail {
   memo: string | null
   status: 'draft' | 'issued' | 'void'
   issuedAt: string | null
+  /** The dates the invoice billed, as typed when it was created (or set later); null for none. */
+  billedFrom: string | null
+  billedThrough: string | null
+  /** The period the invoice prints (printedInvoicePeriod): the dates billed, else the quarter. */
+  printedPeriod: { start: string; end: string; label: string; range: string }
+  /** The address blocks copied on issue; null on a draft, and on one issued before they were kept. */
+  fromAddress: string | null
+  toAddress: string | null
   intercompanyTransactionId: string | null
   from: { vehicleId: string; name: string }
   to: { vehicleId: string; name: string }
@@ -641,12 +658,14 @@ export async function getPartnershipInvoice(admin: SupabaseClient, fundId: strin
   const pair = await vehiclePair(admin, fundId, inv.from_vehicle_id, inv.to_vehicle_id)
   if (!pair) return null
   const [lines, adjustments] = await Promise.all([invoiceLines(admin, fundId, inv.id), invoiceAdjustments(admin, fundId, inv.id)])
-  const [y, m] = String(inv.period_start).split('-').map(Number)
   const adjustmentTotal = roundCents(Number(inv.adjustment_total ?? 0))
+  const printed = printedInvoicePeriod({ start: inv.period_start, end: inv.period_end }, { from: inv.billed_from ?? null, through: inv.billed_through ?? null })
   return {
     id: inv.id, invoiceNumber: inv.invoice_number, invoiceDate: inv.invoice_date,
     periodStart: inv.period_start, periodEnd: inv.period_end,
-    label: `Q${Math.floor((m - 1) / 3) + 1} ${y}`,
+    label: printed.label,
+    billedFrom: inv.billed_from ?? null, billedThrough: inv.billed_through ?? null, printedPeriod: printed,
+    fromAddress: inv.from_address ?? null, toAddress: inv.to_address ?? null,
     amount: Number(inv.amount), adjustments, adjustmentTotal, amountDue: amountDue(Number(inv.amount), adjustmentTotal),
     currency: inv.currency, memo: inv.memo ?? null,
     status: inv.status, issuedAt: inv.issued_at ?? null,
@@ -657,13 +676,17 @@ export async function getPartnershipInvoice(admin: SupabaseClient, fundId: strin
 
 /** Invoices one entity sent or received, newest period first. */
 export async function listPartnershipInvoices(admin: SupabaseClient, fundId: string, vehicleId: string) {
-  const { data } = await admin.from('partnership_invoices' as any)
-    .select('id, invoice_number, invoice_date, period_start, period_end, amount, adjustment_total, currency, status, from_vehicle_id, to_vehicle_id, issued_at')
+  const cols = 'id, invoice_number, invoice_date, period_start, period_end, amount, adjustment_total, currency, status, from_vehicle_id, to_vehicle_id, issued_at'
+  const read = (c: string) => admin.from('partnership_invoices' as any)
+    .select(c)
     .eq('fund_id', fundId)
     .or(`from_vehicle_id.eq.${vehicleId},to_vehicle_id.eq.${vehicleId}`)
     .order('period_end', { ascending: false }).order('created_at', { ascending: false })
     .limit(200)
-  return ((data as any[]) ?? [])
+  // The dates billed (20261208140000), when that migration is pushed.
+  let res: any = await read(`${cols}, billed_from, billed_through`)
+  if (res.error) res = await read(cols)
+  return ((res.data as any[]) ?? [])
 }
 
 /**
@@ -705,7 +728,51 @@ export async function issuePartnershipInvoice(
   await admin.from('partnership_invoices' as any).update({
     status: 'issued', issued_at: new Date().toISOString(), intercompany_transaction_id: res.id, updated_at: new Date().toISOString(),
   }).eq('id', id).eq('fund_id', fundId)
+  // The addresses as issued. Written on their own, so a database without the columns still issues.
+  await refreshInvoiceAddresses(admin, fundId, id).catch(() => null)
   return { ok: true, intercompanyTransactionId: res.id }
+}
+
+/**
+ * Copy both entities' CURRENT address blocks onto an issued invoice, so its PDF prints them from
+ * now on: done on issue, and on request to reprint an invoice after an entity moved (or one issued
+ * before addresses were kept). A draft prints the current addresses anyway, so it is left alone.
+ */
+export async function refreshInvoiceAddresses(
+  admin: SupabaseClient, fundId: string, id: string,
+): Promise<{ ok: true; fromAddress: string | null; toAddress: string | null } | { error: string; status?: number }> {
+  const inv = await getPartnershipInvoice(admin, fundId, id)
+  if (!inv) return { error: 'Invoice not found', status: 404 }
+  if (inv.status !== 'issued') return { error: inv.status === 'draft' ? 'A draft prints the current addresses already; they are copied onto it when it is issued.' : 'This invoice is void.', status: 409 }
+  const now = await currentInvoiceAddresses(admin, fundId, inv.from.name, inv.to.name)
+  const { error } = await admin.from('partnership_invoices' as any)
+    .update({ from_address: now.fromAddress, to_address: now.toAddress, updated_at: new Date().toISOString() })
+    .eq('id', id).eq('fund_id', fundId).eq('status', 'issued')
+  if (error) return { error: /column|schema cache/i.test(error.message ?? '') ? 'Invoice addresses are not available yet: the migration that adds them (20261208140000_vehicle_mailing_address.sql) has not been applied.' : `The addresses could not be saved: ${error.message}`, status: 400 }
+  return { ok: true, ...now }
+}
+
+/**
+ * Set the dates an invoice prints as its period, on any invoice that is not void. Like the
+ * allocation basis it is part of no amount or booking: the invoice keeps its number, quarter and
+ * lines. null for `from` prints the quarter's start; null for `through`, its end.
+ */
+export async function setInvoiceBilledPeriod(
+  admin: SupabaseClient, fundId: string, id: string, args: { from: string | null; through: string | null },
+): Promise<{ ok: true; printedPeriod: InvoiceDetail['printedPeriod'] } | { error: string; status?: number }> {
+  const inv = await getPartnershipInvoice(admin, fundId, id)
+  if (!inv) return { error: 'Invoice not found', status: 404 }
+  if (inv.status === 'void') return { error: 'This invoice is void.', status: 409 }
+  const from = args.from == null || args.from === '' ? null : isoDateOrNull(args.from)
+  const through = args.through == null || args.through === '' ? null : isoDateOrNull(args.through)
+  if (args.from && !from) return { error: 'billedFrom must be a date (YYYY-MM-DD).', status: 400 }
+  if (args.through && !through) return { error: 'billedThrough must be a date (YYYY-MM-DD).', status: 400 }
+  const printed = printedInvoicePeriod({ start: inv.periodStart, end: inv.periodEnd }, { from, through })
+  if (printed.start > printed.end) return { error: 'The start date is after the end date.', status: 400 }
+  const { error } = await admin.from('partnership_invoices' as any)
+    .update({ billed_from: from, billed_through: through, updated_at: new Date().toISOString() }).eq('id', id).eq('fund_id', fundId)
+  if (error) return { error: /column|schema cache/i.test(error.message ?? '') ? 'Billed periods are not available yet: the migration that adds them (20261208140000_vehicle_mailing_address.sql) has not been applied.' : `The period could not be saved: ${error.message}`, status: 400 }
+  return { ok: true, printedPeriod: printed }
 }
 
 /**
@@ -743,4 +810,21 @@ export async function voidPartnershipInvoice(
   await admin.from('partnership_invoice_lines' as any).update({ active: false }).eq('fund_id', fundId).eq('invoice_id', id)
   await admin.from('partnership_invoices' as any).update({ status: 'void', updated_at: new Date().toISOString() }).eq('id', id).eq('fund_id', fundId)
   return { ok: true }
+}
+
+/**
+ * Both entities' address blocks as an invoice between them prints them NOW: the biller's
+ * letterhead (address, then email) in From, the billed entity's own address in Bill-to. Each is the
+ * entity's mailing address where one is set (lib/vehicle-profile.ts keeps letterhead_address in
+ * step with it).
+ */
+export async function currentInvoiceAddresses(
+  admin: SupabaseClient, fundId: string, fromName: string, toName: string,
+): Promise<{ fromAddress: string | null; toAddress: string | null }> {
+  const [fundRes, billed] = await Promise.all([
+    (admin as any).from('funds').select('name, logo_url, address').eq('id', fundId).maybeSingle(),
+    vehicleLetterheadDetail(admin, fundId, toName).catch(() => null),
+  ])
+  const from = await documentLetterhead(admin, fundId, fundRes.data, [fromName])
+  return { fromAddress: contactBlock(from), toAddress: billed?.vehicle.address ?? null }
 }

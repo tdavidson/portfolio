@@ -261,6 +261,36 @@ export function entryGross(postings: { amount: number }[]): number {
 
 export interface Quarter { year: number; quarter: 1 | 2 | 3 | 4; start: string; end: string; label: string }
 
+/** An ISO date as an invoice prints it: 2026-01-05 → 1/5/2026. */
+export function usDate(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  return `${m}/${d}/${y}`
+}
+
+/**
+ * The period a partnership invoice prints. The invoice is numbered by its quarter, but the person
+ * may have billed other dates (from / through): those are what it covers, so they are printed. A
+ * missing `from` means "every earlier unbilled expense", which keeps the quarter's start, as before.
+ * The label names a whole calendar quarter ("Q4 2026") or year ("2026"); any other span is its dates.
+ */
+export function printedInvoicePeriod(
+  quarter: { start: string; end: string },
+  billed: { from?: string | null; through?: string | null } = {},
+): { start: string; end: string; label: string; range: string } {
+  const start = isoDateOrNull(billed.from ?? null) ?? quarter.start
+  const end = isoDateOrNull(billed.through ?? null) ?? quarter.end
+  const range = `${usDate(start)}–${usDate(end)}`
+  const [sy, sm] = start.split('-').map(Number)
+  const ey = Number(end.slice(0, 4))
+  let label = range
+  if (start.endsWith('-01-01') && end === `${sy}-12-31`) label = String(sy)
+  else if (sy === ey && sm % 3 === 1 && start.endsWith('-01')) {
+    const q = quarterBounds(sy, (sm + 2) / 3)
+    if (q.end === end) label = q.label
+  }
+  return { start, end, label, range }
+}
+
 export function quarterBounds(year: number, quarter: number): Quarter {
   if (!Number.isInteger(year) || year < 1900 || year > 2999) throw new Error('year must be a four-digit year')
   if (![1, 2, 3, 4].includes(quarter)) throw new Error('quarter must be 1, 2, 3 or 4')
@@ -297,4 +327,10 @@ export function previousQuarter(today: string): Quarter {
 export function invoiceNumber(q: Quarter, toVehicleId: string, attempt = 0): string {
   const base = `PE-${q.year}Q${q.quarter}-${toVehicleId.slice(0, 6).toUpperCase()}`
   return attempt > 0 ? `${base}-${attempt + 1}` : base
+}
+
+/** The download name: the billed entity, then the number, e.g. "Example Fund I - PE-2026Q4-ABC123.pdf". */
+export function partnershipInvoiceFileName(toName: string, invoiceNumber: string): string {
+  const clean = (v: string) => v.replace(/[\\/:*?"<>|\r\n]+/g, ' ').replace(/\s+/g, ' ').trim()
+  return `${clean(toName) || 'Invoice'} - ${clean(invoiceNumber)}.pdf`
 }

@@ -3,7 +3,7 @@ import { PDFDocument } from 'pdf-lib'
 import {
   parseReceiptExtraction, looksLikeReceipt, isReceiptFile, scoreCandidate, rankCandidates,
   billablePostings, quarterBounds, quarterOf, previousQuarter, invoiceNumber, isoDateOrNull, amountOrNull,
-  parseAdjustments, amountDue,
+  parseAdjustments, amountDue, printedInvoicePeriod, partnershipInvoiceFileName,
 } from './receipts-core'
 import { buildPartnershipInvoiceHtml, appendBackup } from './partnership-invoice-pdf'
 
@@ -125,10 +125,29 @@ describe('quarters', () => {
   })
 })
 
+describe('printedInvoicePeriod', () => {
+  const q4 = quarterBounds(2026, 4)
+  it('prints the quarter when no other dates were billed, or only an open start', () => {
+    expect(printedInvoicePeriod(q4)).toEqual({ start: '2026-10-01', end: '2026-12-31', label: 'Q4 2026', range: '10/1/2026\u201312/31/2026' })
+    expect(printedInvoicePeriod(q4, { from: null, through: '2026-12-31' }).label).toBe('Q4 2026')
+  })
+  it('prints the dates billed: a whole year as the year, any other span as its dates', () => {
+    expect(printedInvoicePeriod(q4, { from: '2026-01-01', through: '2026-12-31' })).toEqual({ start: '2026-01-01', end: '2026-12-31', label: '2026', range: '1/1/2026\u201312/31/2026' })
+    expect(printedInvoicePeriod(q4, { from: '2026-07-01', through: '2026-09-30' }).label).toBe('Q3 2026')
+    const odd = printedInvoicePeriod(q4, { from: '2026-02-15', through: '2026-11-30' })
+    expect(odd.label).toBe(odd.range)
+    expect(odd.range).toBe('2/15/2026\u201311/30/2026')
+  })
+  it('names the download after the billed entity and the number', () => {
+    expect(partnershipInvoiceFileName('Example Fund I, L.P.', 'PE-2026Q4-ABC123')).toBe('Example Fund I, L.P. - PE-2026Q4-ABC123.pdf')
+    expect(partnershipInvoiceFileName('Fund "A"/B', 'PE-1')).toBe('Fund A B - PE-1.pdf')
+  })
+})
+
 describe('partnership invoice PDF', () => {
   const data = {
     fromName: 'Hemrock Management LLC', fromLogo: null, fromAddress: null, toName: 'Fund I, L.P.', toAddress: null,
-    invoiceNumber: 'PE-2026Q3-ABCDEF', invoiceDate: '2026-10-01', periodLabel: 'Q3 2026', periodStart: '2026-07-01', periodEnd: '2026-09-30',
+    invoiceNumber: 'PE-2026Q3-ABCDEF', invoiceDate: '2026-10-01', periodLabel: 'Q3 2026', periodRange: '7/1/2026\u20139/30/2026',
     currency: 'USD', amount: 1250, memo: null, draft: true,
     lines: [{ date: '2026-07-14', vendor: 'Acme Legal <LLP>', description: 'Closing legal', allocationBasis: '100% Fund I: formation', amount: 1250 }],
   }
@@ -157,6 +176,10 @@ describe('partnership invoice PDF', () => {
     expect(html).toContain('$1,000.00')
     expect(html).not.toContain('>Total<')
     expect(html).toContain('>Amount due</td>')
+  })
+  it('prints the label beside the dates, or the dates alone for an odd span', () => {
+    expect(buildPartnershipInvoiceHtml({ ...data, periodLabel: '2026', periodRange: '1/1/2026\u201312/31/2026' })).toContain('Partnership expenses, 2026 (1/1/2026\u201312/31/2026)')
+    expect(buildPartnershipInvoiceHtml({ ...data, periodLabel: '2/1/2026\u20133/5/2026', periodRange: '2/1/2026\u20133/5/2026' })).toContain('Partnership expenses, 2/1/2026\u20133/5/2026 &middot;')
   })
   it('keeps the single total when there are no adjustments', () => {
     const html = buildPartnershipInvoiceHtml(data)

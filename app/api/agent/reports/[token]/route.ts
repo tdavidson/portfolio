@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { feeInvoiceDocument } from '@/lib/accounting/fee-invoice-pdf'
+import { partnershipInvoiceDocument } from '@/lib/accounting/partnership-invoice-pdf'
+import { getPartnershipInvoice } from '@/lib/accounting/partnership-invoices'
+import { resolveVehicleWithAccess, VehicleAccessError } from '@/lib/accounting/http-vehicle'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { agentApiEnabled } from '@/lib/oauth/enabled'
 import { hasAccess, loadAccessContext, type AccessContext } from '@/lib/access/effective'
@@ -351,6 +354,18 @@ async function fundDocument(admin: ReturnType<typeof createAdminClient>, claims:
         doc = await feeInvoiceDocument(admin, fundId, group, a.id)
         break
       }
+      // /api/accounting/partnership-invoices/<id>/pdf — accounting, and BOTH entities on the invoice
+      // (a management company through its own grant), as that route checks them.
+      case 'partnership_invoice': {
+        if (!hasAccess(access, 'accounting', 'read') || !a.id) return notFound()
+        const inv = await getPartnershipInvoice(admin, fundId, a.id)
+        if (!inv || inv.status === 'void') return notFound()
+        for (const name of [inv.from.name, inv.to.name]) await resolveVehicleWithAccess(admin, access, name, 'read')
+        const out = await partnershipInvoiceDocument(admin, fundId, a.id)
+        if (!out) return notFound()
+        doc = { body: out.body, fileName: out.fileName, contentType: 'application/pdf' }
+        break
+      }
       // /api/accounting/distributions/workbook — lp_capital, and the vehicle's entity.
       case 'distribution_workbook': {
         if (!hasAccess(access, 'lp_capital', 'read')) return notFound()
@@ -398,7 +413,7 @@ async function fundDocument(admin: ReturnType<typeof createAdminClient>, claims:
         return notFound()
     }
   } catch (e) {
-    if (e instanceof VehicleResolutionError) return notFound()
+    if (e instanceof VehicleResolutionError || e instanceof VehicleAccessError) return notFound()
     if (e instanceof CustomViewError || e instanceof ViewSpecError) return notFound()
     // The service's refusals (no access, an entity or plan not theirs) read like any other refusal.
     if (e instanceof ForecastError && (e.status === 403 || e.status === 404)) return notFound()

@@ -54,7 +54,7 @@ describe('entity_profile / set_entity_profile', () => {
   it('reads and writes the profile of the resolved entity', async () => {
     const { admin, tables } = memoryAdmin({ fund_vehicles: vehicles })
     expect(await OPERATIONS_HANDLERS.entity_profile(ctx(admin, everything, 'Fund I'), {})).toEqual({
-      vehicle: 'Fund I', strategy: 'venture', administrator: 'Acme Fund Services', lpReportDaysQuarterly: 45, lpReportDaysAnnual: 90,
+      vehicle: 'Fund I', strategy: 'venture', administrator: 'Acme Fund Services', lpReportDaysQuarterly: 45, lpReportDaysAnnual: 90, address: null,
     })
     const out = await OPERATIONS_HANDLERS.set_entity_profile(ctx(admin, everything, 'Fund II'),
       { vehicle: 'Fund II', strategy: 'buyout', administrator: 'In-house', lp_report_days_quarterly: 60 })
@@ -66,6 +66,37 @@ describe('entity_profile / set_entity_profile', () => {
     const { admin } = memoryAdmin({ fund_vehicles: vehicles })
     await expect(OPERATIONS_HANDLERS.set_entity_profile(ctx(admin, everything, 'Fund I'), { vehicle: 'Fund I' })).rejects.toThrow(/Nothing to change/)
     await expect(OPERATIONS_HANDLERS.set_entity_profile(ctx(admin, everything, 'Fund I'), { lp_report_days_annual: 400 })).rejects.toThrow(/1 to 365/)
+  })
+})
+
+describe('set_entity_profile addresses', () => {
+  const address = { address_line1: '100 Example Street', address_line2: 'Floor 4', city: 'Springfield', region: 'IL', postal_code: '01234' }
+
+  it('sets one address on several entities in one call, and entity_profile reads it back', async () => {
+    const { admin, tables } = memoryAdmin({ fund_vehicles: vehicles })
+    const out = await OPERATIONS_HANDLERS.set_entity_profile(ctx(admin, everything, 'Fund I'), { vehicle: 'Fund I', vehicles: ['Fund I', 'Fund II'], address })
+    expect(out).toMatchObject({ updated: 2 })
+    for (const v of tables.fund_vehicles) {
+      expect(v.address_postal_code).toBe('01234')
+      expect(v.address_country).toBe('US')
+      expect(v.letterhead_address).toBe('100 Example Street\nFloor 4\nSpringfield, IL 01234')
+    }
+    expect((await OPERATIONS_HANDLERS.entity_profile(ctx(admin, everything, 'Fund II'), {})).address).toEqual({ ...address, country: 'US' })
+  })
+
+  it('changes none of them when one is out of reach', async () => {
+    const { admin, tables } = memoryAdmin({ fund_vehicles: vehicles })
+    await expect(OPERATIONS_HANDLERS.set_entity_profile(ctx(admin, fundIOnly, 'Fund I'), { vehicles: ['Fund I', 'Fund II'], address })).rejects.toThrow()
+    expect(tables.fund_vehicles.every(v => !v.address_line1)).toBe(true)
+  })
+
+  it('clears the address on null', async () => {
+    const { admin, tables } = memoryAdmin({ fund_vehicles: vehicles.map(v => ({ ...v, address_line1: '1 Old Road', address_country: 'US', letterhead_address: '1 Old Road' })) })
+    await OPERATIONS_HANDLERS.set_entity_profile(ctx(admin, everything, 'Fund I'), { address: null })
+    const v1 = tables.fund_vehicles.find(v => v.id === 'v1')!
+    expect(v1.address_line1).toBeNull()
+    expect(v1.letterhead_address).toBeNull()
+    expect(tables.fund_vehicles.find(v => v.id === 'v2')!.address_line1).toBe('1 Old Road')
   })
 })
 
