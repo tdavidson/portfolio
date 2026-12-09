@@ -22,7 +22,7 @@ export const NEWS_HANDLERS: Record<string, AgentToolHandler> = {
       names = new Map([[c.id, c.name]])
     } else {
       const scope = await entityScopeFor(ctx.admin, ctx.access)
-      let q = db.from('companies').select('id, name').eq('fund_id', ctx.fundId).eq('status', 'active')
+      let q = db.from('companies').select('id, name').eq('fund_id', ctx.fundId).eq('holding_type', 'company').eq('status', 'active')
       if (scope.companyIds) q = q.in('id', scope.companyIds.length ? scope.companyIds : ['00000000-0000-0000-0000-000000000000'])
       const { data } = await q
       names = new Map(((data as any[]) ?? []).map(c => [c.id as string, c.name as string]))
