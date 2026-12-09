@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Sync wallets from a terminal
+- `npm run wallets:sync` reads wallet accounts' history from your own machine (`--fund`, `--wallet`), carrying on until each is up to date. For when the history provider's free plan refuses a host's shared IPs.
+
 ### Wallet accounts and token ledgers
 - **Any number of wallets per entity.** A wallet is now an account: an on-chain address (any EVM chain, Solana or Bitcoin) or an exchange account, held by one entity, with a ledger of every token movement in or out, like a bank account and its statement. Wallets already attached to a single digital-asset holding keep working as before.
 - **History import.** EVM and Solana history is read from Zerion (an API key saved on the Wallets page, or `ZERION_API_KEY`); Bitcoin from a public explorer, no key needed; exchange accounts and anything else from a CSV. A long history is read over several syncs. A daily job, started only when a fund has a wallet with daily sync on, reads new movements. The chain's own reading of each wallet's positions is kept beside the ledger so a gap shows.
