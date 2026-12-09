@@ -137,6 +137,10 @@ const DRAFT_ONLY: Record<string, (input: Record<string, unknown>) => boolean> = 
   lp_onboarding_request: input => input.preview === true,
   // The caller's own notification preference: nobody else's data, nothing sent.
   set_weekly_digest: () => true,
+  // Mailbox reading on the caller's OWN mailbox (lib/mailbox): a check only reads mail into Inbound,
+  // as the daily run does, and a backfill only sets how far back that reading goes.
+  mailbox_check: () => true,
+  mailbox_backfill: () => true,
 }
 
 export function isDraftOnlyCall(tool: Pick<AgentTool, 'name'>, input: Record<string, unknown>): boolean {

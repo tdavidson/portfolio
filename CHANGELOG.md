@@ -33,6 +33,13 @@
 - Sent through the fund's system email provider by a new `weekly-digest` worker, which the daily tick starts on Mondays (UTC) only when someone has opted in. A member already sent that day is skipped, so a re-run sends nothing new.
 - New MCP tools: `weekly_digest` (subscribed or not, and this week's content) and `set_weekly_digest` (the caller's own preference, applied directly).
 - Migration `20261209200000_weekly_digest.sql` adds `weekly_digest` and `last_digest_sent_on` to `note_notification_preferences`.
+### Mailbox reading (off by default)
+- A member can connect their own Gmail / Google Workspace (`gmail.readonly`) or Microsoft 365 (`Mail.Read`) mailbox, and mail exchanged with portfolio companies arrives in Inbound without forwarding. Headers are read first; a message is downloaded only when a sender or recipient is a company contact, on a company's own domain, or an authorized sender. Sent mail counts as the member's own; received mail is treated like forwarded mail. Each message is taken once per fund, by its Message-ID.
+- Off for every fund until an admin turns it on in Settings → Mailbox reading. Each member then connects, checks now, reads older mail (1 to 24 months) or disconnects, which revokes the sign-in.
+- New mail is read by a daily job, started only when some mailbox is connected, which also renews push. Optional push: Gmail through a Pub/Sub topic (`GMAIL_PUBSUB_TOPIC`, `GMAIL_PUBSUB_TOKEN`), Outlook through Graph change notifications on an https deployment.
+- New MCP tools: `mailbox_status`, `mailbox_check`, `mailbox_backfill`, `mailbox_disconnect`, `set_mailbox_reading`.
+- Migration `20261209210000_mailbox_reading.sql` adds `fund_settings.mailbox_reading_enabled` and the service-role-only `mailbox_connections` and `mailbox_messages`.
+- Setup guide: `docs/mailbox-reading.md` (redirect URIs, Workspace internal apps, Microsoft admin consent, push).
 
 ### Sync wallets from a terminal
 - `npm run wallets:sync` reads wallet accounts' history from your own machine (`--fund`, `--wallet`), carrying on until each is up to date. For when the history provider's free plan refuses a host's shared IPs.
