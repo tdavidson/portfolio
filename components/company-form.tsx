@@ -84,6 +84,8 @@ export function CompanyForm({ company, initialName, onSuccess, onCancel, onDelet
   const [founders, setFounders] = useState(company?.founders ?? '')
   const [whyInvested, setWhyInvested] = useState(company?.why_invested ?? '')
   const [currentUpdate, setCurrentUpdate] = useState(company?.current_update ?? '')
+  const [website, setWebsite] = useState(company?.website ?? '')
+  const [newsExcluded, setNewsExcluded] = useState(company?.news_excluded === true)
   const [contactEmails, setContactEmails] = useState<string[]>(company?.contact_email ?? [])
   const [contactEmailInput, setContactEmailInput] = useState('')
   const [status, setStatus] = useState(company?.status ?? 'active')
@@ -287,6 +289,7 @@ export function CompanyForm({ company, initialName, onSuccess, onCancel, onDelet
             stage: stage.trim() || null,
             industry: industries.length > 0 ? industries : null,
             founders: founders.trim() || null,
+            ...(isEdit ? { website: website.trim() || null, news_excluded: newsExcluded } : {}),
           } : {}),
           notes: notes.trim() || null,
           overview: overview.trim() || null,
@@ -549,6 +552,17 @@ export function CompanyForm({ company, initialName, onSuccess, onCancel, onDelet
           onBlur={addContactEmail}
         />
       </div>
+
+      {isEdit && isCompany && (
+        <div className="space-y-2">
+          <Label htmlFor="website">Website</Label>
+          <Input id="website" placeholder="acme.example" value={website} onChange={e => setWebsite(e.target.value)} />
+          <label className="flex items-center gap-2 text-sm text-muted-foreground">
+            <input type="checkbox" checked={newsExcluded} onChange={e => setNewsExcluded(e.target.checked)} />
+            Leave out of company news
+          </label>
+        </div>
+      )}
 
       <div className="space-y-2">
         <Label htmlFor="overview">Overview</Label>

@@ -113,6 +113,8 @@ const NAV_ITEMS: NavItem[] = [
       { href: '/investments',  label: 'Investments',  featureKey: 'investments' },
       // Wallet accounts and their token ledgers (lib/crypto-wallets), part of the investments feature.
       { href: '/wallets',      label: 'Wallets',      featureKey: 'investments' },
+      // What stands behind each mark at a period end, and the pack for an auditor (lib/portfolio/valuation-support.ts).
+      { href: '/valuation-support', label: 'Valuation support', featureKey: 'investments' },
       { href: '/requests',     label: 'Asks',         featureKey: 'asks' },
       { href: '/interactions', label: 'Interactions', featureKey: 'interactions' },
       // What companies reported, searchable: the Company Updates corpus. Plain portfolio — it has

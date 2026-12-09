@@ -29,13 +29,16 @@ describe('cron tick dispatch', () => {
   it('starts only the workers whose feature has work', async () => {
     const admin = fakeAdmin({ company_update_artifacts: true, fund_settings: true })
     // The fake ignores filters, so artifacts "pending OCR" also read as artifacts not yet hashed.
-    expect(await dueWorkers(admin, { now: TUESDAY })).toEqual(['company-updates-ocr', 'document-hashes', 'ops-reminders', 'company-followups'])
+    expect(await dueWorkers(admin, { now: TUESDAY })).toEqual(['company-updates-ocr', 'document-hashes', 'ops-reminders', 'company-followups', 'company-news'])
   })
 
   it('sends the digest on Mondays only', async () => {
     const admin = fakeAdmin({ fund_settings: true })
     expect(await dueWorkers(admin, { now: MONDAY })).toContain('deals-digest')
     expect(await dueWorkers(admin, { now: TUESDAY })).not.toContain('deals-digest')
+    const opted = fakeAdmin({ note_notification_preferences: true })
+    expect(await dueWorkers(opted, { now: MONDAY })).toEqual(['weekly-digest'])
+    expect(await dueWorkers(opted, { now: TUESDAY })).toEqual([])
   })
 
   it('the queues scope never runs a once-a-day job', async () => {

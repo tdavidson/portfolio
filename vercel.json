@@ -38,6 +38,9 @@
     "app/api/cron/crypto-wallet-sync/route.ts": {
       "maxDuration": 300
     },
+    "app/api/cron/mailbox-sync/route.ts": {
+      "maxDuration": 300
+    },
     "app/api/cron/recurring-entries/route.ts": {
       "maxDuration": 300
     },
@@ -66,6 +69,12 @@
       "maxDuration": 120
     },
     "app/api/cron/company-followups/route.ts": {
+      "maxDuration": 300
+    },
+    "app/api/cron/company-news/route.ts": {
+      "maxDuration": 300
+    },
+    "app/api/cron/weekly-digest/route.ts": {
       "maxDuration": 300
     },
     "app/api/cron/tick/route.ts": {

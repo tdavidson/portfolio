@@ -86,6 +86,9 @@ export const TABLE_RULES: Record<string, TableRule> = {
   account_link_codes: { scope: 'service', note: 'Hashed one-time codes that prove one person holds both sign-ins being linked (lib/account-links.ts).' },
   fund_records: { scope: 'service', appendOnly: true, note: 'What people and their assistants filed from a session; read and written only by /api/records and the record tools (lib/records), which check the area and entity.' },
   engagements: { scope: 'service', note: 'Outside firms (fund admin, tax, audit, compliance) and their dates; read and written only by the admin settings API (lib/access/engagements.ts).' },
+  company_contacts: { scope: 'service', note: 'People at a portfolio company and which of them get metric requests; read and written only by /api/companies/[id]/contacts and the contact tools (lib/companies/contacts.ts).' },
+  email_request_messages: { scope: 'service', note: 'Provider message and thread ids of sent metric requests, so follow-ups can reply in the same thread; written and read only by lib/requests.' },
+  company_news_items: { scope: 'service', note: 'Dated news about portfolio companies with its source; written by the company-news worker, read and dismissed through /api/companies/[id]/news, /api/portfolio/news and the company_news tool, which check the company is visible (lib/companies/news.ts).' },
   company_update_backfill_jobs: { scope: 'service', note: 'Operator backfill jobs; status is served by fund-scoped API routes.' },
   company_update_backfill_items: { scope: 'service', note: 'Per-email backfill progress; worker-only.' },
   credit_facilities: { scope: 'service', note: 'A vehicle\'s subscription line or other borrowing; read and written through the LP-capital routes and agent tools (lib/accounting/credit-facility.ts).' },
@@ -365,6 +368,8 @@ export const TABLE_RULES: Record<string, TableRule> = {
   received_k1s: { scope: 'service', note: 'K-1s received from underlying funds, gating the close.' },
   k1_deliveries: { scope: 'service', note: 'Electronic K-1 delivery records.' },
   k1_delivery_consents: { scope: 'service', note: 'A partner’s consent to electronic delivery — a legal fact, never manufacturable from a browser.' },
+  mailbox_connections: { scope: 'service', note: "Members' own connected mailboxes (encrypted refresh tokens); read and written only by the mailbox routes, sync worker and MCP tools with the service-role key." },
+  mailbox_messages: { scope: 'service', note: 'Which mailbox messages were taken, by Message-ID, so one is never taken twice; service-role only.' },
   company_followup_sends: { scope: 'service', note: 'Which follow-up emails went to which portfolio company; read and written only by the Asks routes, MCP tools and cron with the service-role key.' },
   reminder_deliveries: { scope: 'service', note: 'Which reminder thresholds were emailed; the ops-reminders cron is the only reader and writer.' },
   // ---- Deliberately public -------------------------------------------------------------------

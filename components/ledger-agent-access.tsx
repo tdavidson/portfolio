@@ -7,6 +7,8 @@ import { AGENT_TOOL_MANIFEST } from '@/lib/accounting/agent-tools-manifest'
 import { PORTFOLIO_TOOL_MANIFEST } from '@/lib/agent/portfolio-tools-manifest'
 import { HOLDING_TOOL_MANIFEST } from '@/lib/agent/holding-tools-manifest'
 import { COMPANY_DOCUMENT_TOOL_MANIFEST } from '@/lib/agent/company-document-tools-manifest'
+import { NEWS_TOOL_MANIFEST } from '@/lib/agent/news-tools-manifest'
+import { DIGEST_TOOL_MANIFEST } from '@/lib/agent/digest-tools-manifest'
 import { DILIGENCE_TOOL_MANIFEST } from '@/lib/agent/diligence-tools-manifest'
 import { DEALS_TOOL_MANIFEST } from '@/lib/agent/deals-tools-manifest'
 import { LP_TOOL_MANIFEST } from '@/lib/agent/lp-tools-manifest'
@@ -17,6 +19,7 @@ import { DOCUMENT_TOOL_MANIFEST } from '@/lib/agent/document-tools-manifest'
 import { QUERY_TOOL_MANIFEST } from '@/lib/agent/query-tools-manifest'
 import { ENTITY_OPERATIONS_TOOL_MANIFEST, OPERATIONS_TOOL_MANIFEST } from '@/lib/agent/operations-tools-manifest'
 import { DASHBOARD_TOOL_MANIFEST } from '@/lib/agent/dashboard-tools-manifest'
+import { MAILBOX_TOOL_MANIFEST } from '@/lib/agent/mailbox-tools-manifest'
 import { areasFor, DASHBOARD_TIPS, promptsFor } from '@/lib/agent/getting-started'
 import { useAccess } from '@/components/access-context'
 import { connectSteps } from '@/lib/agent/connect-commands'
@@ -32,6 +35,9 @@ const TOOL_GROUPS = [
   { label: 'Portfolio, companies and performance', tools: PORTFOLIO_TOOL_MANIFEST },
   { label: 'Holdings: names, kinds and the fund register', tools: HOLDING_TOOL_MANIFEST },
   { label: "Holdings' documents and update files", tools: COMPANY_DOCUMENT_TOOL_MANIFEST },
+  { label: 'Company news', tools: NEWS_TOOL_MANIFEST },
+  { label: 'Weekly digest', tools: DIGEST_TOOL_MANIFEST },
+  { label: 'Mailbox reading (your own mailbox)', tools: MAILBOX_TOOL_MANIFEST },
   { label: 'LP reporting and capital accounts', tools: LP_TOOL_MANIFEST },
   { label: 'LP letters', tools: LETTER_TOOL_MANIFEST },
   { label: "LP letters from the fund's own templates", tools: DOCUMENT_TOOL_MANIFEST },

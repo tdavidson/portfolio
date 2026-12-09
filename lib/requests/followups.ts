@@ -19,15 +19,27 @@ export interface FollowupSettings {
   maxOverdue: number
   cc: string | null
   bcc: string | null
+  /**
+   * Also follow up with a company that has reported some of its metrics for the quarter but not
+   * all of them. Off: only companies that have reported nothing are followed up.
+   */
+  chasePartial: boolean
+  /**
+   * Send each follow-up as a reply to the company's request email ("Re:" its subject, in the same
+   * conversation) instead of with its own subject.
+   */
+  replyInThread: boolean
 }
 
-export const PLACEHOLDERS = ['company', 'period', 'dueDate', 'fund'] as const
+export const PLACEHOLDERS = ['company', 'period', 'dueDate', 'fund', 'missingMetrics'] as const
 
 export const DEFAULT_FOLLOWUP: FollowupSettings = {
   subject: 'Reminder: {{period}} information request',
   body: `Hi {{company}} team,
 
 A quick reminder about our {{period}} information request. We'd appreciate your materials by {{dueDate}}.
+
+Still to come: {{missingMetrics}}.
 
 If you've already sent them, thank you, and please ignore this note.
 
@@ -39,6 +51,8 @@ Thanks,
   maxOverdue: 2,
   cc: null,
   bcc: null,
+  chasePartial: false,
+  replyInThread: false,
 }
 
 const MAX_SUBJECT = 200
@@ -65,6 +79,8 @@ export function normalizeFollowupSettings(raw: unknown): FollowupSettings {
     maxOverdue: intIn(r.maxOverdue, 0, MAX_STEPS) ?? DEFAULT_FOLLOWUP.maxOverdue,
     cc: typeof r.cc === 'string' && r.cc.trim() ? r.cc.trim() : null,
     bcc: typeof r.bcc === 'string' && r.bcc.trim() ? r.bcc.trim() : null,
+    chasePartial: r.chasePartial === true,
+    replyInThread: r.replyInThread === true,
   }
 }
 
@@ -109,6 +125,11 @@ export function parseFollowupUpdate(
     const v = intIn(input.maxOverdue, 0, MAX_STEPS)
     if (v === null) return { error: `The number of overdue follow-ups must be from 0 to ${MAX_STEPS}.` }
     next.maxOverdue = v
+  }
+  for (const field of ['chasePartial', 'replyInThread'] as const) {
+    if (!(field in input)) continue
+    if (typeof input[field] !== 'boolean') return { error: `${field} must be true or false.` }
+    next[field] = input[field] as boolean
   }
   for (const field of ['cc', 'bcc'] as const) {
     if (!(field in input)) continue
@@ -170,7 +191,22 @@ export function formatDueDate(iso: string | null): string {
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 }
 
-export interface FollowupVars { company: string; period: string; dueDate: string | null; fund: string }
+export interface FollowupVars {
+  company: string
+  period: string
+  dueDate: string | null
+  fund: string
+  /** The company's metrics not yet reported for the period, by name. */
+  missingMetrics?: string[]
+}
+
+/** "Revenue, Cash and Burn rate", or a general phrase when the list is empty or unknown. */
+export function listMissing(names: string[] | undefined): string {
+  const list = (names ?? []).filter(Boolean)
+  if (list.length === 0) return 'the materials requested'
+  if (list.length === 1) return list[0]
+  return `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`
+}
 
 function fill(template: string, vars: FollowupVars): string {
   const values: Record<string, string> = {
@@ -178,6 +214,7 @@ function fill(template: string, vars: FollowupVars): string {
     period: vars.period,
     dueDate: formatDueDate(vars.dueDate),
     fund: vars.fund,
+    missingMetrics: listMissing(vars.missingMetrics),
   }
   return template.replace(/\{\{\s*(\w+)\s*\}\}/g, (whole, key: string) => values[key] ?? whole)
 }

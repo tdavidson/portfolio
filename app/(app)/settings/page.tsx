@@ -13,9 +13,11 @@ import { ProfileSection } from './_sections/account/profile-section'
 import { MfaSection } from './_sections/account/mfa-section'
 import { PasswordSection } from './_sections/account/password-section'
 import { NotificationPreferencesSection } from './_sections/account/notification-preferences-section'
+import { WeeklyDigestSection } from './_sections/account/weekly-digest-section'
 import { LayoutSection } from './_sections/account/layout-section'
 import { ConnectedAppsSection } from './_sections/account/connected-apps-section'
 import { LinkedSignInsSection } from './_sections/account/linked-sign-ins-section'
+import { MailboxReadingSection } from './_sections/account/mailbox-reading-section'
 import { VersionSection } from './_sections/fund/version-section'
 import { CurrencySection } from './_sections/fund/currency-section'
 import { FundNameSection } from './_sections/fund/fund-name-section'
@@ -35,12 +37,14 @@ import { OutboundEmailSection } from './_sections/platform/outbound-email-sectio
 import { RemindersSection } from './_sections/platform/reminders-section'
 import { SendersSection } from './_sections/platform/senders-section'
 import { AiSummaryPromptSection, AiSummaryPromptReadOnly } from './_sections/products/portfolio/ai-summary-prompt-section'
+import { ReviewChecksSection } from './_sections/products/portfolio/review-checks-section'
 import { DashboardEntitiesSection } from './_sections/products/portfolio/dashboard-entities-section'
 import { DealScreeningSection } from './_sections/products/investment/deal-screening-section'
 import { KnownReferrersSection } from './_sections/products/investment/known-referrers-section'
 import { MemoAgentSection } from './_sections/products/investment/memo-agent-section'
 import { LpConnectorRow, LpPortalIrrRow, LpPortalRow } from './_sections/products/lp/lp-portal-card'
 import { ProductGroup } from './_sections/products/product-group'
+import { CompanyNewsSection } from './_sections/products/portfolio/company-news-section'
 import { SettingsGroup } from './_sections/settings-group'
 import type { FeatureKey, FeatureVisibility } from '@/lib/types/features'
 import { AnalystToggleButton } from '@/components/analyst-button'
@@ -154,6 +158,7 @@ export default function SettingsPage() {
       <PasswordSection />
       <MfaSection />
       <NotificationPreferencesSection />
+      <WeeklyDigestSection />
       <LayoutSection />
       {/* Per-user API/MCP keys, so this lives on the page for all users; the admin on/off
           toggle lives in Organization below. */}
@@ -162,6 +167,7 @@ export default function SettingsPage() {
       </Section>
       <ConnectedAppsSection />
       <LinkedSignInsSection />
+      <MailboxReadingSection isAdmin={settings.isAdmin} />
 
       {/* Per-USER, not per-fund: the Affinity key is the caller's own personal access
           token and every user needs their own. Admins get the same card inside Investment
@@ -266,6 +272,8 @@ export default function SettingsPage() {
               <DefaultMetricsSettings />
             </Section>
             <AiSummaryPromptSection currentPrompt={settings.aiSummaryPrompt} onSaved={load} />
+            <ReviewChecksSection enabled={settings.unusualValueChecks !== false} onSaved={load} />
+            <CompanyNewsSection enabled={!!settings.companyNewsEnabled} cap={settings.companyNewsMonthlyTokenCap ?? null} isAdmin={settings.isAdmin} onSaved={load} />
             <DashboardEntitiesSection />
           </ProductGroup>
 

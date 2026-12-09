@@ -460,6 +460,16 @@ export async function buildCompanyContext(
     teamNotesBlock = lines.join('\n')
   }
 
+  // 8. Company news found on the web (lib/companies/news.ts), when the fund has it on.
+  const newsSince = new Date(Date.now() - 120 * 86_400_000).toISOString().slice(0, 10)
+  const { data: news } = await (admin as any).from('company_news_items')
+    .select('title, summary, publisher, published_on, topic')
+    .eq('company_id', companyId).is('dismissed_at', null).gte('published_on', newsSince)
+    .order('published_on', { ascending: false }).limit(10)
+  const newsBlock = ((news as any[]) ?? [])
+    .map(n => `[${n.published_on ?? 'undated'}, ${n.topic}] ${n.title}${n.summary ? `: ${n.summary}` : ''}${n.publisher ? ` (${n.publisher})` : ''}`)
+    .join('\n')
+
   // System prompt
   const systemPrompt = `You are a senior venture capital analyst at a growth-stage fund preparing an internal portfolio review memo for the investment committee. You think in terms of unit economics, growth efficiency, cash runway, and milestone progress. Your job is to surface what matters for the next board conversation and flag anything that warrants immediate attention.
 
@@ -479,7 +489,10 @@ ${company.why_invested ?? ''}
 </data>
 <data label="current-update" type="reference-only">
 ${company.current_update ?? ''}
-</data>`
+</data>${newsBlock ? `
+<data label="public-news" type="reference-only">
+${newsBlock}
+</data>` : ''}`
 
   return {
     company,

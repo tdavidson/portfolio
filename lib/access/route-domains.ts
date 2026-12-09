@@ -339,6 +339,7 @@ export const ROUTE_DOMAINS: Record<string, RouteAccess> = {
   // ── Portfolio ─────────────────────────────────────────────────────────────
   'api/companies': { domain: 'portfolio' },
   'api/companies/[id]': { domain: 'portfolio' },
+  'api/companies/[id]/contacts': { domain: 'portfolio' },
   'api/companies/[id]/default-metrics': { domain: 'portfolio' },
   'api/companies/[id]/default-metrics/[defaultId]': { domain: 'portfolio' },
   'api/companies/[id]/documents': { domain: 'portfolio' },
@@ -346,6 +347,7 @@ export const ROUTE_DOMAINS: Record<string, RouteAccess> = {
   'api/companies/[id]/investments': { domain: 'portfolio', feature: 'investments' },
   'api/companies/[id]/investments/[txnId]': { domain: 'portfolio', feature: 'investments' },
   'api/companies/[id]/metrics': { domain: 'portfolio' },
+  'api/companies/[id]/news': { domain: 'portfolio' },
   'api/companies/[id]/metrics/values': { domain: 'portfolio' },
   'api/companies/[id]/metrics/[metricId]/values': { domain: 'portfolio' },
   // Configured where the holding lives (plans/spec-ledger-one-writer.md §6): the price feed any
@@ -439,10 +441,15 @@ export const ROUTE_DOMAINS: Record<string, RouteAccess> = {
   'api/portfolio/fund-holdings/[id]/nav': { domain: 'portfolio', feature: 'investments' },
   'api/portfolio/investments': { domain: 'portfolio', feature: 'investments' },
   'api/portfolio/cost-transfers': { domain: 'portfolio', feature: 'investments' },
+  'api/portfolio/valuation-support': { domain: 'portfolio', feature: 'investments' },
+  'api/portfolio/valuation-support/pack': { domain: 'portfolio', feature: 'investments' },
+  'api/portfolio/news': { domain: 'portfolio' },
+  'api/portfolio/news/[itemId]': { domain: 'portfolio' },
   'api/requests': { domain: 'portfolio', feature: 'asks' },
   'api/requests/responses': { domain: 'portfolio', feature: 'asks' },
   'api/requests/send': { domain: 'portfolio', feature: 'asks' },
   'api/requests/followups': { domain: 'portfolio', feature: 'asks' },
+  'api/requests/completeness': { domain: 'portfolio', feature: 'asks' },
   'api/requests/followups/send': { domain: 'portfolio', feature: 'asks' },
   'api/review': { domain: 'portfolio' },
   'api/review/[id]/resolve': { domain: 'portfolio' },
@@ -621,6 +628,16 @@ export const ROUTE_DOMAINS: Record<string, RouteAccess> = {
   // The caller's own linked sign-ins (lib/account-links.ts): a user's own data, like connected apps.
   'api/account/links': { domain: 'portfolio', level: 'any' },
   'api/settings/linked-sign-ins': { domain: 'admin' },
+  // Mailbox reading (lib/mailbox): each member's OWN mailbox, feeding Inbound. Disconnecting is
+  // always allowed, even with Inbound hidden. The fund switch is an admin setting.
+  'api/mailbox': { domain: 'portfolio', feature: 'inbound', level: { GET: 'read', DELETE: 'any' } },
+  'api/mailbox/settings': { domain: 'admin' },
+  'api/mailbox/backfill': { domain: 'portfolio', feature: 'inbound' },
+  'api/mailbox/sync': { domain: 'portfolio', feature: 'inbound' },
+  'api/mailbox/connect/google': { domain: 'portfolio', feature: 'inbound', level: 'write' },
+  'api/mailbox/connect/google/callback': { domain: 'portfolio', feature: 'inbound', level: 'write' },
+  'api/mailbox/connect/microsoft': { domain: 'portfolio', feature: 'inbound', level: 'write' },
+  'api/mailbox/connect/microsoft/callback': { domain: 'portfolio', feature: 'inbound', level: 'write' },
   'api/settings/reminders': { domain: 'admin' },
   'api/settings/dashboard-entities': { domain: 'admin' },
   // Entity groups: managing them is administration (and admins only in the handler).
@@ -729,6 +746,9 @@ export const UNGATED_ROUTES: Record<string, string> = {
   // Service-triggered: shared CRON_SECRET, fail-closed if unset.
   'api/cron/affinity-sync': 'Cron: CRON_SECRET.',
   'api/cron/crypto-wallet-sync': 'Cron: CRON_SECRET.',
+  'api/cron/mailbox-sync': 'Cron: CRON_SECRET.',
+  'api/mailbox/push/gmail': 'Gmail push via Pub/Sub: GMAIL_PUBSUB_TOKEN in the URL; it only prompts a read.',
+  'api/mailbox/push/outlook': 'Microsoft Graph change notifications: per-subscription clientState; it only prompts a read.',
   'api/cron/fee-periods': 'Cron: CRON_SECRET.',
   'api/cron/recurring-entries': 'Cron: CRON_SECRET.',
   'api/cron/deal-research': 'Cron: CRON_SECRET.',
@@ -740,6 +760,8 @@ export const UNGATED_ROUTES: Record<string, string> = {
   'api/cron/document-hashes': 'Cron: CRON_SECRET.',
   'api/cron/ops-reminders': 'Cron: CRON_SECRET.',
   'api/cron/company-followups': 'Cron: CRON_SECRET.',
+  'api/cron/company-news': 'Cron: CRON_SECRET.',
+  'api/cron/weekly-digest': 'Cron: CRON_SECRET.',
   'api/cron/access-expiry': 'Cron: CRON_SECRET.',
   'api/cron/tick': 'Cron: CRON_SECRET.',
 

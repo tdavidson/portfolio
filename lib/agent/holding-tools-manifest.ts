@@ -49,6 +49,8 @@ export const UPDATE_COMPANY_PROPERTIES: Record<string, unknown> = {
   why_invested: { type: 'string', description: 'Empty clears it.' },
   current_update: { type: 'string', description: 'The latest news on the company. Empty clears it.' },
   notes: { type: 'string', description: 'The free-text notes field on the record (not a team note: add_company_note). Empty clears it.' },
+  website: { type: 'string', description: 'Its website (e.g. acme.example). Company news follows companies that have one. Empty clears it.' },
+  news_excluded: { type: 'boolean', description: 'Leave it out of company news.' },
   metrics_enabled: { type: 'boolean', description: 'Whether its page shows the metrics section (KPI charts, or the prompt to add one). Off hides it; recorded metrics are kept.' },
   analyst_enabled: { type: 'boolean', description: 'Whether its page shows the AI Analyst summary panel (the Analyze card). The header Analyst button always stays.' },
   price_feed_enabled: {
@@ -394,6 +396,45 @@ export const HOLDING_TOOL_MANIFEST: AgentToolMeta[] = [
         max_age_days: { type: 'integer', minimum: 0, description: 'Stale when the last mark is more than this many days old, instead of the quarter-end rule.' },
         holding_type: { type: 'string', enum: ['company', 'fund', 'digital_asset'] },
         stale_only: { type: 'boolean', description: 'Only the stale holdings.' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'valuation_support',
+    description:
+      'What stands behind each holding\'s mark at a period end, for an auditor or a valuation review: one row per holding still held, ' +
+      'with cost, fair value, last mark date and basis, the mark changes booked in the period and whether a note or document supports ' +
+      'each, the latest figures the company reported at or before the period end (and the email they came from), a fund holding\'s ' +
+      'latest NAV statement, round documents on file, documents added in the period, and flags: stale_figures (nothing dated within six ' +
+      'months), mark_before_period, mark_change_unsupported, no_round_document. ask_lines lists what to ask each flagged company for; ' +
+      'pass them to the Asks tools to send a request. valuation_support_pack gives the same as a PDF plus the files.',
+    scope: 'read',
+    domain: 'portfolio',
+    accessFeature: 'investments',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        vehicle: { type: 'string', description: 'One entity (its name). Default: every entity you can see.' },
+        period_end: { type: 'string', description: 'YYYY-MM-DD. Default: the latest quarter end. The period is that calendar quarter.' },
+        flagged_only: { type: 'boolean', description: 'Only holdings with at least one flag.' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'valuation_support_pack',
+    description:
+      'A one-hour download link to the valuation support pack: a ZIP with one PDF (cover, summary table, a page per holding) and each ' +
+      'holding\'s round documents and documents added in the period. Same holdings and figures as valuation_support.',
+    scope: 'read',
+    domain: 'portfolio',
+    accessFeature: 'investments',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        vehicle: { type: 'string', description: 'One entity (its name). Default: every entity you can see.' },
+        period_end: { type: 'string', description: 'YYYY-MM-DD. Default: the latest quarter end.' },
       },
       additionalProperties: false,
     },

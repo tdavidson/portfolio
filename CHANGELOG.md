@@ -2,6 +2,50 @@
 
 ## Unreleased
 
+### Unusual values go to Review
+- An extracted KPI far from the company's previous period for the same metric is saved as usual and also raised in Review as **Unusual value**: a likely units slip (about 1,000 times or a thousandth), a change of sign, three times higher or lower, or a percentage moving 50 points. The review shows the earlier value and its period. Rejecting it removes the value that email wrote, unless someone has since edited it by hand.
+- On by default; Settings → Portfolio → Review checks, or `setup_fund { unusualValueChecks }` (shown by `setup_status`). Values typed in by a person are never checked.
+- Extraction defaults: unrestricted cash, net revenue when both are given, employees rather than contractors, and runway in months from the period end, each noted on the value.
+- Migration `20261209170000_unusual_value_reviews.sql` adds the `unusual_value` review type and `fund_settings.unusual_value_checks`.
+- Spec for this and the next monitoring features: `docs/spec/portfolio-monitoring.md`.
+
+### Company contacts and smarter metric requests
+- **Company contacts.** A company's contacts are now people (name, email, title, primary, gets metric requests), edited on the company page or pasted in bulk. The existing contact email list is kept in step both ways, so matching and sending work as before.
+- **Missing-only follow-ups.** New `{{missingMetrics}}` placeholder; follow-ups can also chase companies that reported only part of the period's metrics (off by default).
+- **Reply in thread.** Follow-ups can reply to the original ask (Message-ID, In-Reply-To and References, plus the Gmail thread id), off by default.
+- **Completeness grid** on Asks: company by metric for a quarter, with a shortcut to ask only the companies with gaps.
+- New MCP tools: `company_contacts`, `company_contacts_save`, `metric_completeness`.
+- Migration `20261209220000_company_contacts_and_request_threads.sql` adds the service-role-only `company_contacts` and `email_request_messages`, the triggers that keep `companies.contact_email` in step, and a backfill from existing emails.
+
+### Valuation support
+- **Portfolio → Valuation support.** For an entity and a period end, one row per holding: cost and fair value, the last mark and its basis, mark changes booked in the period, the latest figures the company reported (linked to the email they came from), a fund holding's latest NAV statement, round documents on file and documents added in the period.
+- **Flags:** no figures within six months of the period end, a mark dated before the period began, a manual mark change with no note or document behind it, and no round document for a company investment.
+- **Pack:** one ZIP with a PDF (cover, summary table, a page per holding) and each holding's round and period documents.
+- **Ask for what's missing** opens Asks with the flagged companies selected and a message that lists what each one owes. Asks now accepts `?companies=&subject=&body=`.
+- New MCP tools: `valuation_support`, `valuation_support_pack` (a one-hour link). No migration.
+
+### Company news
+- **Off by default.** Settings → Portfolio → Company news turns on a weekly web lookup per company, using the fund's AI provider with web search (Anthropic), with a monthly token cap (2,000,000 to start; empty for no cap). The daily tick starts the new `company-news` worker only when a fund has it on.
+- **Following a company.** A company is followed when it has a website (new field in Edit) and is not left out ("Leave out of company news"). Each is looked at no more than once a week, twelve per fund per run.
+- **What is kept.** Dated items with their source address, publisher, topic (funding, product, customers, partnership, leadership, hiring, recognition, risk, other) and importance. Items without a source, or dated outside the window, are dropped; each address is stored once per company.
+- **Where.** A News section on the company page, a "This week" panel on the Portfolio page (one line per company, most important first), and the Analyst's context. Admins can dismiss an item for everyone.
+- New MCP tool `company_news`; `update_company` takes `website` and `news_excluded`; `setup_status` / `setup_fund` show and set `companyNewsEnabled`.
+- Migration `20261209190000_company_news.sql` adds `companies.website`, `news_excluded`, `news_checked_at`, `fund_settings.company_news_enabled` and `company_news_monthly_token_cap`, and the service-role-only `company_news_items`.
+
+### Weekly digest
+- **Opt in under Settings → Weekly digest.** A Monday email covering the last seven days across the companies the member can see: new company updates with headline figures, the largest KPI moves against the previous period, unusual values waiting in Review, the team's notes (not the member's own) and company news. No email in a week with nothing new.
+- Sent through the fund's system email provider by a new `weekly-digest` worker, which the daily tick starts on Mondays (UTC) only when someone has opted in. A member already sent that day is skipped, so a re-run sends nothing new.
+- New MCP tools: `weekly_digest` (subscribed or not, and this week's content) and `set_weekly_digest` (the caller's own preference, applied directly).
+- Migration `20261209230000_weekly_digest.sql` adds `weekly_digest` and `last_digest_sent_on` to `note_notification_preferences`.
+
+### Mailbox reading (off by default)
+- A member can connect their own Gmail / Google Workspace (`gmail.readonly`) or Microsoft 365 (`Mail.Read`) mailbox, and mail exchanged with portfolio companies arrives in Inbound without forwarding. Headers are read first; a message is downloaded only when a sender or recipient is a company contact, on a company's own domain, or an authorized sender. Sent mail counts as the member's own; received mail is treated like forwarded mail. Each message is taken once per fund, by its Message-ID.
+- Off for every fund until an admin turns it on in Settings → Mailbox reading. Each member then connects, checks now, reads older mail (1 to 24 months) or disconnects, which revokes the sign-in.
+- New mail is read by a daily job, started only when some mailbox is connected, which also renews push. Optional push: Gmail through a Pub/Sub topic (`GMAIL_PUBSUB_TOPIC`, `GMAIL_PUBSUB_TOKEN`), Outlook through Graph change notifications on an https deployment.
+- New MCP tools: `mailbox_status`, `mailbox_check`, `mailbox_backfill`, `mailbox_disconnect`, `set_mailbox_reading`.
+- Migration `20261209210000_mailbox_reading.sql` adds `fund_settings.mailbox_reading_enabled` and the service-role-only `mailbox_connections` and `mailbox_messages`.
+- Setup guide: `docs/spec/mailbox-reading.md` (redirect URIs, Workspace internal apps, Microsoft admin consent, push).
+
 ### Sync wallets from a terminal
 - `npm run wallets:sync` reads wallet accounts' history from your own machine (`--fund`, `--wallet`), carrying on until each is up to date. For when the history provider's free plan refuses a host's shared IPs.
 
@@ -32,6 +76,7 @@
 - Draft entries derived from holding transactions now count as carrying value when a later entry or mark is derived, so posting staged entries together lands the books on the records instead of counting the drafts twice.
 - New MCP tool: `crypto_stage_entries`.
 - Migration `20261208160000_crypto_entry_mode.sql` adds `fund_settings.token_entry_mode`.
+
 ### Entity mailing addresses and partnership invoice links
 - **Each entity has a mailing address**, field by field (street lines, city, state or province, postal code kept as text, two-letter country, US by default). It is the address in the Edit vehicle form and the letterhead dialog, and it is what the entity's partnership invoices, fee invoices, notices, statements and letters print: saving it also writes the letterhead address, so the two never drift. Over MCP, `entity_profile` returns it as `address` (or null) and `set_entity_profile` takes `address` (the object replaces the whole address; null clears it) and `vehicles`, to set several entities in one change with one approval.
 - **Issued partnership invoices keep their addresses.** Issuing copies both entities' address blocks onto the invoice, so a later move doesn't rewrite a document already sent. Reprint addresses (in the invoice's menu, or `edit_partnership_invoice` with `refreshAddresses: true`) copies the current ones. An invoice issued before this prints the current addresses.
@@ -526,6 +571,7 @@
 
 ### Complete ledger reads for assistants
 - **An assistant's view of the books no longer stops at 1000 rows without saying so.** `export_ledger_text` asked for 2000 entries but PostgREST returns at most 1000, so it exported only the oldest 1000 and the newest entries were missing. A reconciliation built on that export showed a six-figure amount of LP capital as unassigned when it was not. The export now reads every entry in pages (`fetchAllRows`), takes `start`, `end` and `asOf`, and splits a very large ledger into pages marked `truncated`, with a `cursor` to continue (`lib/accounting/text-ledger-run.ts`). The same full read fixes the period-close snapshot. `list_journal` and `list_bank_transactions` now return `{ rows, total, hasMore, nextCursor }` instead of a bare array that ended at its limit. `bank_reconciliation`, the LP entity, commitment-event and `lp_investments` reads behind `list_entities`, `capital_accounts`, `lp_commitments` and `list_lps`, and the allocation basis in `loadOwnership` also read every row now (`lib/accounting/agent-tools.ts`, `lib/accounting/load.ts`, `lib/agent/lp-tools.ts`, `lib/agent/lp-record-tools.ts`, `lib/agent/portfolio-tools.ts`). A REST caller of `list_journal` or `list_bank_transactions` must now read `.rows`.
+
 ### Partner allocation happens exactly once
 - **The close no longer allocates P&L a second time.** Its catch-up read which entries were already allocated in one unpaged query, so on an entity with more than 1,000 allocated entries the rest looked unallocated and were allocated again; the same 1,000-row cut also truncated the rounding carried between allocations. Those reads are paged now (`lib/accounting/close.ts`, `lib/accounting/continuous-allocation.ts`), and a failed read refuses the preview instead of reading as "nothing allocated". Posting with allocation off (`allocate: false`, used for QuickBooks and Carta imports whose books already carry each partner's capital lines) is recorded, and a compound entry that carries its own allocation lines (3200 and partner capital, ACCOUNTING.md entries 4–7) is recognised when it posts and not allocated again. That second allocation once credited a five-figure interest receipt twice. Both are recorded in the new `journal_entry_allocation_skips` table, and the close leaves those entries alone. An imported entry with neither an allocation nor a record is listed as a close warning and never allocated silently. Migration `20261013140000_journal_entry_allocation_skips.sql` creates the table and backfills it from the audited `allocate: false` bulk posts; push it before deploying.
 - **An exit's Proceeds means the gross, everywhere.** The form asks for gross proceeds next to *In escrow*, and the tracker read it that way, but the ledger booked Proceeds as the cash received and added the escrow on top, so an exit with a holdback overstated cash and realized gain by the escrow. One definition now (`lib/portfolio/proceeds.ts`): `proceeds_received` is gross, `proceeds_escrow` is the part of it held back. An exit books gross − escrow to cash, the escrow to 1350 and gross − basis as gain (`exitPostings` in `lib/accounting/from-portfolio.ts`); the realized-gains and K-1 reports, LP letters, the portfolio API, the AI context and bank import review read it the same way, adoption stores the gross (`lib/accounting/adopt.ts`), and an escrow larger than the proceeds is refused. `record_investment` and `update_investment` say so and take `proceeds_escrow`. Posted entries are not re-booked: an exit with escrow booked the old way is listed on the entity's status page and by `scripts/diagnose-escrow-exits.ts` for checking against the bank, and re-books only when someone edits it. `supabase/pending-deploy/adopted_exit_proceeds_gross.sql` restates adopted exits (stored net) as gross, optionally, after this release is live.

@@ -28,6 +28,7 @@ export interface SettingsData {
   openrouterModel: string
   openrouterBaseUrl: string
   retainResolvedReviews: boolean
+  unusualValueChecks: boolean
   resolvedReviewsTtlDays: number | null
   senders: Sender[]
   googleDriveConnected: boolean
@@ -43,6 +44,8 @@ export interface SettingsData {
   microsoftTenantId: string
   fileStorageProvider: string | null
   aiSummaryPrompt: string | null
+  companyNewsEnabled?: boolean
+  companyNewsMonthlyTokenCap?: number | null
   outboundEmailProvider: string | null
   asksEmailProvider: string | null
   approvalEmailSubject: string | null

@@ -28,6 +28,10 @@ Choose which entities the dashboard shows with the entity picker — your choice
 
 ![Portfolio Dashboard](public/screenshots/dashboard.png)
 
+### Company news
+
+Turn on **Company news** (Settings → Portfolio) and, once a week, each company with a website is looked up on the web for what it announced: funding, launches, customers, partnerships, leadership changes, hiring, recognition, and anything that looks like risk. Every item links to its source. News shows on the company page and in a **This week** panel on the Portfolio page, one line per company with the most important first, and the Analyst reads it too. A company can be left out from its Edit dialog, an admin can dismiss an item for everyone, and a monthly token cap keeps the spend bounded. It uses the fund's own AI provider and needs Anthropic for web search. Over MCP: `company_news`.
+
 ### Company Detail
 
 Clicking a company opens its detail page. At the top you'll see the company name, headline metrics, and badges for stage, industry, and vehicles. Admins can edit the company's name, aliases, stage, industry, founders, overview, and other details.
@@ -56,6 +60,8 @@ A view is made of a fixed set of blocks bound to the query datasets: **KPI tiles
 
 When inbound emails are processed, the AI pipeline sometimes flags items that need a human decision. These appear in the Review queue. Common reasons: a new company name was detected, a metric value was extracted with low confidence, a reporting period was ambiguous, or a metric couldn't be found in the report.
 
+A reported figure far from the company's previous period (a likely units slip, a change of sign, three times higher or lower, or a percentage moving 50 points) is saved and also flagged as an **Unusual value**, with the earlier figure beside it; rejecting it removes the value. An admin can turn this off under Settings → Portfolio → Review checks.
+
 Each review item shows the issue type, the extracted value, and context from the source email. You can accept the value as-is, reject it, or manually correct it. For new company detections, you can create the company or map it to an existing one.
 
 The review badge in the sidebar shows how many items are waiting. Once all items for an email are resolved, its status moves to "success." The system is designed to err on the side of flagging rather than silently writing bad data.
@@ -71,6 +77,8 @@ If an email failed processing, you can see the error in the detail view. For ema
 If file storage is connected (Google Drive), emails and attachments are saved into company-specific folders automatically.
 
 Inbound is open to every member by default. An admin can set it to **Admins only** in Settings → Feature visibility (or with `setup_fund`): members then lose the Inbound page, its emails and attachments, and the inbox and email-attachment tools in a connected chat. The review queue and company updates are unaffected.
+
+**Mailbox reading** (off by default). Instead of forwarding, a member can connect their own Gmail, Google Workspace or Microsoft 365 mailbox with read access. Mail exchanged with portfolio companies then reaches Inbound by itself: only messages to or from a company contact, a company's own domain or an authorized sender are downloaded; for everything else only the sender and recipients are looked at, and nothing is kept. Mail a member sent counts as theirs (interactions); mail they received goes through the same pipeline as forwarded mail. A message in several members' mailboxes is taken once. An admin turns it on for the fund in Settings → Mailbox reading, then each member connects, checks now, reads up to 24 months back, or disconnects there. New mail is read daily, or within minutes with push set up. Over MCP: `mailbox_status`, `mailbox_check`, `mailbox_backfill`, `mailbox_disconnect`, `set_mailbox_reading`. Setup: [docs/spec/mailbox-reading.md](docs/spec/mailbox-reading.md).
 
 ![Inbound](public/screenshots/inbound.png)
 
@@ -101,6 +109,12 @@ Realized/Cost MOIC is calculated as realized proceeds divided by the cost basis 
 Two charts sit above the tables and follow the same filters. **Fair value and cost by holding** ranks what is still held: the bar is fair value and the tick is current cost, so markups and markdowns read at a glance. **Invested and total value by multiple** sorts every holding into a band by gross multiple and shows the capital that went into each band beside what it has returned and is still worth.
 
 ![Investments](public/screenshots/investments.png)
+
+### Valuation support
+
+Portfolio → Valuation support gathers what stands behind each mark at a period end, for an auditor or your own review. Pick an entity and a period end: each holding shows its cost and fair value, the last mark and its basis, any mark changes in the period, the latest figures the company reported (with a link to the email they came from), a fund holding's latest NAV statement, and the round documents on file. Holdings are flagged when nothing reported is dated within six months, when the last mark is older than the period, when a manual mark change has no note or document behind it, or when no round document is on file.
+
+**Download pack** gives a ZIP with a PDF (a cover, the summary table and a page per holding) and the holdings' documents. **Ask for what's missing** opens Asks with the flagged companies selected and a message listing what each one needs to send. Over MCP: `valuation_support` and `valuation_support_pack`.
 
 ### Wallets
 
@@ -311,6 +325,12 @@ Asks lets you send reporting request emails to portfolio companies. Compose a me
 
 **Follow-ups, if you want them.** Turn on follow-up emails and the companies that haven't responded get a reminder on the schedule you set: so many days before the due date, on the day, and every so often after it, up to a limit. You write the subject and the text, with placeholders for the company, period, due date and fund. A company that reports stops getting them. You can also send a follow-up by hand after reviewing each email, and send yourself a test first.
 
+**Missing metrics only.** A follow-up can list the metrics a company still owes for the period (`{{missingMetrics}}`), and can also go to companies that reported some metrics but not all. With *Reply in the same thread*, a follow-up answers the original ask, so it lands under it in the company's inbox (best effort: Outlook threads by subject).
+
+**Completeness grid.** Asks shows each company against each metric for a quarter: received, waiting in review, or missing, with a count per company. Pick the companies with gaps and start an ask for just them.
+
+**Company contacts.** Each company keeps a list of people (name, email, title), with one primary and a switch for who gets metric requests. Requests and follow-ups go to the reporting contacts; replies from any listed contact are matched to the company. Paste a list to add several at once. Over MCP: `company_contacts`, `company_contacts_save`, `metric_completeness`.
+
 The email composer supports a customizable subject and body, plus optional CC and BCC lists (comma-separated) that are copied on every email in the send. Each request is logged with its recipient list, the CC/BCC used, send timestamp, and delivery results. When companies reply to your ask email with their report, those replies flow into the Inbound pipeline automatically.
 
 ![Asks](public/screenshots/asks.png)
@@ -473,3 +493,7 @@ Settings is where the platform is configured. Most settings are admin-only, but 
 For admins, Settings covers: AI provider keys and model selection (Anthropic, OpenAI, and/or OpenRouter), fund currency, feature visibility (each feature on for members, admins only, or off — products such as Fund Operations turn their features on together), inbound email setup (Postmark or Resend), outbound email providers (Gmail, Outlook, Resend, or Postmark), file storage connections (Google Drive or Dropbox), the AI summary prompt, email templates for reporting asks, analytics (Fathom, Google Analytics, and custom scripts), authorized senders, team members and roles, each member's **access** (entities and domain grants — see Access above), the dashboard's default entities, and the signup allow-list. The **Deals** group configures the inbound-pitch screening flow: investment thesis, screening prompt, intake toggle, public submission URL, known referrers, routing confidence threshold, and optional per-stage routing-model override. The **Diligence** group has three sub-pages: Schemas (the seven YAML editors with version history), Style Anchors (reference memo library with text extraction), and Defaults (per-deal and monthly token caps, per-stage AI provider overrides). The current app version is shown at the bottom of Settings, with a link to the Updates page when a newer version is available.
 
 ![Settings](public/screenshots/settings.png)
+
+### Weekly digest
+
+Each person can turn on a Monday email (Settings → Weekly digest) that sums up the week across the companies they can see: new company updates and their headline figures, the largest KPI moves, unusual values waiting in Review, notes from the team and company news. It is skipped in a week with nothing new. Over MCP: `weekly_digest` previews this week's and `set_weekly_digest` turns it on or off.

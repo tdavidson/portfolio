@@ -4,7 +4,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { sanitizeHtml } from '@/lib/sanitize-html'
-import { getOutboundConfig, parseAddressList, sendOutboundEmail } from '@/lib/email'
+import { getOutboundConfig, newMessageId, parseAddressList, sendOutboundEmail } from '@/lib/email'
 import { parseDueDate } from '@/lib/requests/response-status'
 
 export interface DataRequestRecipient { emails: string[]; companyName: string }
@@ -84,11 +84,15 @@ export async function sendDataRequest(
 
   const html = sanitizeHtml(bodyHtml || plainTextToHtml(bodyText))
   const results: DataRequestResult['results'] = []
+  // Each company's email, kept so follow-ups can reply in the same conversation.
+  const sentMessages: { companyName: string; providerMessageId: string | null; threadId: string | null; rfcMessageId: string }[] = []
   for (const recipient of recipients) {
     const toAddresses = recipient.emails.join(', ')
+    const rfcMessageId = newMessageId(fromAddress || null)
     try {
-      const result = await sendOutboundEmail(config, { to: toAddresses, from, subject, html, cc: ccList.value, bcc: bccList.value })
+      const result = await sendOutboundEmail(config, { to: toAddresses, from, subject, html, cc: ccList.value, bcc: bccList.value, messageId: rfcMessageId })
       results.push({ emails: toAddresses, success: true, messageId: result.id?.toString() })
+      sentMessages.push({ companyName: recipient.companyName, providerMessageId: result.id?.toString() ?? null, threadId: result.threadId ?? null, rfcMessageId })
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unknown error'
       console.error(`Failed to send to ${toAddresses}:`, err)
@@ -99,7 +103,7 @@ export async function sendDataRequest(
   const sent = results.filter(r => r.success).length
   const failed = results.filter(r => !r.success).length
 
-  const { error: recordError } = await admin.from('email_requests').insert({
+  const { data: recorded, error: recordError } = await admin.from('email_requests').insert({
     fund_id: ctx.fundId,
     subject,
     body_html: sanitizeHtml(bodyText || bodyHtml),
@@ -114,7 +118,29 @@ export async function sendDataRequest(
     cc: ccList.value ?? null,
     bcc: bccList.value ?? null,
     send_results: { sent, failed, details: results },
-  } as any)
+  } as any).select('id').maybeSingle()
+
+  // Best effort: without these rows follow-ups still go out, with their own subject.
+  const requestId = (recorded as { id?: string } | null)?.id
+  if (requestId && period && sentMessages.length) {
+    try {
+      const { data: companies } = await (admin as any).from('companies').select('id, name').eq('fund_id', ctx.fundId).eq('holding_type', 'company')
+      const byName = new Map(((companies ?? []) as { id: string; name: string }[]).map(c => [c.name.trim().toLowerCase(), c.id]))
+      const rows = sentMessages
+        .map(m => ({ m, companyId: byName.get(m.companyName.trim().toLowerCase()) }))
+        .filter(x => x.companyId)
+        .map(({ m, companyId }) => ({
+          fund_id: ctx.fundId, request_id: requestId, company_id: companyId, provider: config.provider,
+          provider_message_id: m.providerMessageId, thread_id: m.threadId, rfc_message_id: m.rfcMessageId, subject,
+        }))
+      if (rows.length) {
+        const { error } = await (admin as any).from('email_request_messages').insert(rows)
+        if (error) console.error('[requests-send] email_request_messages insert failed', error.message)
+      }
+    } catch (err) {
+      console.error('[requests-send] could not record request messages', err)
+    }
+  }
 
   // The mail has already gone out, so this is not a failure, but say so: without the row the
   // reminders and follow-ups for this quarter never fire.

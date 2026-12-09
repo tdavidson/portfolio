@@ -111,11 +111,31 @@ export const GATES: Gate[] = [
       || exists(admin.from('price_feeds').select('id').in('provider', ['defillama', 'coingecko']).limit(1)),
   },
   {
+    // Only funds that turned on company news; the worker itself takes only companies not looked at this week.
+    worker: 'company-news',
+    daily: true,
+    due: admin => exists(admin.from('fund_settings').select('fund_id').eq('company_news_enabled', true).limit(1)),
+  },
+  {
+    // Only members who connected their own mailbox for reading (off by default; lib/mailbox).
+    // Daily: also renews push before it lapses.
+    worker: 'mailbox-sync',
+    daily: true,
+    due: admin => exists(admin.from('mailbox_connections').select('id').in('status', ['active', 'error']).limit(1)),
+  },
+  {
     // Weekly: Mondays (UTC) only, for funds that screen inbound deals.
     worker: 'deals-digest',
     daily: true,
     due: async (admin, now) => now.getUTCDay() === 1
       && exists(admin.from('fund_settings').select('fund_id').eq('deal_intake_enabled', true).limit(1)),
+  },
+  {
+    // Weekly: Mondays (UTC) only, when some member asked for the portfolio digest.
+    worker: 'weekly-digest',
+    daily: true,
+    due: async (admin, now) => now.getUTCDay() === 1
+      && exists(admin.from('note_notification_preferences').select('user_id').eq('weekly_digest', true).limit(1)),
   },
 ]
 

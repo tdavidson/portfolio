@@ -89,6 +89,8 @@ import { QUERY_HANDLERS } from '@/lib/agent/query-tools'
 import { ENTITY_OPERATIONS_TOOL_MANIFEST, OPERATIONS_TOOL_MANIFEST } from '@/lib/agent/operations-tools-manifest'
 import { OPERATIONS_HANDLERS } from '@/lib/agent/operations-tools'
 import { ASKS_TOOL_MANIFEST } from '@/lib/agent/asks-tools-manifest'
+import { MONITORING_TOOL_MANIFEST } from '@/lib/agent/monitoring-tools-manifest'
+import { MONITORING_HANDLERS } from '@/lib/agent/monitoring-tools'
 import { ASKS_HANDLERS } from '@/lib/agent/asks-tools'
 import { DESTRUCTIVE_LEDGER_TOOL_MANIFEST, DESTRUCTIVE_TOOL_MANIFEST } from '@/lib/agent/destructive-tools-manifest'
 import { DESTRUCTIVE_HANDLERS } from '@/lib/agent/destructive-tools'
@@ -96,6 +98,10 @@ import { DESTRUCTIVE_HANDLERS } from '@/lib/agent/destructive-tools'
 import { UPLOAD_TOOL_MANIFEST } from '@/lib/agent/upload-tools-manifest'
 import { COMPANY_DOCUMENT_TOOL_MANIFEST } from '@/lib/agent/company-document-tools-manifest'
 import { COMPANY_DOCUMENT_HANDLERS } from '@/lib/agent/company-document-tools'
+import { NEWS_TOOL_MANIFEST } from '@/lib/agent/news-tools-manifest'
+import { NEWS_HANDLERS } from '@/lib/agent/news-tools'
+import { DIGEST_TOOL_MANIFEST } from '@/lib/agent/digest-tools-manifest'
+import { DIGEST_HANDLERS } from '@/lib/agent/digest-tools'
 import { UPLOAD_HANDLERS } from '@/lib/agent/upload-tools'
 import { SERVER_AI_TOOL_MANIFEST } from '@/lib/agent/server-ai-tools-manifest'
 import { SERVER_AI_HANDLERS } from '@/lib/agent/server-ai-tools'
@@ -136,6 +142,8 @@ import { STATEMENT_REVIEW_HANDLERS } from '@/lib/agent/statement-review-tools'
 import { CHECKLIST_TOOL_MANIFEST } from '@/lib/agent/checklist-tools-manifest'
 import { CHECKLIST_HANDLERS } from '@/lib/agent/checklist-tools'
 import { WALLET_TOOL_MANIFEST } from '@/lib/agent/wallet-tools-manifest'
+import { MAILBOX_TOOL_MANIFEST } from '@/lib/agent/mailbox-tools-manifest'
+import { MAILBOX_HANDLERS } from '@/lib/agent/mailbox-tools'
 import { WALLET_HANDLERS } from '@/lib/agent/wallet-tools'
 import { checklistAccessProblem } from '@/lib/checklists/types'
 import { RECORD_TOOL_MANIFEST } from '@/lib/agent/record-tools-manifest'
@@ -864,17 +872,21 @@ export const AGENT_TOOLS: AgentTool[] = [
   ...bind(QUERY_TOOL_MANIFEST, QUERY_HANDLERS),
   ...bind(OPERATIONS_TOOL_MANIFEST, OPERATIONS_HANDLERS),
   ...bind(ASKS_TOOL_MANIFEST, ASKS_HANDLERS),
+  ...bind(MONITORING_TOOL_MANIFEST, MONITORING_HANDLERS),
   ...bind(LP_PORTAL_TOOL_MANIFEST, LP_PORTAL_HANDLERS),
   ...bind(LP_RELATIONS_TOOL_MANIFEST, LP_RELATIONS_HANDLERS),
   ...bind(RECORD_TOOL_MANIFEST, RECORD_HANDLERS),
   ...bind(CHECKLIST_TOOL_MANIFEST, CHECKLIST_HANDLERS),
   ...bind(WALLET_TOOL_MANIFEST, WALLET_HANDLERS),
+  ...bind(MAILBOX_TOOL_MANIFEST, MAILBOX_HANDLERS),
 
   // Offered only with AGENT_DESTRUCTIVE_ACTIONS=true, and always staged for an admin (lib/agent/destructive.ts).
   ...bindLedger(DESTRUCTIVE_LEDGER_TOOL_MANIFEST, DESTRUCTIVE_HANDLERS), ...bind(DESTRUCTIVE_TOOL_MANIFEST, DESTRUCTIVE_HANDLERS),
 
   ...bind(UPLOAD_TOOL_MANIFEST, UPLOAD_HANDLERS),
   ...bind(COMPANY_DOCUMENT_TOOL_MANIFEST, COMPANY_DOCUMENT_HANDLERS),
+  ...bind(NEWS_TOOL_MANIFEST, NEWS_HANDLERS),
+  ...bind(DIGEST_TOOL_MANIFEST, DIGEST_HANDLERS),
   ...bind(SERVER_AI_TOOL_MANIFEST, SERVER_AI_HANDLERS),
 ]
 

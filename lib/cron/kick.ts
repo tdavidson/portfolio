@@ -19,6 +19,9 @@ export const CRON_WORKERS = [
   'fee-periods',
   'recurring-entries',
   'crypto-wallet-sync',
+  'company-news',
+  'weekly-digest',
+  'mailbox-sync',
 ] as const
 
 export type CronWorker = typeof CRON_WORKERS[number]
