@@ -200,8 +200,17 @@ function sessionAdmin(rows: unknown[]) {
       const chain: any = {
         select: () => chain,
         eq: (col: string, val: string) => { filters[col] = val; return chain },
-        maybeSingle: async () => ({ data: stored.has(key(filters)) ? { fund_id: stored.get(key(filters)) } : null, error: null }),
-        upsert: async (row: Record<string, string>) => { stored.set(key(row), row.fund_id); return { error: null } },
+        order: () => { filters.__latest = '1'; return chain },
+        limit: () => chain,
+        maybeSingle: async () => {
+          if (filters.__latest) {
+            // Most recently written row for this user and client, any session (Map keeps write order).
+            const rows = [...stored.entries()].filter(([k]) => k.startsWith(`${filters.user_id}|${filters.client_id}|`))
+            return { data: rows.length ? { fund_id: rows[rows.length - 1][1] } : null, error: null }
+          }
+          return { data: stored.has(key(filters)) ? { fund_id: stored.get(key(filters)) } : null, error: null }
+        },
+        upsert: async (row: Record<string, string>) => { stored.delete(key(row)); stored.set(key(row), row.fund_id); return { error: null } },
       }
       return chain
     },
@@ -231,6 +240,40 @@ describe('the active fund belongs to one conversation', () => {
     expect((await loadPool(admin, { ...owner, sessionId: null }))?.activeFundId).toBe('f-nw')
   })
 
+  it('picks a reconnected conversation up in the fund the connection last worked in, when the call names it', async () => {
+    process.env.MASTER_ADMIN_EMAILS = LISTED
+    const admin = sessionAdmin(ROWS)
+    const before = (await loadPool(admin, { ...owner, sessionId: 'session-aaaa' }))!
+    await setActiveFund(admin, before, 'f-nw')
+    // The client re-sent initialize: a new session id, no stored fund of its own.
+    const after = (await loadPool(admin, { ...owner, sessionId: 'session-cccc' }, 'Northwind Holdings'))!
+    expect(after.activeFundId).toBe('f-nw')
+    expect(after.resumedFrom).toBe('reconnect')
+    // ...and it is stored, so the next call in that conversation needs no name.
+    expect((await loadPool(admin, { ...owner, sessionId: 'session-cccc' }))?.activeFundId).toBe('f-nw')
+  })
+
+  it('does not pick up a fund the connection was not last working in, or one no call names', async () => {
+    process.env.MASTER_ADMIN_EMAILS = LISTED
+    const admin = sessionAdmin(ROWS)
+    expect((await loadPool(admin, { ...owner, sessionId: 'session-dddd' }, 'Northwind Holdings'))?.activeFundId).toBe('f-rb')
+    const a = (await loadPool(admin, { ...owner, sessionId: 'session-aaaa' }))!
+    await setActiveFund(admin, a, 'f-nw')
+    const fresh = (await loadPool(admin, { ...owner, sessionId: 'session-eeee' }))!
+    expect(fresh.activeFundId).toBe('f-rb')
+    expect(fresh.resumedFrom).toBeUndefined()
+  })
+
+  it('never moves a conversation that already has its own fund', async () => {
+    process.env.MASTER_ADMIN_EMAILS = LISTED
+    const admin = sessionAdmin(ROWS)
+    const a = (await loadPool(admin, { ...owner, sessionId: 'session-aaaa' }))!
+    await setActiveFund(admin, a, 'f-rb')
+    const b = (await loadPool(admin, { ...owner, sessionId: 'session-bbbb' }))!
+    await setActiveFund(admin, b, 'f-nw')
+    expect((await loadPool(admin, { ...owner, sessionId: 'session-aaaa' }, 'Northwind Holdings'))?.activeFundId).toBe('f-rb')
+  })
+
   it('accepts only sane session ids', () => {
     expect(normalizeSessionId('mcps_abcdefgh')).toBe('mcps_abcdefgh')
     expect(normalizeSessionId('short')).toBe('')
@@ -258,6 +301,19 @@ describe('activeFund on pooled writes', () => {
     expect('refusal' in other && other.refusal).toMatch(/active fund is Riverbend Capital/)
     const none = checkActiveFundArgument(pool, { memo: 'x' })
     expect('refusal' in none && none.refusal).toMatch(/pass activeFund/)
+  })
+
+  it('lets a read leave the fund out, and refuses one naming another fund', () => {
+    expect(checkActiveFundArgument(pool, { as_of: '2026-09-30' }, 'read')).toEqual({ args: { as_of: '2026-09-30' } })
+    expect(checkActiveFundArgument(pool, { activeFund: 'Riverbend', as_of: 'x' }, 'read')).toEqual({ args: { as_of: 'x' } })
+    const other = checkActiveFundArgument(pool, { activeFund: 'Northwind' }, 'read')
+    expect('refusal' in other && other.refusal).toMatch(/Nothing was read/)
+  })
+
+  it('adds the argument to a read tool\'s schema as optional', () => {
+    const t = withActiveFundArgument({ name: 'portfolio_summary', inputSchema: { type: 'object', properties: {} } }, 'read')
+    expect((t.inputSchema as any).required).toBeUndefined()
+    expect((t.inputSchema as any).properties.activeFund).toBeDefined()
   })
 
   it('adds the argument to a write tool\'s schema as required', () => {

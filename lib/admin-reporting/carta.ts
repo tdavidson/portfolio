@@ -13,12 +13,21 @@
 //                                                 "Carried interest" buckets of its capital account),
 //                                                 so a GP's row can be split into capital and carry
 //
+// For the letter reconciliation's administrator check, two more (cartaReferenceQueries), for the
+// fund's own side of the same date:
+//
+//   FUND_ADMIN.AGGREGATE_INVESTMENTS_HISTORY      each asset's remaining cost and value, the row in
+//                                                 effect on the date (effective_date to next_effective_date)
+//   FUND_ADMIN.JOURNAL_ENTRIES                    the bank accounts' balance (account codes 1000-1099,
+//                                                 debits positive) through the date
+//
 // Carta keeps both by date, so any past quarter can be pulled; nothing is scheduled. The figures come
 // back exactly as Carta states them, shaped for cleanAdminFigures. RVPI and the call receivable are
 // not pulled: Carta keeps no LP-only RVPI by quarter, and its receivable is current only.
 
 import { callMcpTool, type McpToolsError } from '@/lib/mcp-client/tools'
 import type { AdminPullAdapter } from './adapters'
+import type { FetchLike } from '@/lib/mcp-client/oauth'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const ISO = /^\d{4}-\d{2}-\d{2}$/
@@ -41,6 +50,50 @@ export function cartaQueries(fundRef: string, asOf: string): { positions: string
       'select partner_uuid, sum(actual_amount) as carried_interest from FUND_ADMIN.ALLOCATIONS ' +
       `where fund_uuid = '${fundRef}' and effective_date <= '${asOf}' and allocation_bucket_name ilike 'carried interest%' ` +
       'group by partner_uuid order by partner_uuid',
+  }
+}
+
+/** The schedule of investments and cash SELECTs for one fund and date, checked as cartaQueries is. */
+export function cartaReferenceQueries(fundRef: string, asOf: string): { soi: string; cash: string } {
+  cartaQueries(fundRef, asOf)
+  return {
+    soi:
+      'select issuer_name, sum(total_cost_basis) as cost, sum(remaining_value) as fair_value ' +
+      'from FUND_ADMIN.AGGREGATE_INVESTMENTS_HISTORY ' +
+      `where fund_uuid = '${fundRef}' and effective_date <= '${asOf}' and (next_effective_date is null or next_effective_date > '${asOf}') ` +
+      'group by issuer_name order by issuer_name',
+    cash:
+      'select sum(amount) as cash from FUND_ADMIN.JOURNAL_ENTRIES ' +
+      `where fund_uuid = '${fundRef}' and effective_date <= '${asOf}' and account_type >= 1000 and account_type < 1100`,
+  }
+}
+
+/** The administrator's side of the reconciliation: cash, investments at cost and value, by holding. */
+export interface AdminReference {
+  as_of: string
+  source: string
+  cash: number | null
+  investments_cost: number
+  investments_value: number
+  holdings: { name: string; cost: number; fair_value: number }[]
+}
+
+const num = (v: unknown) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v))
+const r2 = (n: number) => Math.round(n * 100) / 100
+
+export function cartaReference(asOf: string, soiRows: Record<string, unknown>[], cashRows: Record<string, unknown>[]): AdminReference {
+  const holdings = soiRows
+    .map(r => ({ name: String(r.issuer_name ?? '').trim(), cost: r2(num(r.cost) ?? 0), fair_value: r2(num(r.fair_value) ?? 0) }))
+    // An asset sold out of: nothing held at the date, so nothing to compare.
+    .filter(h => h.name && (h.cost !== 0 || h.fair_value !== 0))
+  const cash = num(cashRows[0]?.cash)
+  return {
+    as_of: asOf,
+    source: `fund admin tables (investment history and bank accounts) as of ${asOf}`,
+    cash: cash == null ? null : r2(cash),
+    investments_cost: r2(holdings.reduce((s, h) => s + h.cost, 0)),
+    investments_value: r2(holdings.reduce((s, h) => s + h.fair_value, 0)),
+    holdings,
   }
 }
 
@@ -104,6 +157,13 @@ export function cartaFigures(
  * Carta's pull, given the member's connection to whichever configured server runs Carta's MCP.
  * Writes nothing.
  */
+const runQuery = (conn: Parameters<AdminPullAdapter['pull']>[0], sql: string, opts: { fetchImpl?: FetchLike } = {}) =>
+  callMcpTool(conn.url, conn.authorizationToken!, READ_TOOL, {
+    name: QUERY_COMMAND,
+    arguments: { sql, format: 'ndjson', response_mode: 'inline' },
+    _instrumentation_v2: { plugins: [], skills: [], surface: 'other' },
+  }, { fetchImpl: opts.fetchImpl })
+
 export const cartaAdapter: AdminPullAdapter = {
   name: 'Carta',
   fundRefHint: "Carta's fund UUID",
@@ -114,11 +174,7 @@ export const cartaAdapter: AdminPullAdapter = {
     if (!conn.allowedTools?.includes(READ_TOOL)) {
       return { ok: false, error: "Your Carta connection doesn't offer the read command the pull needs. Reconnect it in Settings." }
     }
-    const run = (sql: string) => callMcpTool(conn.url, conn.authorizationToken!, READ_TOOL, {
-      name: QUERY_COMMAND,
-      arguments: { sql, format: 'ndjson', response_mode: 'inline' },
-      _instrumentation_v2: { plugins: [], skills: [], surface: 'other' },
-    }, { fetchImpl: opts.fetchImpl })
+    const run = (sql: string) => runQuery(conn, sql, opts)
     try {
       const [posText, fundText, carryText] = await Promise.all([run(queries.positions), run(queries.fund), run(queries.carry)])
       const positions = parseCartaRows(posText)
@@ -128,6 +184,19 @@ export const cartaAdapter: AdminPullAdapter = {
         return { ok: false, error: `Carta has no partner figures for that fund at ${asOf}. Check the date is a month end Carta has closed, and the fund id.` }
       }
       return { ok: true, input: cartaFigures(asOf, positions, fund, carry), raw: { positions, fund, carry } }
+    } catch (e) {
+      return { ok: false, error: `Carta didn't answer the pull: ${(e as McpToolsError)?.message ?? 'unknown error'}` }
+    }
+  },
+  async pullReference(conn, fundRef, asOf, opts = {}) {
+    let queries: ReturnType<typeof cartaReferenceQueries>
+    try { queries = cartaReferenceQueries(fundRef, asOf) } catch (e: any) { return { ok: false, error: e.message } }
+    if (!conn.allowedTools?.includes(READ_TOOL)) {
+      return { ok: false, error: "Your Carta connection doesn't offer the read command the pull needs. Reconnect it in Settings." }
+    }
+    try {
+      const [soiText, cashText] = await Promise.all([runQuery(conn, queries.soi, opts), runQuery(conn, queries.cash, opts)])
+      return { ok: true, reference: cartaReference(asOf, parseCartaRows(soiText), parseCartaRows(cashText)) }
     } catch (e) {
       return { ok: false, error: `Carta didn't answer the pull: ${(e as McpToolsError)?.message ?? 'unknown error'}` }
     }

@@ -12,13 +12,14 @@
 
 import { investorsNamed, numbersIn, type LetterBrief, type Num } from '@/lib/lp-letters/brief'
 import type { FigureSetContents, FigureSetHolding, SetFigure } from '@/lib/letter-reconciliation/figure-set'
+import { deriveNumber, describeDerivation, type DerivedFormula } from './derived'
 
 export type Severity = 'failure' | 'warning'
 
 export type FindingKind =
   | 'unmatched_number' | 'table_arithmetic' | 'stale_figures' | 'no_figure_set'
   | 'investor_named' | 'other_entity_company' | 'valuation_disclosure'
-  | 'market_statistic' | 'unsourced_statement'
+  | 'market_statistic' | 'unsourced_statement' | 'derived_figure'
 
 export interface Finding {
   kind: FindingKind
@@ -38,7 +39,7 @@ export interface VerificationSummary {
   status: 'passed' | 'failed'
   failures: number
   warnings: number
-  numbers: { checked: number; fromFigureSet: number; fromSources: number; unmatched: number }
+  numbers: { checked: number; fromFigureSet: number; fromSources: number; derived?: number; unmatched: number }
   tables: number
 }
 
@@ -131,17 +132,38 @@ export function sourceNumbers(brief: LetterBrief): Num[] {
 
 const near = (n: Num, value: number) => Math.abs(n.value - value) <= Math.max(n.tol, Math.abs(value) * 1e-9 + 0.005)
 
-export function checkNumbers(text: string, known: KnownValue[], sources: Num[]): { findings: Finding[]; stats: VerificationSummary['numbers'] } {
+export function checkNumbers(
+  text: string, known: KnownValue[], sources: Num[],
+  /** The calculations the fund's letter template allows (derived.ts); none by default. */
+  allowed: DerivedFormula[] = [],
+): { findings: Finding[]; stats: VerificationSummary['numbers'] } {
   const findings: Finding[] = []
-  const stats = { checked: 0, fromFigureSet: 0, fromSources: 0, unmatched: 0 }
+  const stats = { checked: 0, fromFigureSet: 0, fromSources: 0, derived: 0, unmatched: 0 }
+  // What an allowed calculation may start from: the amounts in the set, then the sources' amounts.
+  const inputs = allowed.length
+    ? [
+        ...known.filter(k => k.kind === 'amount').map(k => ({ value: k.value, label: k.label })),
+        // Small bare numbers in the sources (years, counts) would pair into anything: amounts only.
+        ...sources.filter(s => !s.percent && !s.multiple && s.value >= 1000).map(s => ({ value: s.value, label: 'a source figure' })),
+      ]
+    : []
   for (const n of numbersIn(text)) {
     stats.checked++
     const kind = kindOf(n)
     const hit = known.find(k => (k.kind === kind || (kind === 'amount' && k.kind !== 'percent')) && near(n, k.value))
     if (hit) { stats.fromFigureSet++; continue }
     if (sources.some(s => Math.abs(s.value - n.value) <= Math.max(n.tol, s.tol))) { stats.fromSources++; continue }
-    stats.unmatched++
     const section = sectionAt(text, n.index)
+    const derived = deriveNumber(n, kind, inputs, allowed)
+    if (derived) {
+      stats.derived++
+      findings.push({
+        kind: 'derived_figure', severity: 'warning', section, quote: n.raw,
+        message: `"${n.raw}" is a derived figure (${derived.formula}, which the fund's template allows): ${describeDerivation(derived)}. Check that the letter names both inputs.`,
+      })
+      continue
+    }
+    stats.unmatched++
     const sentence = sentenceAt(text, n.index)
     // A market figure with its source named is the partners' to stand behind: a warning to check, not a failure.
     const market = !!section && MARKET.test(section)

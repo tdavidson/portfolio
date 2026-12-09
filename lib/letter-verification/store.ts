@@ -92,7 +92,7 @@ export async function verifyLetter(
     }
   }
 
-  const numbers = checkNumbers(text, knownValues(set?.figures ?? null), sourceNumbers(loaded.brief))
+  const numbers = checkNumbers(text, knownValues(set?.figures ?? null), sourceNumbers(loaded.brief), loaded.brief.derived_figures ?? [])
   const tables = checkTables(text)
   findings.push(...numbers.findings, ...tables.findings)
   findings.push(...checkNarrative(text, loaded.brief, { investorNames: loaded.investorNames, otherCompanies: loaded.otherCompanies ?? [], set: set?.figures ?? null }))

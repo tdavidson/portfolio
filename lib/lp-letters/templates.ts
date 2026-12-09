@@ -5,6 +5,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { createFundAIProvider } from '@/lib/ai'
 import { logAIUsage } from '@/lib/ai/usage'
 import { done, dbFail, fail, type Outcome } from '@/lib/service-outcome'
+import { DERIVED_FORMULA_KEYS, parseDerivedFormulas, type DerivedFormula } from '@/lib/letter-verification/derived'
 import { learnVoicePrompt, parseLearnedVoice, reusedFromSources, MAX_DOCUMENTS, type SourceDocument } from './learn-voice'
 
 type Admin = SupabaseClient
@@ -16,6 +17,8 @@ export interface TemplateEdit {
   style_guide?: string | null
   examples?: string | null
   house_rules?: string | null
+  /** The calculations its letters may make from stated figures; [] allows none (the default). */
+  derived_figures?: DerivedFormula[]
 }
 
 const LIMITS = { name: 200, structure: 100_000, style_guide: 100_000, examples: 100_000, house_rules: 20_000 } as const
@@ -34,6 +37,14 @@ export function templateEdit(body: any): Outcome<TemplateEdit> {
     } else {
       out[key] = v?.trim() ? v : null
     }
+  }
+  if (body?.derived_figures !== undefined) {
+    const raw = body.derived_figures
+    if (raw !== null && !Array.isArray(raw)) return fail(400, 'derived_figures must be a list')
+    const list = parseDerivedFormulas(raw ?? [])
+    const unknown = (raw ?? []).filter((x: unknown) => !DERIVED_FORMULA_KEYS.includes(String(x) as DerivedFormula))
+    if (unknown.length) return fail(400, `Unknown derived figure ${unknown.join(', ')}. Choose from: ${DERIVED_FORMULA_KEYS.join(', ')}.`)
+    out.derived_figures = list
   }
   return done(out)
 }

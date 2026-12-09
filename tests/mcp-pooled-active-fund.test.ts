@@ -80,12 +80,14 @@ describe('a pooled connection', () => {
     expect(sessions[1]).toBe(id)
   })
 
-  it('lists activeFund as a required argument of write tools only', async () => {
+  it('lists activeFund as required on write tools and optional on reads', async () => {
     const tools = (await (await rpc('tools/list')).json()).result.tools as any[]
     const write = tools.find(t => t.name === 'add_account')
     expect(write.inputSchema.required).toContain('activeFund')
     const read = tools.find(t => t.name === 'list_pending_actions')
-    expect(read.inputSchema.properties?.activeFund).toBeUndefined()
+    // A read takes it too, optionally: one naming the wrong fund is refused (lib/agent/master-admin.ts).
+    expect(read.inputSchema.properties?.activeFund).toBeDefined()
+    expect(read.inputSchema.required ?? []).not.toContain('activeFund')
   })
 
   it('refuses a write that names no fund, or another fund, and changes nothing', async () => {

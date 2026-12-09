@@ -71,6 +71,31 @@ export const LETTER_TOOL_MANIFEST: AgentToolMeta[] = [
     inputSchema: { type: 'object', properties: { template: PERIOD.properties.template } },
   },
   {
+    name: 'lp_letter_template_save',
+    description:
+      "Edit the fund's letter template (its voice): the structure, voice, examples, house rules, and derived_figures, the " +
+      'calculations its letters may make from figures the brief states (none by default: letters then state only stated ' +
+      'figures). Names the template by name or id; the fund voice template when omitted. Fields left out stay as they are. ' +
+      'From a chat it waits for approval.',
+    scope: 'write',
+    ...base,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        template: PERIOD.properties.template,
+        structure: { type: 'string' },
+        style_guide: { type: 'string', description: 'The voice.' },
+        examples: { type: 'string', description: 'Invented companies and figures only.' },
+        house_rules: { type: 'string' },
+        derived_figures: {
+          type: 'array',
+          description: 'The allowed calculations, replacing the current list ([] allows none).',
+          items: { type: 'string', enum: ['multiple', 'percent_change', 'share', 'sum', 'difference'] },
+        },
+      },
+    },
+  },
+  {
     name: 'lp_letter_brief',
     description:
       'Everything a quarterly LP letter may be written from, for an entity and quarter, as of the quarter end: each company\'s ' +

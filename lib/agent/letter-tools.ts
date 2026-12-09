@@ -11,6 +11,8 @@ import { siteOrigin } from '@/lib/site-links'
 import { createLetter, getLetter, importLetter, letterData, listLetters, shareLetter, updateLetter, updateSection, writeLetterSections } from '@/lib/lp-letters/service'
 import { briefForLetter, loadLetterBrief, proposeProfile, resolveTemplate, saveDraftLetter, writeWithFundAI, type LetterPeriod } from '@/lib/lp-letters/draft-from-brief'
 import { LETTER_SKILL_MD, LETTER_SKILL_VERSION, letterVoice } from '@/lib/lp-letters/skill'
+import { templateEdit } from '@/lib/lp-letters/templates'
+import { DERIVED_FORMULAS, parseDerivedFormulas } from '@/lib/letter-verification/derived'
 import { fromLetter } from '@/lib/lp-letters/content'
 import { LETTER_WIDE_KINDS, reviewLetter, reviewOptions } from '@/lib/lp-letters/review'
 import { verifyLetter, latestVerification, letterTextHash, type StoredVerification } from '@/lib/letter-verification/store'
@@ -135,8 +137,26 @@ export const LETTER_HANDLERS: Record<string, AgentToolHandler> = {
         ? { source: 'fund', template: voice.template, note: "The fund's own voice and examples, from its letter template. They replace the general voice and examples." + (voice.structure ? " Its structure (references/structure.md) replaces the skill's general outline." : '') }
         : { source: 'default', template: voice.template, note: "The skill's general voice: this fund has not saved its own." + (voice.structure ? " Its structure (references/structure.md) replaces the skill's general outline." : '') },
       ...(voice.houseRules ? { house_rules: "The fund's house rules (references/house-rules.md) apply to every letter. Follow them over the voice and examples." } : {}),
+      derived_figures: derivedFiguresNote(template.derivedFigures),
       next: 'Follow SKILL.md with these references. Get the facts from lp_letter_brief, and save with lp_draft_letter.',
     }
+  },
+
+  lp_letter_template_save: async (ctx: AgentToolContext, input: any) => {
+    const template = await resolveTemplate(ctx.admin, ctx.fundId, typeof input?.template === 'string' ? input.template : null)
+    if (!template.id) throw new Error('This fund has no letter template saved yet. Create one on the LP Letters page (Voice), then edit it here.')
+    const { template: _t, ...fields } = input ?? {}
+    const edit = unwrap(templateEdit(fields))
+    if (!Object.keys(edit).length) throw new Error('Nothing to change: pass structure, style_guide, examples, house_rules or derived_figures.')
+    const { data, error } = await (ctx.admin as any).from('lp_letter_templates')
+      .update({ ...edit, updated_at: new Date().toISOString() })
+      .eq('id', template.id).eq('fund_id', ctx.fundId)
+      .select('id, name, derived_figures').single()
+    if (error) {
+      if (edit.derived_figures && /derived_figures/.test(error.message ?? '')) throw new Error('derived_figures needs migration 20261209235800_letter_template_derived_figures.sql applied first.')
+      throw new Error(error.message)
+    }
+    return { template: data.name, changed: Object.keys(edit), derived_figures: derivedFiguresNote(data.derived_figures) }
   },
 
   lp_letter_brief: async (ctx: AgentToolContext, input: any) => {
@@ -358,4 +378,12 @@ export const LETTER_HANDLERS: Record<string, AgentToolHandler> = {
     }))
     return { letter: summary(row), sections: fromLetter(row).sections.map(s => ({ section_id: s.id, heading: s.heading })) }
   },
+}
+
+/** The allowed calculations, as a tool result states them. */
+function derivedFiguresNote(raw: unknown) {
+  const allowed = parseDerivedFormulas(raw)
+  return allowed.length
+    ? { allowed: allowed.map(k => ({ formula: k, means: DERIVED_FORMULAS[k] })), note: 'Only these calculations, from figures the brief states; name both inputs. Verification reports each as a warning to check.' }
+    : { allowed: [], note: 'None: letters state only figures their sources state.' }
 }

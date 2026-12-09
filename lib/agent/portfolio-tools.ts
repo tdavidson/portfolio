@@ -33,6 +33,9 @@ import { setRoundTerms } from '@/lib/portfolio/round-terms'
 import { formatReportedFigure, recordReportedFigures } from '@/lib/accounting/reported-figures'
 import { fundEconomics } from '@/lib/accounting/fund-economics'
 import { loadPortfolioSheet } from '@/lib/portfolio/sheet-load'
+import { computeFofFromRaw, loadFofRaw } from '@/lib/portfolio/fof-load'
+import { valuationStatusOf } from '@/lib/lp-letters/fund-interests'
+import type { ValuationStatus } from '@/lib/letter-reconciliation/types'
 import { escrowExceedsGross, escrowReceiptError, inKindExceeds } from '@/lib/portfolio/proceeds'
 import { loadReviewForAccess, loadReviewQueue, resolveReview } from '@/lib/review/resolve'
 
@@ -248,6 +251,7 @@ export const PORTFOLIO_HANDLERS: Record<string, AgentToolHandler> = {
         ? await loadPortfolioSheet(admin, fundId, vehicles, input?.as_of ? { asOf: asOf.toISOString().slice(0, 10) } : {})
         : null
       const byId = new Map(funds.map(f => [f.id as string, f]))
+      const marks = funds.length ? await fundMarks(admin, fundId, vehicles, asOf.toISOString().slice(0, 10)) : new Map()
       for (const r of sheet?.funds ?? []) {
         const f = r.companyId ? byId.get(r.companyId) : undefined
         if (!f) continue
@@ -271,6 +275,9 @@ export const PORTFOLIO_HANDLERS: Record<string, AgentToolHandler> = {
           called: r2(r.called),
           unfunded: r2(r.unfunded),
           navAsOf: r.navAsOf,
+          // As of `asOf`: the manager's NAV at the latest mark on or before it, the mark's date, the
+          // value carried then (NAV at the mark plus cash flows since), and how it is backed.
+          ...(marks.get(f.id as string) ?? {}),
         })
       }
       const cryptoById = new Map(crypto.map(c => [c.id as string, c]))
@@ -723,3 +730,30 @@ export async function executeRecordInvestment(
 }
 
 export const PORTFOLIO_TOOLS = PORTFOLIO_TOOL_MANIFEST
+
+/**
+ * Each fund holding's mark as of `asOf`, summed over the entities that hold it: NAV at the latest
+ * statement on or before then, that statement's date (the latest across entities), the value carried
+ * at `asOf`, and the valuation status (the weakest across entities: mark_only, then prior).
+ */
+async function fundMarks(admin: any, fundId: string, vehicles: string[], asOf: string) {
+  const out = new Map<string, { navAtMark: number | null; markDate: string | null; carryingValue: number; valuationStatus: ValuationStatus }>()
+  const rank: Record<ValuationStatus, number> = { mark_only: 0, prior: 1, statement: 2 }
+  for (const vehicle of vehicles) {
+    const raw = await loadFofRaw(admin, fundId, vehicle).catch(() => null)
+    if (!raw) continue
+    for (const p of computeFofFromRaw(raw, asOf).positions) {
+      if (p.commitment === 0 && p.contributed === 0 && p.carryingValue === 0) continue
+      const { status } = valuationStatusOf(raw, p.companyId, asOf)
+      const prev = out.get(p.companyId)
+      const nav = p.reportedNav == null ? null : p.reportedNav
+      out.set(p.companyId, prev ? {
+        navAtMark: prev.navAtMark == null && nav == null ? null : r2((prev.navAtMark ?? 0) + (nav ?? 0)),
+        markDate: [prev.markDate, p.navAsOf].filter(Boolean).sort().at(-1) ?? null,
+        carryingValue: r2(prev.carryingValue + p.carryingValue),
+        valuationStatus: rank[status] < rank[prev.valuationStatus] ? status : prev.valuationStatus,
+      } : { navAtMark: nav == null ? null : r2(nav), markDate: p.navAsOf, carryingValue: r2(p.carryingValue), valuationStatus: status })
+    }
+  }
+  return out
+}

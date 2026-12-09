@@ -112,17 +112,23 @@ function masterAdminInstructions(pool: MasterAdminPool) {
     'result starts with the fund it came from. Use list_funds to see them and use_fund to switch, and confirm the fund ' +
     'with the person before any change when more than one could be meant. The active fund belongs to this conversation: ' +
     `switching here never moves another conversation's. Every change takes ${ACTIVE_FUND_ARG}, the fund you believe is ` +
-    'active; a change naming another fund is refused and nothing is written.'
+    'active; a change naming another fund is refused and nothing is written. Reads take it too, optionally: pass it ' +
+    'whenever the figures must come from one fund (letters, reconciliations), and a read naming another fund is refused. ' +
+    'If the connection drops and reconnects mid-conversation, the next call naming the fund it last worked in picks up there.'
 }
 
 /**
  * The tool list a pooled connection is served: every write tool takes and requires activeFund
- * (lib/agent/master-admin.ts checkActiveFundArgument), so the model names the fund on each change.
+ * (lib/agent/master-admin.ts checkActiveFundArgument), so the model names the fund on each change;
+ * every read takes it optionally.
  */
 function pooledTools(access: AccessContext): Record<string, unknown>[] {
   return [
     ...MASTER_ADMIN_TOOLS,
-    ...listedTools(access).map(t => (getMcpTool(t.name)?.scope === 'write' ? withActiveFundArgument(t) : t)),
+    ...listedTools(access).map(t => {
+      const scope = getMcpTool(t.name)?.scope
+      return scope === 'write' ? withActiveFundArgument(t) : scope ? withActiveFundArgument(t, 'read') : t
+    }),
   ]
 }
 
@@ -222,7 +228,10 @@ async function handlePost(req: NextRequest) {
   // connection was authorized for.
   const initializing = !!body && !Array.isArray(body) && body.method === 'initialize'
   const issuedSession = initializing ? newSessionId() : null
-  const auth = await resolveAgentAuth(admin, req, issuedSession ? { sessionId: issuedSession } : {})
+  const auth = await resolveAgentAuth(admin, req, {
+    ...(issuedSession ? { sessionId: issuedSession } : {}),
+    namedFund: namedFundOf(body),
+  })
   if (!auth) {
     return NextResponse.json(
       err(null, -32001, 'Unauthorized — present a fund API key or an OAuth access token as a Bearer token'),
@@ -282,6 +291,24 @@ async function handlePost(req: NextRequest) {
   if (response === null) return new NextResponse(null, { status: 202 })
   const headers: Record<string, string> = issuedSession && auth.pool ? { 'Mcp-Session-Id': issuedSession } : {}
   return NextResponse.json(response, { headers })
+}
+
+/**
+ * The fund a single tools/call names in its activeFund argument (directly or through call_tool),
+ * so a conversation whose session was reset by a reconnect can be picked up in that fund
+ * (lib/agent/master-admin.ts loadPool). Batches name none: each call is checked on its own.
+ */
+function namedFundOf(body: unknown): unknown {
+  if (!body || Array.isArray(body) || typeof body !== 'object') return undefined
+  const rpc = body as { method?: unknown; params?: { name?: unknown; arguments?: Record<string, unknown> } }
+  if (rpc.method !== 'tools/call') return undefined
+  const args = rpc.params?.arguments
+  if (!args || typeof args !== 'object') return undefined
+  if (rpc.params?.name === 'call_tool') {
+    const inner = (args as { arguments?: Record<string, unknown> }).arguments
+    return inner && typeof inner === 'object' ? inner[ACTIVE_FUND_ARG] : undefined
+  }
+  return args[ACTIVE_FUND_ARG]
 }
 
 /**

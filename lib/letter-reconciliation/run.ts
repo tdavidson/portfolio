@@ -8,6 +8,8 @@
 // pure (checks.ts); explanations people gave carry over (applyExplanations). A run with nothing open
 // freezes the quarter's figure set (figure-set.ts).
 
+import { loadVehicleRecordSource } from '@/lib/admin-reporting/load'
+import { pullReferenceFromAdmin } from '@/lib/admin-reporting/adapters'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { done, dbFail, fail, type Outcome } from '@/lib/service-outcome'
 import { computePayload, loadLedgerData } from '@/lib/accounting/statement-package'
@@ -77,6 +79,12 @@ export interface RunRequest {
   quarterEnd: string
   outsideLedgers?: OutsideLedgerInput[]
   administrator?: AdministratorFigures | null
+  /**
+   * With no administrator figures given, read them from the vehicle's administrator with the
+   * asking member's own connection, where its built-in pull reads cash and investments (Carta's
+   * does). Default true; false skips the pull.
+   */
+  pullAdministrator?: boolean
 }
 
 function trialRows(tb: NonNullable<OutsideLedgerInput['trial_balance']>): { rows: QbTrialBalanceRow[]; errors: string[] } {
@@ -339,7 +347,12 @@ export async function reconcile(
     }
   }
   const reference: Parameters<typeof administrator>[0]['reference'] = []
-  const af = req.administrator
+  let af = req.administrator
+  if (!af && req.pullAdministrator !== false && ctx.userId && recon && recon.state !== 'not_expected') {
+    const pulled = await pulledAdministrator(admin, ctx.fundId, ctx.userId, vehicle.id, quarterEnd)
+    if (pulled.figures) af = pulled.figures
+    else if (pulled.error) inputs.administrator_pull = { error: pulled.error }
+  }
   if (af) {
     if (typeof af.source !== 'string' || !af.source.trim()) return fail(400, 'administrator.source must say where the figures were read (the tool, the query and the date).')
     if (af.as_of !== quarterEnd) return fail(400, `administrator.as_of must be the quarter end, ${quarterEnd}.`)
@@ -351,7 +364,7 @@ export async function reconcile(
     if (af.investments_cost != null) reference.push({ subject: 'Investments at cost', theirs: Number(af.investments_cost), ours: totalCost, source: src })
     if (af.investments_value != null) reference.push({ subject: 'Investments at fair value', theirs: Number(af.investments_value), ours: totalValue, source: src })
     for (const h of af.holdings ?? []) {
-      const ours = portfolioHoldings.find(p => p.name.trim().toLowerCase() === String(h?.name ?? '').trim().toLowerCase())
+      const ours = portfolioHoldings.find(p => sameHolding(p.name, String(h?.name ?? '')))
       if (h?.cost != null) reference.push({ subject: `${h.name} cost`, theirs: Number(h.cost), ours: ours ? ours.cost : null, source: src })
       if (h?.fair_value != null) reference.push({ subject: `${h.name} fair value`, theirs: Number(h.fair_value), ours: ours ? ours.value : null, source: src })
     }
@@ -521,4 +534,34 @@ export async function explainBreak(
     }
   }
   return done({ reconciliation: { ...latest, checks, summary, status: summary.status }, figureSet })
+}
+
+/** Two names for one holding: case, punctuation and a trailing legal form ("Inc.", "LLC") aside. */
+export function sameHolding(a: string, b: string): boolean {
+  const norm = (x: string) => x.toLowerCase().replace(/[.,'’]/g, ' ')
+    .replace(/\b(inc|incorporated|llc|l\.?p|lp|ltd|limited|corp|corporation|co|company|plc|gmbh)\b/g, ' ')
+    .replace(/\s+/g, ' ').trim()
+  const na = norm(a)
+  return !!na && na === norm(b)
+}
+
+/**
+ * The administrator's cash and investments at the quarter end, pulled with the member's own
+ * connection for a vehicle that reports an administrator's figures through a built-in pull.
+ * Nothing when the vehicle has none; the error, for the run's inputs, when the pull failed.
+ */
+async function pulledAdministrator(
+  admin: SupabaseClient, fundId: string, userId: string, vehicleId: string, quarterEnd: string,
+): Promise<{ figures?: AdministratorFigures; error?: string }> {
+  const source = await loadVehicleRecordSource(admin, fundId, vehicleId)
+  if (source.recordSource !== 'admin' || !source.provider || !source.fundRef) return {}
+  const pulled = await pullReferenceFromAdmin(admin, userId, source.provider, source.fundRef, quarterEnd).catch((e: Error) => ({ ok: false as const, error: e.message }))
+  if (!pulled.ok) return { error: pulled.error }
+  const r = pulled.reference
+  return {
+    figures: {
+      as_of: r.as_of, source: r.source, cash: r.cash, investments_cost: r.investments_cost, investments_value: r.investments_value,
+      holdings: r.holdings,
+    } as AdministratorFigures,
+  }
 }

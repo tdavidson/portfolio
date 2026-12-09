@@ -48,5 +48,6 @@ export async function POST(req: NextRequest) {
     quarterEnd,
     outsideLedgers: Array.isArray(body?.outside_ledgers) ? body.outside_ledgers : undefined,
     administrator: body?.administrator ?? null,
+    pullAdministrator: body?.pull_administrator !== false,
   }))
 }

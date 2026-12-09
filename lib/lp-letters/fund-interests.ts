@@ -36,6 +36,21 @@ export interface FundInterest {
 
 const r2 = (n: number) => Math.round(n * 100) / 100
 
+/**
+ * How a fund holding is valued at `asOf`: 'statement' when the manager's statement on file is dated
+ * that day, 'prior' when the latest on file is earlier (the value is rolled forward from it), and
+ * 'mark_only' when no statement document backs the mark. One definition, for letters and
+ * portfolio_summary alike.
+ */
+export function valuationStatusOf(
+  raw: { navs: unknown[] }, companyId: string, asOf: string,
+): { status: ValuationStatus; statement: { as_of_date: string; document_id?: string | null } | undefined } {
+  const statement = (raw.navs as any[]).filter(n => n.company_id === companyId && n.as_of_date <= asOf)
+    .sort((a, b) => String(a.as_of_date).localeCompare(String(b.as_of_date))).at(-1)
+  const status: ValuationStatus = !statement || !statement.document_id ? 'mark_only' : statement.as_of_date === asOf ? 'statement' : 'prior'
+  return { status, statement }
+}
+
 export async function loadFundInterests(
   admin: SupabaseClient, fundId: string, vehicle: string, quarterStart: string, quarterEnd: string, today = new Date().toISOString().slice(0, 10),
 ): Promise<FundInterest[]> {
@@ -49,9 +64,7 @@ export async function loadFundInterests(
       const sum = (kind: string, from: string, to: string) =>
         r2(events.filter(e => e.kind === kind && e.event_date >= from && e.event_date <= to).reduce((s, e) => s + Number(e.amount), 0))
       const dayAfter = new Date(Date.parse(`${quarterEnd}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
-      const stmt = (raw.navs as any[]).filter(n => n.company_id === p.companyId && n.as_of_date <= quarterEnd)
-        .sort((a, b) => String(a.as_of_date).localeCompare(String(b.as_of_date))).at(-1)
-      const status: ValuationStatus = !stmt || !stmt.document_id ? 'mark_only' : stmt.as_of_date === quarterEnd ? 'statement' : 'prior'
+      const { status, statement: stmt } = valuationStatusOf(raw, p.companyId, quarterEnd)
       const docs = new Set<string>()
       if (stmt?.document_id && stmt.as_of_date >= quarterStart) docs.add(stmt.document_id)
       for (const e of events) if (e.document_id && e.event_date >= quarterStart && e.event_date <= quarterEnd) docs.add(e.document_id)

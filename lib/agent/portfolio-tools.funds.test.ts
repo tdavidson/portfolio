@@ -17,6 +17,20 @@ vi.mock('@/lib/portfolio/sheet-load', () => ({
   },
 }))
 
+// The fund register, for each holding's mark as of the date asked.
+vi.mock('@/lib/portfolio/fof-load', () => ({
+  loadFofRaw: async () => ({
+    navs: [
+      { company_id: 'h1', as_of_date: '2026-06-30', reported_nav: 550, document_id: 'doc-1' },
+      { company_id: 'h1', as_of_date: '2026-09-30', reported_nav: 600, document_id: 'doc-2' },
+    ],
+  }),
+  computeFofFromRaw: (raw: any, asOf: string) => {
+    const nav = raw.navs.filter((n: any) => n.as_of_date <= asOf).at(-1)
+    return { positions: [{ companyId: 'h1', commitment: 1000, contributed: 500, carryingValue: (nav?.reported_nav ?? 0) + 25, reportedNav: nav?.reported_nav ?? null, navAsOf: nav?.as_of_date ?? null }] }
+  },
+}))
+
 const { PORTFOLIO_HANDLERS } = await import('./portfolio-tools')
 
 const companies = [
@@ -55,6 +69,14 @@ describe('portfolio_summary — fund holdings', () => {
     ])
     expect(out.positions[0]).toMatchObject({ cost: 400, fairValue: 600, invested: 500, realized: 150, moic: 1.5, commitment: 1000, called: 500, unfunded: 500, navAsOf: '2026-06-30' })
     expect(out.totals).toMatchObject({ cost: 500, fairValue: 700 })
+  })
+
+  it('gives each fund holding its mark as of the date asked', async () => {
+    const ctx = { admin: admin(), fundId: 'f1', portfolioGroup: '', userId: 'u1', access: everyEntity }
+    const mid: any = await PORTFOLIO_HANDLERS.portfolio_summary(ctx, { as_of: '2026-08-15' })
+    expect(mid.positions.find((p: any) => p.kind === 'fund')).toMatchObject({ navAtMark: 550, markDate: '2026-06-30', carryingValue: 575, valuationStatus: 'prior' })
+    const qe: any = await PORTFOLIO_HANDLERS.portfolio_summary(ctx, { as_of: '2026-09-30' })
+    expect(qe.positions.find((p: any) => p.kind === 'fund')).toMatchObject({ navAtMark: 600, markDate: '2026-09-30', valuationStatus: 'statement' })
   })
 
   it('passes as_of through to the schedule', async () => {

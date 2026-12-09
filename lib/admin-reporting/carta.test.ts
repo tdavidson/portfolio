@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-
+import { cartaFigures, cartaQueries, cartaReference, cartaReferenceQueries, parseCartaRows } from './carta'
 vi.mock('@/lib/mcp-client/connections', () => ({ getMcpServerForUser: vi.fn() }))
 vi.mock('@/lib/mcp-client/tools', () => ({ callMcpTool: vi.fn() }))
 
@@ -87,5 +87,25 @@ describe('fund administrators', () => {
     const { adapterFor } = await import('./adapters')
     expect(adapterFor({ id: 'x', name: 'X', url: 'https://x.example', description: '', usedFor: '', kind: 'fund_admin', adapter: 'carta' })?.name).toBe('Carta')
     expect(adapterFor({ id: 'y', name: 'Y', url: 'https://y.example', description: '', usedFor: '', kind: 'fund_admin' })).toBeNull()
+  })
+})
+
+describe("Carta's cash and schedule of investments", () => {
+  const FUND = '11111111-2222-3333-4444-555555555555'
+
+  it('reads the investment row in effect on the date and the bank accounts through it', () => {
+    const q = cartaReferenceQueries(FUND, '2026-09-30')
+    expect(q.soi).toContain("effective_date <= '2026-09-30'")
+    expect(q.soi).toContain("next_effective_date > '2026-09-30'")
+    expect(q.cash).toContain('account_type >= 1000 and account_type < 1100')
+    expect(() => cartaReferenceQueries("x' or 1=1 --", '2026-09-30')).toThrow()
+  })
+
+  it('totals the holdings it still holds, and keeps the cash', () => {
+    const r = cartaReference('2026-09-30',
+      [{ issuer_name: 'Acme', cost: '100000', fair_value: '250000.555' }, { issuer_name: 'Sold Co', cost: 0, fair_value: 0 }, { issuer_name: 'Northwind', cost: 50000, fair_value: 0 }],
+      [{ cash: '12345.678' }])
+    expect(r.holdings.map(h => h.name)).toEqual(['Acme', 'Northwind'])
+    expect(r).toMatchObject({ cash: 12345.68, investments_cost: 150000, investments_value: 250000.56 })
   })
 })

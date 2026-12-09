@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
+import { DERIVED_FORMULAS, DERIVED_FORMULA_KEYS, type DerivedFormula } from '@/lib/letter-verification/derived'
 
 export interface VoiceTemplate {
   id: string
@@ -24,6 +25,7 @@ export interface VoiceTemplate {
   style_guide?: string | null
   examples?: string | null
   house_rules?: string | null
+  derived_figures?: string[] | null
   is_default: boolean
   created_at: string
 }
@@ -63,6 +65,7 @@ export function VoiceDialog({ open, onOpenChange, templates, setTemplates }: Pro
   const [voice, setVoice] = useState('')
   const [examples, setExamples] = useState('')
   const [houseRules, setHouseRules] = useState('')
+  const [derived, setDerived] = useState<DerivedFormula[]>([])
 
   const close = (o: boolean) => {
     onOpenChange(o)
@@ -76,6 +79,7 @@ export function VoiceDialog({ open, onOpenChange, templates, setTemplates }: Pro
     setVoice(t.style_guide ?? '')
     setExamples(t.examples ?? '')
     setHouseRules(t.house_rules ?? '')
+    setDerived(DERIVED_FORMULA_KEYS.filter(k => (t.derived_figures ?? []).includes(k)))
     setError(null)
     setView('edit')
   }
@@ -123,10 +127,16 @@ export function VoiceDialog({ open, onOpenChange, templates, setTemplates }: Pro
 
   const save = async (makeFundVoice: boolean) => {
     if (!editing) return
+    const derivedChanged = derived.join(',') !== DERIVED_FORMULA_KEYS.filter(k => (editing.derived_figures ?? []).includes(k)).join(',')
     const t = await request(makeFundVoice ? 'use' : 'save', `/api/lp-letters/templates/${editing.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, structure, style_guide: voice, examples, house_rules: houseRules, ...(makeFundVoice ? { is_default: true } : {}) }),
+      body: JSON.stringify({
+        name, structure, style_guide: voice, examples, house_rules: houseRules,
+        // Sent only when changed, so a template still saves before the derived_figures migration is applied.
+        ...(derivedChanged ? { derived_figures: derived } : {}),
+        ...(makeFundVoice ? { is_default: true } : {}),
+      }),
     })
     if (!t) return
     replace(t)
@@ -301,6 +311,21 @@ export function VoiceDialog({ open, onOpenChange, templates, setTemplates }: Pro
                 placeholder={'Always state ARR to one decimal, e.g. $1.2M.\nSign every letter from both managing partners.\nNever mention a company\'s next round before it closes.\nAvoid: synergy, best-in-class'}
               />
             </div>
+            <fieldset className="space-y-1.5">
+              <legend className="text-sm font-medium">Derived figures</legend>
+              <p className="text-xs text-muted-foreground">Calculations letters may make from figures their sources state. None ticked: letters state only stated figures. Verification shows each derived figure as a warning to check.</p>
+              {DERIVED_FORMULA_KEYS.map(k => (
+                <label key={k} className="flex items-start gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    className="mt-1 accent-primary"
+                    checked={derived.includes(k)}
+                    onChange={e => setDerived(d => DERIVED_FORMULA_KEYS.filter(x => (x === k ? e.target.checked : d.includes(x))))}
+                  />
+                  <span>{DERIVED_FORMULAS[k]}</span>
+                </label>
+              ))}
+            </fieldset>
             <div className="flex flex-wrap justify-between gap-3">
               <Button size="sm" variant="outline" onClick={() => { setView('list'); setReused([]); setUnread([]) }} disabled={!!busy}>Cancel</Button>
               <div className="flex gap-3">
