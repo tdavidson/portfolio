@@ -27,9 +27,16 @@ export interface FundHoldingTerms {
   commitment: number
 }
 
+/**
+ * call: capital paid in. distribution: money back out of the fund. refund: capital the manager
+ * handed back and took off our contributions (an over-call, or a close that was resized), so it
+ * nets contributed down instead of counting as a distribution.
+ */
+export type FundEventKind = 'call' | 'distribution' | 'refund'
+
 export interface FundCapitalEvent {
   companyId: string
-  kind: 'call' | 'distribution'
+  kind: FundEventKind
   eventDate: string
   /** Magnitude — `kind` carries the direction. */
   amount: number
@@ -98,9 +105,12 @@ export function computeFundPositions(input: {
       .sort((a, b) => a.eventDate.localeCompare(b.eventDate))
 
     const calls = mine.filter(e => e.kind === 'call')
+    const refunds = mine.filter(e => e.kind === 'refund')
     const dists = mine.filter(e => e.kind === 'distribution')
 
-    const contributed = sum(calls.map(e => e.amount))
+    // A refund is contributed capital handed back: it lowers contributed (and so raises unfunded),
+    // and it is never a distribution, so DPI does not count it.
+    const contributed = sum(calls.map(e => e.amount)) - sum(refunds.map(e => e.amount))
     const distributed = sum(dists.map(e => e.amount))
     const recallableReturned = sum(dists.map(e => e.recallableAmount))
 
@@ -121,7 +131,7 @@ export function computeFundPositions(input: {
       carryingValue =
         stmt.reportedNav
         + sum(after.filter(e => e.kind === 'call').map(e => e.amount))
-        - sum(after.filter(e => e.kind === 'distribution').map(e => e.amount))
+        - sum(after.filter(e => e.kind !== 'call').map(e => e.amount))
     } else {
       // No statement has ever arrived. Contributed less distributed — i.e. cost — is the only
       // defensible figure; 0 would report a total loss on a fund that has merely not reported.
@@ -132,7 +142,7 @@ export function computeFundPositions(input: {
     const rvpi = contributed > 0 ? carryingValue / contributed : null
     const tvpi = contributed > 0 ? (distributed + carryingValue) / contributed : null
 
-    // Calls are money out (negative), distributions money in, and the carrying value is the
+    // Calls are money out (negative), distributions and refunds money in, and the carrying value is the
     // terminal inflow — the standard since-inception net IRR for an unrealized position.
     const flows: CashFlow[] = [
       ...mine.map(e => ({

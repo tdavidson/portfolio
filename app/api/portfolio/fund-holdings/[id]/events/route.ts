@@ -7,7 +7,7 @@ import { confirmFundCapitalEvent, resolveHoldingVehicle } from '@/lib/portfolio/
 import { loadAccessContext } from '@/lib/access/effective'
 import { canSeeVehicle, scopeCompanyRows, visibleVehicleIds } from '@/lib/access/scope'
 
-// The register for one fund holding: calls and distributions RECEIVED from the manager.
+// The register for one fund holding: calls, distributions and refunds RECEIVED from the manager.
 export async function GET(_req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   const supabase = await createClient()
@@ -39,7 +39,8 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
   if (gate instanceof NextResponse) return gate
 
   const body = await req.json().catch(() => ({}))
-  const kind = body?.kind === 'distribution' ? 'distribution' : 'call'
+  const kind = body?.kind === 'distribution' || body?.kind === 'refund' ? body.kind : 'call'
+  const refund = kind === 'refund'
   const amount = Number(body?.amount)
   if (!Number.isFinite(amount) || amount < 0) {
     return NextResponse.json({ error: 'amount must be a non-negative number' }, { status: 400 })
@@ -79,12 +80,13 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
     description: body?.description ?? null,
     amount,
     purpose_investments: Number(purposeInvestments ?? 0),
-    purpose_fees: Number(body?.purposeFees ?? 0),
-    purpose_expenses: Number(body?.purposeExpenses ?? 0),
-    char_return_of_capital: Number(charReturnOfCapital ?? 0),
-    char_realized_gain: Number(body?.charRealizedGain ?? 0),
-    char_income: Number(body?.charIncome ?? 0),
-    recallable_amount: Number(body?.recallableAmount ?? 0),
+    purpose_fees: kind === 'call' ? Number(body?.purposeFees ?? 0) : 0,
+    purpose_expenses: kind === 'call' ? Number(body?.purposeExpenses ?? 0) : 0,
+    // A refund returns contributed capital: no character and nothing recallable.
+    char_return_of_capital: refund ? 0 : Number(charReturnOfCapital ?? 0),
+    char_realized_gain: refund ? 0 : Number(body?.charRealizedGain ?? 0),
+    char_income: refund ? 0 : Number(body?.charIncome ?? 0),
+    recallable_amount: refund ? 0 : Number(body?.recallableAmount ?? 0),
     status: 'draft',
     source: 'manual',
     created_by: user.id,

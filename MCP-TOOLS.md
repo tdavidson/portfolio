@@ -148,7 +148,7 @@ Companies, metrics, dashboard, review queue, imports, investments, asks.
 | `query_portfolio` |  |  | Ask a question of the portfolio: positions, companies, investment transactions and KPIs that no other tool answers: filter, group (dates by month, quarter or year), aggregate (count, sum, average, ... |
 | `read_company_document` |  |  | Read one of a holding's files (a Documents file or a company update's attachment) by its id from list_company_documents: its metadata, its extracted text (the text the app searches and summarises; ... |
 | `recalculate_fund_distributions` | Yes | Waits for approval; drafts and previews run at once | Work out again the return of capital on every distribution a fund holding paid one entity, by cost recovery: a distribution returns capital until the cost the holding still carries is gone, and the... |
-| `record_fund_notice` | Yes | Waits for approval | Record a capital call or distribution notice a fund holding sent this entity. |
+| `record_fund_notice` | Yes | Waits for approval | Record a capital call, distribution or refund notice a fund holding sent this entity. |
 | `record_investment` | Yes | Waits for approval | Record a portfolio transaction (investment \| unrealized_gain_change \| proceeds \| escrow_receipt \| round_info). |
 | `record_metric_value` | Yes | Waits for approval | Set one KPI value for a portfolio company for a period, e.g. |
 | `record_nav_statement` | Yes | Waits for approval | Record a manager NAV statement for a fund holding: its NAV as of a date, as the holding page's Manager NAV statements do. |

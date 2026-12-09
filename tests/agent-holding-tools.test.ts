@@ -299,6 +299,87 @@ describe('the fund register', () => {
     expect(await run('recalculate_fund_distributions', { company: 'fh' })).toMatchObject({ changed: [], unchanged: 2 })
   })
 
+  describe('refunds of contributed capital', () => {
+    // A bank deposit imported from the books: Dr Cash / Cr the holding's investment, adopted as proceeds.
+    const seedImportedRefund = () => {
+      Object.assign(store.tables.chart_of_accounts.find(a => a.id === 'a5')!, { type: 'asset', subtype: 'investment' })
+      store.tables.chart_of_accounts.push({ id: 'a-cash', fund_id: 'fund-1', company_id: null, vehicle_id: 'v1', code: '1000', name: 'Cash', type: 'asset', subtype: 'cash', is_active: true })
+      store.tables.journal_entries = [{ id: 'je-refund', fund_id: 'fund-1', book: 'actual', status: 'posted', vehicle_id: 'v1', entry_date: '2023-08-01' }]
+      store.tables.journal_postings.push(
+        { id: 'p-cash', fund_id: 'fund-1', journal_entry_id: 'je-refund', account_id: 'a-cash', book: 'actual', amount: 10_000 },
+        { id: 'p-inv', fund_id: 'fund-1', journal_entry_id: 'je-refund', account_id: 'a5', book: 'actual', amount: -10_000 },
+      )
+      store.tables.investment_transactions.push({
+        id: 't-refund', fund_id: 'fund-1', company_id: 'fh', portfolio_group: 'Fund I', transaction_type: 'proceeds',
+        transaction_date: '2023-08-01', proceeds_received: 10_000, cost_basis_exited: 10_000, adopted_entry_id: 'je-refund',
+      })
+      store.tables.fiscal_periods = []
+    }
+
+    it('books a refund notice as an investment at a negative cost', async () => {
+      store.tables.fiscal_periods = []
+      const out = await run('record_fund_notice', { company: 'fh', kind: 'refund', event_date: '2023-08-01', amount: 5_000 })
+      expect(out).toMatchObject({ mode: 'booked', status: 'confirmed' })
+      const ev = store.tables.fund_capital_events[0]
+      expect(ev).toMatchObject({ kind: 'refund', char_return_of_capital: 0, recallable_amount: 0, purpose_investments: 0 })
+      expect(store.tables.investment_transactions.find(t => t.id === ev.investment_transaction_id))
+        .toMatchObject({ transaction_type: 'investment', investment_cost: -5_000 })
+      await expect(run('record_fund_notice', { company: 'fh', kind: 'refund', event_date: '2023-08-01', amount: 5_000, char_income: 100 }))
+        .rejects.toThrow('returns contributed capital only')
+    })
+
+    it('re-labels an imported all-return-of-capital distribution, leaving its journal entry alone', async () => {
+      seedImportedRefund()
+      await run('record_fund_notice', { company: 'fh', kind: 'distribution', event_date: '2023-08-01', amount: 10_000,
+        char_return_of_capital: 10_000, char_realized_gain: 0, recallable_amount: 10_000, transaction_id: 't-refund' })
+      const out = await run('update_fund_notice', { company: 'fh', transaction_id: 't-refund', kind: 'refund' })
+      expect(out).toMatchObject({ holding: 'Northwind Fund II', amount: 10_000, transactionId: 't-refund', ledger: 'journal_untouched' })
+      expect(store.tables.fund_capital_events[0]).toMatchObject({ kind: 'refund', char_return_of_capital: 0, recallable_amount: 0 })
+      expect(store.tables.investment_transactions.find(t => t.id === 't-refund')).toMatchObject({
+        transaction_type: 'investment', investment_cost: -10_000, proceeds_received: null, cost_basis_exited: null, adopted_entry_id: 'je-refund',
+      })
+      // The entry already said Dr Cash / Cr Investment: nothing retracted, nothing re-drafted.
+      expect(retract).not.toHaveBeenCalled()
+      expect(derive).not.toHaveBeenCalled()
+      await expect(run('update_fund_notice', { company: 'fh', transaction_id: 't-refund', kind: 'refund' })).rejects.toThrow('already a refund')
+    })
+
+    it('re-derives the entry of a distribution the app booked itself', async () => {
+      store.tables.fiscal_periods = []
+      store.tables.journal_entries = []
+      store.tables.investment_transactions.push({
+        id: 't-own', fund_id: 'fund-1', company_id: 'fh', portfolio_group: 'Fund I', transaction_type: 'proceeds',
+        transaction_date: '2023-09-01', proceeds_received: 4_000, cost_basis_exited: 4_000,
+      })
+      await run('record_fund_notice', { company: 'fh', kind: 'distribution', event_date: '2023-09-01', amount: 4_000,
+        char_return_of_capital: 4_000, char_realized_gain: 0, transaction_id: 't-own' })
+      const out = await run('update_fund_notice', { company: 'fh', transaction_id: 't-own', kind: 'refund' })
+      expect(out).toMatchObject({ ledger: 'rebooked' })
+      expect(store.tables.investment_transactions.find(t => t.id === 't-own')).toMatchObject({ transaction_type: 'investment', investment_cost: -4_000 })
+      expect(retract).toHaveBeenCalledTimes(1)
+      expect(derive).toHaveBeenCalledTimes(1)
+    })
+
+    it('refuses a distribution that is partly gain, and a kind change mixed with other fields', async () => {
+      store.tables.fiscal_periods = []
+      await run('record_fund_notice', { company: 'fh', kind: 'distribution', event_date: '2024-06-01', amount: 20_000, transaction_id: 't-dist' })
+      await expect(run('update_fund_notice', { company: 'fh', transaction_id: 't-dist', kind: 'refund' })).rejects.toThrow('stays a distribution')
+      await expect(run('update_fund_notice', { company: 'fh', transaction_id: 't-dist', kind: 'refund', amount: 1 })).rejects.toThrow('on its own')
+      await expect(run('update_fund_notice', { company: 'fh', transaction_id: 't-dist', kind: 'call' })).rejects.toThrow('only from distribution to refund')
+      expect(store.tables.fund_capital_events[0]).toMatchObject({ kind: 'distribution' })
+      expect(store.tables.investment_transactions.find(t => t.id === 't-dist')).toMatchObject({ transaction_type: 'proceeds' })
+    })
+
+    it('refuses a distribution dated inside a closed period', async () => {
+      seedImportedRefund()
+      store.tables.fiscal_periods = [{ id: 'fp', fund_id: 'fund-1', vehicle_id: 'v1', period_start: '2023-07-01', period_end: '2023-09-30', status: 'closed' }]
+      await run('record_fund_notice', { company: 'fh', kind: 'distribution', event_date: '2023-08-01', amount: 10_000,
+        char_return_of_capital: 10_000, char_realized_gain: 0, transaction_id: 't-refund' })
+      await expect(run('update_fund_notice', { company: 'fh', transaction_id: 't-refund', kind: 'refund' })).rejects.toThrow('closed period')
+      expect(store.tables.investment_transactions.find(t => t.id === 't-refund')).toMatchObject({ transaction_type: 'proceeds' })
+    })
+  })
+
   it('saves a NAV statement through the one NAV writer', async () => {
     const out = await run('record_nav_statement', { company: 'fh', as_of_date: '2024-06-30', reported_nav: 90_000 })
     expect(out).toMatchObject({ holding: 'Northwind Fund II', booking: { status: 'no_change' } })

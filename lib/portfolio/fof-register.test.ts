@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { transactionForEvent, transactionForNav } from './fof-register'
+import { REFUND_NOTE, transactionForEvent, transactionForNav } from './fof-register'
 
 const call = {
   companyId: 'f1', kind: 'call' as const, eventDate: '2025-06-30', amount: 1_000_000,
@@ -14,6 +14,14 @@ const dist = {
 }
 
 describe('transactionForEvent', () => {
+  it('maps a refund of contributed capital to an investment at a negative cost, never proceeds', () => {
+    const t = transactionForEvent({ ...dist, kind: 'refund', amount: 250_000, recallableAmount: 0, charReturnOfCapital: 0, charRealizedGain: 0 },
+      { ledgerStartDate: null })!
+    expect(t).toMatchObject({ transaction_type: 'investment', investment_cost: -250_000, transaction_date: '2025-09-30', notes: REFUND_NOTE })
+    expect(t.proceeds_received).toBeUndefined()
+    expect(t.cost_basis_exited).toBeUndefined()
+  })
+
   it('maps a capital call to an investment at full cost, fees included', () => {
     const t = transactionForEvent(call, { ledgerStartDate: null })!
     expect(t.transaction_type).toBe('investment')

@@ -17,7 +17,12 @@ import { logActivity } from '@/lib/activity'
 import { vehicleNameById } from '@/lib/accounting/vehicle-id'
 import { groupWriteDenial } from '@/lib/access/scope'
 import { dbFail, done, fail, type Outcome } from '@/lib/service-outcome'
-import { confirmFundCapitalEvent, transactionForEvent, type ConfirmResult } from './fof-register'
+import { confirmFundCapitalEvent, REFUND_NOTE, transactionForEvent, type ConfirmResult } from './fof-register'
+import type { FundEventKind } from './fof-metrics'
+import { investmentKind, loadVehicleChart, type ChartAccount } from '@/lib/accounting/investment-accounts'
+import { closedPeriodRanges, dateInAnyClosedPeriod } from '@/lib/accounting/periods'
+import { ACTUAL_BOOK } from '@/lib/accounting/books'
+import { roundCents } from '@/lib/accounting/ledger'
 import { updateInvestmentTransaction } from './transaction-edit'
 import { costRecoverySplit, remainingCostAt } from './distribution-cost-recovery'
 
@@ -89,7 +94,7 @@ export async function setFundTerms(
 export interface NoticeInput {
   companyId: string
   vehicleId: string
-  kind: 'call' | 'distribution'
+  kind: FundEventKind
   eventDate: string
   amount: number
   dueDate?: string | null
@@ -131,13 +136,17 @@ export async function recordFundNotice(
   const holding = await fundHolding(admin, who.fundId, input.companyId)
   if (!holding.ok) return holding
 
-  if (input.kind !== 'call' && input.kind !== 'distribution') return fail(400, 'kind must be call or distribution.')
+  if (input.kind !== 'call' && input.kind !== 'distribution' && input.kind !== 'refund') {
+    return fail(400, 'kind must be call, distribution or refund.')
+  }
   if (!ISO_DATE.test(String(input.eventDate ?? ''))) return fail(400, 'event_date must be a date (YYYY-MM-DD).')
   if (input.dueDate && !ISO_DATE.test(input.dueDate)) return fail(400, 'due_date must be a date (YYYY-MM-DD).')
   const amount = Number(input.amount)
   if (!Number.isFinite(amount) || amount < 0) return fail(400, 'amount must be a non-negative number.')
 
   const call = input.kind === 'call'
+  // A refund is contributed capital handed back: no purposes, no character, nothing recallable.
+  const refund = input.kind === 'refund'
   let purposeInvestments = Number(input.purposeInvestments ?? (call ? amount - Number(input.purposeFees ?? 0) - Number(input.purposeExpenses ?? 0) : 0))
   let charReturnOfCapital = Number(input.charReturnOfCapital ?? NaN)
   let charRealizedGain = Number(input.charRealizedGain ?? 0)
@@ -151,9 +160,10 @@ export async function recordFundNotice(
     if (!txn || txn.company_id !== input.companyId) return fail(404, `No transaction ${input.transactionId} on ${holding.value.name}.`)
     const vehicle = await vehicleNameById(admin, who.fundId, input.vehicleId)
     if (txn.portfolio_group !== vehicle) return fail(400, `That transaction is on ${txn.portfolio_group ?? 'no entity'}, not ${vehicle}.`)
-    const wantType = call ? 'investment' : 'proceeds'
-    if (txn.transaction_type !== wantType) return fail(400, `A ${input.kind} links to a${call ? 'n investment' : ' proceeds'} transaction; that one is ${txn.transaction_type}.`)
-    const booked = Number(call ? txn.investment_cost : txn.proceeds_received) || 0
+    const wantType = call || refund ? 'investment' : 'proceeds'
+    if (txn.transaction_type !== wantType) return fail(400, `A ${input.kind} links to a${wantType === 'investment' ? 'n investment' : ' proceeds'} transaction; that one is ${txn.transaction_type}.`)
+    // A refund's transaction is an investment with a negative cost (Dr Cash / Cr Investment).
+    const booked = (refund ? -Number(txn.investment_cost) : Number(call ? txn.investment_cost : txn.proceeds_received)) || 0
     if (Math.abs(booked - amount) > CENT) return fail(400, `The notice is for ${amount}, but that transaction booked ${booked}.`)
 
     const [events, navs] = await Promise.all([
@@ -170,7 +180,7 @@ export async function recordFundNotice(
   // against the cost the holding still carries on this entity at that date; income stated by the
   // manager stays income. A linked transaction whose cost basis exited differs is re-booked to match.
   let rebookLinked = false
-  if (!call && input.charReturnOfCapital === undefined && input.charRealizedGain === undefined) {
+  if (!call && !refund && input.charReturnOfCapital === undefined && input.charRealizedGain === undefined) {
     const vehicle = await vehicleNameById(admin, who.fundId, input.vehicleId)
     if (!vehicle) return fail(400, 'That entity was not found.')
     const remaining = await remainingCostAt(admin, who.fundId, input.companyId, vehicle, input.eventDate, linked?.id ?? null)
@@ -181,6 +191,13 @@ export async function recordFundNotice(
   }
   if (!Number.isFinite(charReturnOfCapital)) charReturnOfCapital = call ? 0 : amount - charRealizedGain - charIncome
   if (!call) purposeInvestments = 0
+  if (refund) {
+    if (Number(input.charRealizedGain ?? 0) || charIncome || Number(input.recallableAmount ?? 0)) {
+      return fail(400, 'A refund returns contributed capital only: it has no realized gain, income or recallable amount. '
+        + 'Record any gain or income as a distribution.')
+    }
+    charReturnOfCapital = amount
+  }
 
   const split = call
     ? purposeInvestments + Number(input.purposeFees ?? 0) + Number(input.purposeExpenses ?? 0)
@@ -204,10 +221,10 @@ export async function recordFundNotice(
     purpose_investments: purposeInvestments,
     purpose_fees: call ? Number(input.purposeFees ?? 0) : 0,
     purpose_expenses: call ? Number(input.purposeExpenses ?? 0) : 0,
-    char_return_of_capital: call ? 0 : charReturnOfCapital,
-    char_realized_gain: call ? 0 : charRealizedGain,
-    char_income: call ? 0 : charIncome,
-    recallable_amount: Number(input.recallableAmount ?? 0),
+    char_return_of_capital: call || refund ? 0 : charReturnOfCapital,
+    char_realized_gain: call || refund ? 0 : charRealizedGain,
+    char_income: call || refund ? 0 : charIncome,
+    recallable_amount: refund ? 0 : Number(input.recallableAmount ?? 0),
     investment_transaction_id: linked?.id ?? null,
     status: linked ? 'confirmed' : 'draft',
     source: 'manual',
@@ -396,14 +413,16 @@ export async function updateFundNotice(
   if (patch.due_date != null && !ISO_DATE.test(String(patch.due_date))) return fail(400, 'due_date must be a date (YYYY-MM-DD).')
 
   const call = row.kind === 'call'
+  const refund = row.kind === 'refund'
   const next = { ...row, ...patch }
-  // A call has no character and a distribution no purposes, whatever was passed.
-  if (call) Object.assign(next, { char_return_of_capital: 0, char_realized_gain: 0, char_income: 0 })
-  else Object.assign(next, { purpose_investments: 0, purpose_fees: 0, purpose_expenses: 0 })
+  // A call has no character and a distribution no purposes, whatever was passed; a refund has neither.
+  if (call || refund) Object.assign(next, { char_return_of_capital: 0, char_realized_gain: 0, char_income: 0 })
+  if (!call) Object.assign(next, { purpose_investments: 0, purpose_fees: 0, purpose_expenses: 0 })
+  if (refund) next.recallable_amount = 0
 
   const amount = Number(next.amount)
   const characterStated = changes.charReturnOfCapital !== undefined || changes.charRealizedGain !== undefined
-  if (!call && !characterStated && (opts.recalculateCharacter || 'amount' in patch || 'event_date' in patch)) {
+  if (!call && !refund && !characterStated && (opts.recalculateCharacter || 'amount' in patch || 'event_date' in patch)) {
     if (!vehicleName) return fail(400, 'This notice has no entity, so there is no cost to recover against.')
     const remaining = await remainingCostAt(admin, who.fundId, companyId, vehicleName, String(next.event_date), row.investment_transaction_id ?? null)
     const worked = costRecoverySplit(amount, remaining, Number(next.char_income ?? 0))
@@ -413,7 +432,9 @@ export async function updateFundNotice(
       char_income: worked.income,
     })
   }
-  const split = call
+  const split = refund
+    ? amount
+    : call
     ? Number(next.purpose_investments) + Number(next.purpose_fees) + Number(next.purpose_expenses)
     : Number(next.char_return_of_capital) + Number(next.char_realized_gain) + Number(next.char_income)
   if (Math.abs(split - amount) > CENT) {
@@ -581,4 +602,176 @@ export async function recalculateFundDistributions(
     logActivity(admin, who.fundId, who.userId, 'fund_holding.distributions_recalculated', { companyId, vehicleId, changed: changed.length })
   }
   return done({ holding: holding.value.name, entity: vehicleName, changed, unchanged, dryRun: !!opts.dryRun })
+}
+
+export interface NoticeConvertedToRefund {
+  eventId: string
+  holding: string
+  entity: string | null
+  date: string
+  amount: number
+  /** The transaction the notice owns, now an investment with a negative cost. Absent for a draft or memo-only notice. */
+  transactionId?: string
+  /** journal_untouched: the entry already read Dr Cash / Cr Investment, so only the transaction row changed. rebooked: the entry was re-derived. */
+  ledger?: 'journal_untouched' | 'rebooked'
+  navRebooked?: unknown[]
+  dryRun: boolean
+}
+
+/**
+ * Re-label a distribution notice that was really a refund of contributed capital: the manager handed
+ * the money back and took it off our contributions (an over-call, a resized close), and its own
+ * statements show contributions net of it.
+ *
+ * Only a notice that is ALL return of capital qualifies; one with gain or income is a real
+ * distribution, at least in part. The notice becomes kind 'refund' (no character, nothing
+ * recallable) and the proceeds transaction it owns becomes an investment with a negative cost.
+ * Contributed, invested and remaining cost then go down by the amount, distributed and realized do
+ * not count it, and the holding's value is unchanged (both readings carry it at cost less the amount).
+ *
+ * When the transaction was adopted from a journal entry whose lines already say Dr Cash / Cr this
+ * holding's investment (a bank deposit imported from QuickBooks, say), only the row is replaced and
+ * the journal is left as it is, as converting a cost transfer does. Otherwise the entry is re-derived
+ * through the ordinary edit and the holding's later NAV statements re-book.
+ */
+export async function convertNoticeToRefund(
+  admin: SupabaseClient,
+  who: { fundId: string; userId: string | null; vehicleNames: string[] | null },
+  companyId: string,
+  eventId: string,
+  opts: { dryRun?: boolean } = {},
+): Promise<Outcome<NoticeConvertedToRefund>> {
+  const holding = await fundHolding(admin, who.fundId, companyId)
+  if (!holding.ok) return holding
+
+  const { data: row, error } = await (admin as any).from('fund_capital_events')
+    .select('*').eq('id', eventId).eq('fund_id', who.fundId).eq('company_id', companyId).maybeSingle()
+  if (error) return dbFail(error, 'fund-register-refund')
+  if (!row) return fail(404, `No notice ${eventId} on ${holding.value.name}.`)
+  if (row.kind === 'refund') return fail(409, 'That notice is already a refund.')
+  if (row.kind !== 'distribution') return fail(400, `That notice is a ${row.kind}. Only a distribution can be re-labelled as a refund.`)
+
+  const vehicleName = row.vehicle_id ? await vehicleNameById(admin, who.fundId, row.vehicle_id) : null
+  const denied = groupWriteDenial(who.vehicleNames, vehicleName)
+  if (denied) return fail(403, denied)
+
+  const amount = roundCents(Number(row.amount))
+  if (Math.abs(Number(row.char_realized_gain ?? 0)) > CENT || Math.abs(Number(row.char_income ?? 0)) > CENT) {
+    return fail(400, `That distribution books ${Number(row.char_realized_gain ?? 0)} of realized gain and ${Number(row.char_income ?? 0)} of income. `
+      + 'A refund returns contributed capital only, so it stays a distribution.')
+  }
+
+  const plan: NoticeConvertedToRefund = {
+    eventId, holding: holding.value.name, entity: vehicleName, date: String(row.event_date), amount, dryRun: !!opts.dryRun,
+  }
+  const noticeUpdate = {
+    kind: 'refund',
+    char_return_of_capital: 0, char_realized_gain: 0, char_income: 0, recallable_amount: 0,
+    purpose_investments: 0, purpose_fees: 0, purpose_expenses: 0,
+  }
+  const saveNotice = async () => {
+    const { error: e } = await (admin as any).from('fund_capital_events').update(noticeUpdate).eq('id', eventId).eq('fund_id', who.fundId)
+    return e
+  }
+
+  const txnId: string | null = row.investment_transaction_id ?? null
+  if (!txnId) {
+    if (opts.dryRun) return done(plan)
+    const e = await saveNotice()
+    if (e) return dbFail(e, 'fund-register-refund')
+    if (who.userId) logActivity(admin, who.fundId, who.userId, 'fund_holding.notice_refund', { companyId, eventId })
+    return done(plan)
+  }
+
+  const { data: txn, error: txnError } = await (admin as any).from('investment_transactions')
+    .select('*').eq('id', txnId).eq('fund_id', who.fundId).maybeSingle()
+  if (txnError) return dbFail(txnError, 'fund-register-refund')
+  if (!txn) return fail(404, `The notice points at transaction ${txnId}, which was not found.`)
+  if (txn.transaction_type !== 'proceeds') return fail(409, `The notice's transaction is ${txn.transaction_type}, not the proceeds a distribution books.`)
+  const clean = roundCents(Number(txn.proceeds_received ?? 0)) === amount
+    && roundCents(Math.abs(Number(txn.cost_basis_exited ?? 0))) === amount
+    && Number(txn.proceeds_escrow ?? 0) === 0 && Number(txn.proceeds_written_off ?? 0) === 0
+    && Number(txn.consideration_in_kind ?? 0) === 0
+  if (!clean) {
+    return fail(409, `The notice's transaction is not ${amount.toFixed(2)} of proceeds retiring the same cost, with no escrow or in-kind part. `
+      + 'Correct the distribution first.')
+  }
+
+  const closed = await closedPeriodRanges(admin, who.fundId, txn.portfolio_group)
+  if (dateInAnyClosedPeriod(closed, txn.transaction_date)) {
+    return fail(409, `The distribution is dated ${txn.transaction_date}, inside a closed period. Reopen the period to convert it.`)
+  }
+
+  const refundRow = {
+    transaction_type: 'investment',
+    investment_cost: -amount,
+    proceeds_received: null,
+    cost_basis_exited: null,
+    notes: [txn.notes, REFUND_NOTE].filter(Boolean).join(' '),
+  }
+
+  // Does the journal already say exactly what a refund books for this holding?
+  let journalAlreadyRight = false
+  if (txn.adopted_entry_id) {
+    const { data: entry, error: entryError } = await (admin as any).from('journal_entries')
+      .select('id, status, vehicle_id, journal_postings(account_id, amount)')
+      .eq('book', ACTUAL_BOOK).eq('fund_id', who.fundId).eq('id', txn.adopted_entry_id).maybeSingle()
+    if (entryError) return dbFail(entryError, 'fund-register-refund')
+    if (entry?.status === 'posted' && entry.vehicle_id) {
+      const chart = await loadVehicleChart(admin, who.fundId, entry.vehicle_id)
+      journalAlreadyRight = refundLinesMatch(
+        ((entry.journal_postings ?? []) as any[]).map(p => ({ accountId: p.account_id, amount: Number(p.amount) })),
+        chart, companyId, amount,
+      )
+    }
+  }
+  plan.transactionId = txnId
+  plan.ledger = journalAlreadyRight ? 'journal_untouched' : 'rebooked'
+  if (opts.dryRun) return done(plan)
+
+  if (journalAlreadyRight) {
+    const { error: updateError } = await (admin as any).from('investment_transactions')
+      .update({ ...refundRow, updated_at: new Date().toISOString() }).eq('id', txnId).eq('fund_id', who.fundId)
+    if (updateError) return dbFail(updateError, 'fund-register-refund')
+  } else {
+    const edited = await updateInvestmentTransaction(admin, who, companyId, txnId, refundRow, { asRegister: true })
+    if (!edited.ok) return edited
+  }
+
+  const e = await saveNotice()
+  if (e) {
+    return fail(500, `The transaction was re-labelled as a refund, but the notice could not be saved: ${e.message}. Convert the notice again.`)
+  }
+  if (who.userId) logActivity(admin, who.fundId, who.userId, 'fund_holding.notice_refund', { companyId, eventId, transactionId: txnId })
+
+  if (!journalAlreadyRight && row.vehicle_id) {
+    const { rebookNavsFrom } = await import('./fof-nav')
+    const navRebooked = await rebookNavsFrom(admin, who.fundId, who.userId, { companyId, vehicleId: row.vehicle_id, since: String(row.event_date), inclusive: true })
+    if (navRebooked.length) plan.navRebooked = navRebooked
+  }
+  return done(plan)
+}
+
+/**
+ * True when an entry's lines on this holding's investment accounts are exactly a credit of `amount`
+ * to its cost account, with nothing on its unrealized, FX or realized accounts: what a refund books.
+ * Lines on other accounts (cash, another holding, partners' capital) are not this holding's business.
+ */
+export function refundLinesMatch(
+  postings: { accountId: string; amount: number }[],
+  chart: ChartAccount[],
+  companyId: string,
+  amount: number,
+): boolean {
+  const byId = new Map(chart.map(a => [a.id, a]))
+  let cost = 0
+  for (const p of postings) {
+    const a = byId.get(p.accountId)
+    if (!a || a.companyId !== companyId) continue
+    const kind = investmentKind(a)
+    if (!kind) continue
+    if (kind !== 'cost') { if (roundCents(p.amount) !== 0) return false; continue }
+    cost = roundCents(cost + p.amount)
+  }
+  return cost === roundCents(-amount)
 }

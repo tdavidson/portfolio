@@ -201,8 +201,11 @@ export const HOLDING_TOOL_MANIFEST: AgentToolMeta[] = [
   {
     name: 'record_fund_notice',
     description:
-      'Record a capital call or distribution notice a fund holding sent this entity. Pass transaction_id to LINK it to the ' +
-      'investment (call) or proceeds (distribution) transaction already on the books for that payment: nothing is booked again, and ' +
+      'Record a capital call, distribution or refund notice a fund holding sent this entity. A refund is contributed capital the ' +
+      'manager handed back and took off our contributions (an over-call, a resized close): it lowers contributed and invested ' +
+      'capital, books Dr Cash / Cr Investment as an investment with a negative cost, and is never a distribution. Pass ' +
+      'transaction_id to LINK the notice to the investment (call, or refund at a negative cost) or proceeds (distribution) ' +
+      'transaction already on the books for that payment: nothing is booked again, and ' +
       'the transaction must be this holding\'s, on this entity, for the same amount. Without transaction_id the notice is BOOKED: its ' +
       'transaction and journal entry are made, as Confirm on the holding page does. A call\'s purposes (investments, fees, expenses) ' +
       'and a distribution\'s character (return of capital, realized gain, income) must add up to the amount; a call defaults to all ' +
@@ -218,9 +221,9 @@ export const HOLDING_TOOL_MANIFEST: AgentToolMeta[] = [
       properties: {
         company: HOLDING,
         vehicle: VEHICLE,
-        kind: { type: 'string', enum: ['call', 'distribution'] },
+        kind: { type: 'string', enum: ['call', 'distribution', 'refund'] },
         event_date: { type: 'string', description: 'The notice\'s date (YYYY-MM-DD); for a linked notice, usually the payment\'s date.' },
-        amount: { type: 'number', description: 'The notice amount, positive for both kinds.' },
+        amount: { type: 'number', description: 'The notice amount, positive for every kind.' },
         transaction_id: { type: 'string', description: 'The transaction already on the books for this payment (list_investments).' },
         due_date: DATE,
         notice_number: { type: 'string' },
@@ -245,7 +248,12 @@ export const HOLDING_TOOL_MANIFEST: AgentToolMeta[] = [
       'the fields passed change, and a call\'s purposes or a distribution\'s character must still add up to the amount. A ' +
       'confirmed notice re-books the transaction it owns, retracting and re-drafting its journal entry, and re-books the ' +
       'holding\'s NAV statements from that date so its value stays at the manager\'s NAV. This is how a register-owned ' +
-      'transaction is corrected; update_investment refuses one. Refused when the entry is in a closed period.',
+      'transaction is corrected; update_investment refuses one. Refused when the entry is in a closed period. ' +
+      'Pass kind: "refund" ALONE to re-label a distribution that was really contributed capital handed back (the manager\'s ' +
+      'statements show contributions net of it): only an all-return-of-capital distribution qualifies. The notice stops counting ' +
+      'as distributed and lowers contributed instead, and its proceeds transaction becomes an investment with a negative cost, ' +
+      'so invested capital and cost go down and nothing is realized; the holding\'s value does not change. When the journal ' +
+      'entry already reads Dr Cash / Cr this holding\'s investment (an imported bank deposit), it is left as it is.',
     scope: 'write',
     domain: 'portfolio',
     accessFeature: 'investments',
@@ -256,6 +264,7 @@ export const HOLDING_TOOL_MANIFEST: AgentToolMeta[] = [
         company: HOLDING,
         event_id: { type: 'string', description: 'The notice\'s id. Give this or transaction_id.' },
         transaction_id: { type: 'string', description: 'The transaction the notice owns (list_investments), to find the notice by.' },
+        kind: { type: 'string', enum: ['refund'], description: 'Re-label a distribution as a refund of contributed capital. Pass it with no other field to change.' },
         event_date: DATE,
         amount: { type: 'number', description: 'The notice amount, positive for both kinds.' },
         due_date: DATE,

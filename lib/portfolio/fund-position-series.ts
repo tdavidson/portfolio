@@ -1,4 +1,4 @@
-import { computeFundPositions, type FundCapitalEvent, type FundNavStatement, type NavBasis } from './fof-metrics'
+import { computeFundPositions, type FundCapitalEvent, type FundEventKind, type FundNavStatement, type NavBasis } from './fof-metrics'
 
 /**
  * A fund holding's position over time, for the chart on its page: cumulative contributed and
@@ -11,7 +11,7 @@ import { computeFundPositions, type FundCapitalEvent, type FundNavStatement, typ
  */
 
 export interface RegisterEventRow {
-  kind: 'call' | 'distribution'
+  kind: FundEventKind
   event_date: string
   amount: number
   status: 'draft' | 'confirmed'
