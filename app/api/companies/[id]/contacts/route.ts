@@ -14,7 +14,7 @@ async function visibleCompany(companyId: string) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) }
-  const { data: company } = await supabase.from('companies').select('id, fund_id').eq('id', companyId).maybeSingle()
+  const { data: company } = await supabase.from('companies').select('id, fund_id, holding_type').eq('id', companyId).maybeSingle()
   if (!company) return { error: NextResponse.json({ error: 'Not found' }, { status: 404 }) }
   return { user, company: company as { id: string; fund_id: string } }
 }

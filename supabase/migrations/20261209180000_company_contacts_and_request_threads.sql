@@ -28,6 +28,7 @@ create unique index if not exists company_contacts_company_email_key
   on public.company_contacts (company_id, email);
 create index if not exists company_contacts_fund_idx on public.company_contacts (fund_id);
 
+revoke all on public.company_contacts from anon, authenticated;
 grant select, insert, update, delete on public.company_contacts to service_role;
 alter table public.company_contacts enable row level security;
 
@@ -49,6 +50,7 @@ create table if not exists public.email_request_messages (
 create index if not exists email_request_messages_company_idx
   on public.email_request_messages (fund_id, company_id, created_at desc);
 
+revoke all on public.email_request_messages from anon, authenticated;
 grant select, insert, update, delete on public.email_request_messages to service_role;
 alter table public.email_request_messages enable row level security;
 
