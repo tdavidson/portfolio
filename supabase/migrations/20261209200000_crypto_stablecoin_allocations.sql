@@ -37,5 +37,6 @@ comment on table public.crypto_stablecoin_allocations is
   'as "Cash equivalents (stablecoins), allocated" between allocated_on and released_on. Presentation only.';
 
 -- Service role only, like the other wallet tables: the gated tools are the only readers.
+revoke all on public.crypto_stablecoin_allocations from anon, authenticated;
 grant select, insert, update, delete on public.crypto_stablecoin_allocations to service_role;
 alter table public.crypto_stablecoin_allocations enable row level security;
