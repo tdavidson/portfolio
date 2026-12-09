@@ -157,8 +157,8 @@ describe('LP letter tools', () => {
   it("lets the fund's own AI write it from the brief, in layers: rules, profile, skill, voice", async () => {
     const out = await H.lp_draft_letter(ctx(), { vehicle: 'Fund I', year: 2026, quarter: 3, guidance: 'Lead with Acme.' }) as any
     expect(out.written_by).toBe('fund AI')
-    // With nothing reconciled for the quarter, the only flag is the letter checks' own.
-    expect(out.review_flags).toEqual([expect.objectContaining({ kind: 'unreconciled', section_id: null })])
+    // A vehicle that never ran the letter checks gets no flag for them.
+    expect(out.review_flags).toEqual([])
     const sent = (createMessage.mock.calls[0] as any[])[0].content as string
     expect(sent).toContain('<data label="letter-brief" type="reference-only">')
     expect(sent).toContain('Acme closed two enterprise pilots.')

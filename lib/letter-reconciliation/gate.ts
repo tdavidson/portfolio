@@ -43,7 +43,8 @@ export async function letterChecks(
   const quarterEnd = quarterEndDate(letter.year, letter.quarter)
   const vehicleId = await vehicleIdByName(admin, fundId, letter.vehicle).catch(() => null)
   const base: LetterChecks = { mode: 'advisory', quarterEnd, vehicleId: vehicleId ?? null, reconciliation: null, figureSet: null, problems: [] }
-  if (!vehicleId) return { ...base, problems: [`No vehicle named "${letter.vehicle}" to reconcile.`] }
+  // No vehicle to reconcile: nothing to report (an advisory default; there is nothing to require either).
+  if (!vehicleId) return base
   const vehicle = { id: vehicleId, name: letter.vehicle }
   const [settings, run, latestSet, ownSet] = await Promise.all([
     loadLetterCheckSettings(admin, fundId, vehicleId),
@@ -53,6 +54,10 @@ export async function letterChecks(
   ])
   const out: LetterChecks = { ...base, mode: settings.mode }
   const problems: string[] = []
+
+  // A vehicle that doesn't run the checks (advisory, never reconciled for any quarter) gets no flag:
+  // the checks report only for vehicles that use them or require them.
+  if (settings.mode === 'advisory' && !run && !latestSet && !ownSet && !(await everReconciled(admin, fundId, vehicleId))) return out
 
   if (!run) {
     problems.push(`The figures for ${quarterEnd} have not been reconciled. Run the reconciliation (letter_reconciliation) before drafting.`)
@@ -84,6 +89,13 @@ export async function letterChecks(
   }
   out.problems = problems
   return out
+}
+
+async function everReconciled(admin: SupabaseClient, fundId: string, vehicleId: string): Promise<boolean> {
+  const { data, error } = await (admin as any).from('letter_reconciliations').select('id')
+    .eq('fund_id', fundId).eq('vehicle_id', vehicleId).limit(1)
+  // Unreadable (before the migration): treat as never run, so nothing is flagged.
+  return !error && (data?.length ?? 0) > 0
 }
 
 /** The refusal for marking final, or null. Only a vehicle that requires the checks refuses. */
