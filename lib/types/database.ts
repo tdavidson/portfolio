@@ -3089,6 +3089,8 @@ export type Database = {
           level: string
           updated_at: string
           user_id: string
+          weekly_digest: boolean
+          last_digest_sent_on: string | null
         }
         Insert: {
           created_at?: string
@@ -3097,6 +3099,8 @@ export type Database = {
           level?: string
           updated_at?: string
           user_id: string
+          weekly_digest?: boolean
+          last_digest_sent_on?: string | null
         }
         Update: {
           created_at?: string
@@ -3105,6 +3109,8 @@ export type Database = {
           level?: string
           updated_at?: string
           user_id?: string
+          weekly_digest?: boolean
+          last_digest_sent_on?: string | null
         }
         Relationships: [
           {

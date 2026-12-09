@@ -96,6 +96,8 @@ import { DESTRUCTIVE_HANDLERS } from '@/lib/agent/destructive-tools'
 import { UPLOAD_TOOL_MANIFEST } from '@/lib/agent/upload-tools-manifest'
 import { COMPANY_DOCUMENT_TOOL_MANIFEST } from '@/lib/agent/company-document-tools-manifest'
 import { COMPANY_DOCUMENT_HANDLERS } from '@/lib/agent/company-document-tools'
+import { DIGEST_TOOL_MANIFEST } from '@/lib/agent/digest-tools-manifest'
+import { DIGEST_HANDLERS } from '@/lib/agent/digest-tools'
 import { UPLOAD_HANDLERS } from '@/lib/agent/upload-tools'
 import { SERVER_AI_TOOL_MANIFEST } from '@/lib/agent/server-ai-tools-manifest'
 import { SERVER_AI_HANDLERS } from '@/lib/agent/server-ai-tools'
@@ -874,6 +876,7 @@ export const AGENT_TOOLS: AgentTool[] = [
 
   ...bind(UPLOAD_TOOL_MANIFEST, UPLOAD_HANDLERS),
   ...bind(COMPANY_DOCUMENT_TOOL_MANIFEST, COMPANY_DOCUMENT_HANDLERS),
+  ...bind(DIGEST_TOOL_MANIFEST, DIGEST_HANDLERS),
   ...bind(SERVER_AI_TOOL_MANIFEST, SERVER_AI_HANDLERS),
 ]
 

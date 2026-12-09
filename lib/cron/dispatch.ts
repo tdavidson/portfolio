@@ -117,6 +117,13 @@ export const GATES: Gate[] = [
     due: async (admin, now) => now.getUTCDay() === 1
       && exists(admin.from('fund_settings').select('fund_id').eq('deal_intake_enabled', true).limit(1)),
   },
+  {
+    // Weekly: Mondays (UTC) only, when some member asked for the portfolio digest.
+    worker: 'weekly-digest',
+    daily: true,
+    due: async (admin, now) => now.getUTCDay() === 1
+      && exists(admin.from('note_notification_preferences').select('user_id').eq('weekly_digest', true).limit(1)),
+  },
 ]
 
 /** The workers to start on this tick, in GATES order. */

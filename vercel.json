@@ -68,6 +68,9 @@
     "app/api/cron/company-followups/route.ts": {
       "maxDuration": 300
     },
+    "app/api/cron/weekly-digest/route.ts": {
+      "maxDuration": 300
+    },
     "app/api/cron/tick/route.ts": {
       "maxDuration": 60
     },
