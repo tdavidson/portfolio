@@ -36,6 +36,7 @@ export const GP_APP_SEGMENTS: ReadonlySet<string> = new Set([
   'support',
   'updates',
   'usage',
+  'valuation-support',
   'views',
   'wallets',
 ])

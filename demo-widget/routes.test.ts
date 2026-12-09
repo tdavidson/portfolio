@@ -28,6 +28,7 @@ const NOT_IN_DEMO: Record<string, string> = {
   'entities/[id]/documents': 'an entity\'s uploaded governing documents — the demo fund has none to show',
   'updates': 'admin only',
   'wallets': 'wallet accounts read live chain history; the demo dataset has no wallets to show',
+  'valuation-support': 'the support pack is built live from a fund\'s marks and update files; the demo dataset is not recorded for it',
   'diligence/analytics': 'admin only',
   'settings/memo-agent/defaults': 'admin only',
   'settings/memo-agent/schemas': 'admin only',
