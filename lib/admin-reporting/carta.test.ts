@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { cartaFigures, cartaQueries, cartaReference, cartaReferenceQueries, parseCartaRows } from './carta'
+
 vi.mock('@/lib/mcp-client/connections', () => ({ getMcpServerForUser: vi.fn() }))
 vi.mock('@/lib/mcp-client/tools', () => ({ callMcpTool: vi.fn() }))
 
-import { cartaFigures, cartaQueries, parseCartaRows } from './carta'
+import { cartaFigures, cartaQueries, cartaReference, cartaReferenceQueries, parseCartaRows } from './carta'
 import { cleanAdminFigures, type AdminFigures } from './figures'
 import { positionsFromCsv } from './csv'
 
