@@ -136,6 +136,8 @@ import { STATEMENT_REVIEW_HANDLERS } from '@/lib/agent/statement-review-tools'
 import { CHECKLIST_TOOL_MANIFEST } from '@/lib/agent/checklist-tools-manifest'
 import { CHECKLIST_HANDLERS } from '@/lib/agent/checklist-tools'
 import { WALLET_TOOL_MANIFEST } from '@/lib/agent/wallet-tools-manifest'
+import { MAILBOX_TOOL_MANIFEST } from '@/lib/agent/mailbox-tools-manifest'
+import { MAILBOX_HANDLERS } from '@/lib/agent/mailbox-tools'
 import { WALLET_HANDLERS } from '@/lib/agent/wallet-tools'
 import { checklistAccessProblem } from '@/lib/checklists/types'
 import { RECORD_TOOL_MANIFEST } from '@/lib/agent/record-tools-manifest'
@@ -869,6 +871,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   ...bind(RECORD_TOOL_MANIFEST, RECORD_HANDLERS),
   ...bind(CHECKLIST_TOOL_MANIFEST, CHECKLIST_HANDLERS),
   ...bind(WALLET_TOOL_MANIFEST, WALLET_HANDLERS),
+  ...bind(MAILBOX_TOOL_MANIFEST, MAILBOX_HANDLERS),
 
   // Offered only with AGENT_DESTRUCTIVE_ACTIONS=true, and always staged for an admin (lib/agent/destructive.ts).
   ...bindLedger(DESTRUCTIVE_LEDGER_TOOL_MANIFEST, DESTRUCTIVE_HANDLERS), ...bind(DESTRUCTIVE_TOOL_MANIFEST, DESTRUCTIVE_HANDLERS),

@@ -17,6 +17,7 @@ import { DOCUMENT_TOOL_MANIFEST } from '@/lib/agent/document-tools-manifest'
 import { QUERY_TOOL_MANIFEST } from '@/lib/agent/query-tools-manifest'
 import { ENTITY_OPERATIONS_TOOL_MANIFEST, OPERATIONS_TOOL_MANIFEST } from '@/lib/agent/operations-tools-manifest'
 import { DASHBOARD_TOOL_MANIFEST } from '@/lib/agent/dashboard-tools-manifest'
+import { MAILBOX_TOOL_MANIFEST } from '@/lib/agent/mailbox-tools-manifest'
 import { areasFor, DASHBOARD_TIPS, promptsFor } from '@/lib/agent/getting-started'
 import { useAccess } from '@/components/access-context'
 import { connectSteps } from '@/lib/agent/connect-commands'
@@ -32,6 +33,7 @@ const TOOL_GROUPS = [
   { label: 'Portfolio, companies and performance', tools: PORTFOLIO_TOOL_MANIFEST },
   { label: 'Holdings: names, kinds and the fund register', tools: HOLDING_TOOL_MANIFEST },
   { label: "Holdings' documents and update files", tools: COMPANY_DOCUMENT_TOOL_MANIFEST },
+  { label: 'Mailbox reading (your own mailbox)', tools: MAILBOX_TOOL_MANIFEST },
   { label: 'LP reporting and capital accounts', tools: LP_TOOL_MANIFEST },
   { label: 'LP letters', tools: LETTER_TOOL_MANIFEST },
   { label: "LP letters from the fund's own templates", tools: DOCUMENT_TOOL_MANIFEST },

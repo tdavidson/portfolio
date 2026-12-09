@@ -101,7 +101,8 @@ const AREA_TOOLS: Partial<Record<HelpTopic, string>> = {
   portfolio: 'portfolio_summary and query_portfolio (whose positions carry each holding\'s last mark date, source and age) answer ' +
     'what is held and its value; mark_status says which holdings have current marks and which are stale; fund_register reads a fund ' +
     'holding\'s terms, notices and NAV statements with the mark each booked; list_company_documents and read_company_document find ' +
-    'and read a holding\'s files and update attachments. Other read tools: search_tools finds them by keyword.',
+    'and read a holding\'s files and update attachments. mailbox_status says whether the person\'s own mailbox is connected for ' +
+    'mailbox reading (off by default), and mailbox_check reads it now. Other read tools: search_tools finds them by keyword.',
 }
 
 /** One sentence: who is signed in, how, and whether they may change anything. */

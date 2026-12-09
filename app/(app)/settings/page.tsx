@@ -16,6 +16,7 @@ import { NotificationPreferencesSection } from './_sections/account/notification
 import { LayoutSection } from './_sections/account/layout-section'
 import { ConnectedAppsSection } from './_sections/account/connected-apps-section'
 import { LinkedSignInsSection } from './_sections/account/linked-sign-ins-section'
+import { MailboxReadingSection } from './_sections/account/mailbox-reading-section'
 import { VersionSection } from './_sections/fund/version-section'
 import { CurrencySection } from './_sections/fund/currency-section'
 import { FundNameSection } from './_sections/fund/fund-name-section'
@@ -162,6 +163,7 @@ export default function SettingsPage() {
       </Section>
       <ConnectedAppsSection />
       <LinkedSignInsSection />
+      <MailboxReadingSection isAdmin={settings.isAdmin} />
 
       {/* Per-USER, not per-fund: the Affinity key is the caller's own personal access
           token and every user needs their own. Admins get the same card inside Investment
