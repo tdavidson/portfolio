@@ -15,7 +15,10 @@ import { convertToBasisReclass } from '@/lib/portfolio/basis-reclass'
 import { unwrap } from '@/lib/service-outcome'
 import { canSeeVehicle } from '@/lib/access/scope'
 import { describeFundRegister, loadFundRegister } from '@/lib/portfolio/fund-register-read'
-import { holdingTypeLabel, loadHoldingMarks, staleness } from '@/lib/portfolio/mark-status'
+import { holdingTypeLabel, lastQuarterEnd, loadHoldingMarks, staleness } from '@/lib/portfolio/mark-status'
+import { askLines, FLAG_LABEL, loadValuationSupport } from '@/lib/portfolio/valuation-support'
+import { linkNote, reportLinkUrl, signReportLink } from '@/lib/agent/report-links'
+import { siteOrigin } from '@/lib/site-links'
 import { PORTFOLIO_HANDLERS, resolveCompany } from './portfolio-tools'
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
@@ -250,6 +253,35 @@ export const HOLDING_HANDLERS: Record<string, AgentToolHandler> = {
       ...(maxAge !== null ? { max_age_days: maxAge } : {}),
       counts: { holdings: rows.length, stale: rows.filter(r => r.stale).length, current: rows.filter(r => !r.stale).length },
       holdings: rows,
+    }
+  },
+
+  valuation_support: async (ctx: AgentToolContext, input: any) => {
+    const periodEnd = typeof input?.period_end === 'string' && input.period_end ? input.period_end : lastQuarterEnd(new Date().toISOString().slice(0, 10))
+    const data = await loadValuationSupport(ctx, { vehicle: typeof input?.vehicle === 'string' ? input.vehicle : null, periodEnd })
+    const rows = (input?.flagged_only === true ? data.rows.filter(r => r.flags.length > 0) : data.rows).map(r => ({
+      ...r,
+      roundDocuments: r.roundDocuments.map(({ storagePath: _s, ...d }) => d),
+      periodDocuments: r.periodDocuments.map(({ storagePath: _s, ...d }) => d),
+      flag_text: r.flags.map(f => FLAG_LABEL[f]),
+    }))
+    return { ...data, rows, ask_lines: askLines(data.rows) }
+  },
+
+  valuation_support_pack: async (ctx: AgentToolContext, input: any) => {
+    if (!ctx.userId) throw new Error('Documents are issued to a signed-in member; this credential has no user.')
+    const periodEnd = typeof input?.period_end === 'string' && input.period_end ? input.period_end : lastQuarterEnd(new Date().toISOString().slice(0, 10))
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(periodEnd)) throw new Error('period_end must be a date, YYYY-MM-DD.')
+    const vehicle = typeof input?.vehicle === 'string' && input.vehicle.trim() ? input.vehicle.trim() : null
+    if (vehicle) {
+      const id = await vehicleIdByName(ctx.admin, ctx.fundId, vehicle)
+      if (!id || !canSeeVehicle(ctx.access, id)) throw new Error(`No entity named "${vehicle}".`)
+    }
+    const { token, expiresAt } = signReportLink({ fundId: ctx.fundId, userId: ctx.userId, kind: 'valuation_support', args: { vehicle, period_end: periodEnd } })
+    return {
+      document: 'Valuation support pack (ZIP)', vehicle: vehicle ?? 'all', period_end: periodEnd,
+      url: reportLinkUrl(ctx.origin ?? siteOrigin(), token), expires_at: expiresAt,
+      note: linkNote('It opens the pack for an hour, and only for this member. If they ask again later, call this tool again rather than re-sharing this link.'),
     }
   },
 }

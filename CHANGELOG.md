@@ -15,6 +15,12 @@
 - **Completeness grid** on Asks: company by metric for a quarter, with a shortcut to ask only the companies with gaps.
 - New MCP tools: `company_contacts`, `company_contacts_save`, `metric_completeness`.
 - Migration `20261209220000_company_contacts_and_request_threads.sql` adds the service-role-only `company_contacts` and `email_request_messages`, the triggers that keep `companies.contact_email` in step, and a backfill from existing emails.
+### Valuation support
+- **Portfolio → Valuation support.** For an entity and a period end, one row per holding: cost and fair value, the last mark and its basis, mark changes booked in the period, the latest figures the company reported (linked to the email they came from), a fund holding's latest NAV statement, round documents on file and documents added in the period.
+- **Flags:** no figures within six months of the period end, a mark dated before the period began, a manual mark change with no note or document behind it, and no round document for a company investment.
+- **Pack:** one ZIP with a PDF (cover, summary table, a page per holding) and each holding's round and period documents.
+- **Ask for what's missing** opens Asks with the flagged companies selected and a message that lists what each one owes. Asks now accepts `?companies=&subject=&body=`.
+- New MCP tools: `valuation_support`, `valuation_support_pack` (a one-hour link). No migration.
 
 ### Sync wallets from a terminal
 - `npm run wallets:sync` reads wallet accounts' history from your own machine (`--fund`, `--wallet`), carrying on until each is up to date. For when the history provider's free plan refuses a host's shared IPs.
