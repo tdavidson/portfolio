@@ -178,6 +178,17 @@ export async function updateLetter(admin: Admin, ctx: { fundId: string; visible:
     const next = String(status) === 'complete' ? 'final' : String(status)
     if (!['draft', 'final'].includes(next)) return fail(400, 'status must be draft or final')
     if (next === 'final' && found.value.status === 'generating') return fail(409, 'This letter is being generated. Try again when it finishes.')
+    if (next === 'final' && found.value.status !== 'final') {
+      // A vehicle that requires the letter checks refuses final while a break is open or the figures
+      // moved; an advisory one (the default) only reports the same problems in the review flags.
+      const { letterChecks, finalRefusal } = await import('@/lib/letter-reconciliation/gate')
+      const checks = await letterChecks(admin, ctx.fundId, {
+        vehicle: found.value.portfolio_group, year: found.value.period_year, quarter: found.value.period_quarter,
+        figureSetId: found.value.figure_set_id ?? null,
+      }).catch(() => null)
+      const refusal = checks ? finalRefusal(checks) : null
+      if (refusal) return fail(409, refusal)
+    }
     updates.status = next
   }
   if (generation_prompt !== undefined) updates.generation_prompt = generation_prompt

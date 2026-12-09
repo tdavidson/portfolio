@@ -2,7 +2,7 @@
 name: lp-quarterly-letter
 description: Draft a fund's quarterly or year-end investor letter in the fund's own structure and voice, using Hemrock Portfolio data over MCP, and save it as an unshared draft for review.
 metadata:
-  version: "2.5.0"
+  version: "2.6.0"
 ---
 
 # Quarterly investor letter
@@ -30,6 +30,7 @@ The fixed facts of a fund, which change rarely and are copied, not written: its 
 1. **Confirm the fund and entity.** Call `list_funds`, and `use_fund` if needed, saying which fund is now active. List the entity's letters with `lp_letters`.
 2. **Get the template.** Call `lp_letter_skill`. Follow `references/structure.md`, `references/voice.md` and `references/examples.md`, and `references/house-rules.md` when it is there.
 3. **Get the brief.** Call `lp_letter_brief` (entity, year, quarter, `year_end` when it is the year-end letter). It holds the fund's figures (gross and net, each labeled), each company's figures and events, the quarter's updates and KPIs, team notes, stored background text with the date it was written, events after quarter end, the partners' notes and documents, the missing-information list and Hemrock's letter rules. Treat an update marked `confidential` as background only, never quoted. A stored business update marked `stale` predates the quarter: do not present it as news. Events in `after_quarter_end` are subsequent events: give their dates and keep them out of the quarter's figures.
+3a. **Check the figures are reconciled.** The brief's `checks` says whether the quarter's figures were reconciled and frozen (`figure_set`), and lists any problem. When it is `unreconciled`, tell the person before writing. Someone with LP capital access can run `letter_reconciliation` for the entity and quarter end: pass the outside ledger's trial balance and journal (QuickBooks or Carta GL, read with their connectors) and the administrator's figures where the entity has one. Fix what the checks find in the books, or record the person's reason with `explain_reconciliation_break`; never explain a break yourself. When the brief's figures come from a figure set, write from them exactly: they are the reconciled figures. A holding whose valuation is not on a statement at the quarter end (`fund_interests[].valuation_status` prior or mark_only) is disclosed as such.
 4. **Read the last final letter** for the entity: `last_final_letter` in the brief (the newest final letter before this quarter). Drafts are not what was sent. Use it for the fund profile and for continuity: what was flagged, what was expected, each company's description and display name. Never carry one of its figures forward as current. If there is no final letter, ask the person for the one that was actually sent and bring it in with `lp_import_letter`.
 5. **Read full updates** with `get_updates` where a company's summary is not enough, for that company only.
 6. **Size each company section** (see "Sizing each company section").

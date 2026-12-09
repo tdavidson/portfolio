@@ -13,6 +13,7 @@ import { moveInvestmentTransaction } from '@/lib/portfolio/transaction-edit'
 import { convertToCostTransfer, recordCostTransfer } from '@/lib/portfolio/cost-transfer'
 import { convertToBasisReclass } from '@/lib/portfolio/basis-reclass'
 import { unwrap } from '@/lib/service-outcome'
+import { documentIdInput, holdingDocument, linkDocument } from '@/lib/portfolio/document-links'
 import { canSeeVehicle } from '@/lib/access/scope'
 import { describeFundRegister, loadFundRegister } from '@/lib/portfolio/fund-register-read'
 import { holdingTypeLabel, lastQuarterEnd, loadHoldingMarks, staleness } from '@/lib/portfolio/mark-status'
@@ -46,6 +47,20 @@ async function holdingVehicle(ctx: AgentToolContext, companyId: string, vehicle:
 function needUser(ctx: AgentToolContext): string {
   if (!ctx.userId) throw new Error('This change needs a person behind the credential.')
   return ctx.userId
+}
+
+/** A document_id input, checked to be one of the holding's documents before anything is saved. */
+async function checkedDocument(ctx: AgentToolContext, companyId: string, v: unknown): Promise<string | null> {
+  const id = documentIdInput(v)
+  if (id && typeof id === 'object') throw new Error(id.error)
+  if (!id) return null
+  unwrap(await holdingDocument(ctx.admin, ctx.fundId, companyId, id))
+  return id
+}
+
+async function vehicleNameOf(ctx: AgentToolContext, vehicleId: string): Promise<string | null> {
+  const { data } = await (ctx.admin as any).from('fund_vehicles').select('name').eq('fund_id', ctx.fundId).eq('id', vehicleId).maybeSingle()
+  return data?.name ?? null
 }
 
 export const HOLDING_HANDLERS: Record<string, AgentToolHandler> = {
@@ -107,6 +122,7 @@ export const HOLDING_HANDLERS: Record<string, AgentToolHandler> = {
     const userId = needUser(ctx)
     const holding = await resolveCompany(ctx.admin, ctx.fundId, String(input?.company ?? ''), ctx.access)
     const vehicleId = await holdingVehicle(ctx, holding.id, input?.vehicle)
+    const documentId = await checkedDocument(ctx, holding.id, input?.document_id)
     const out = unwrap(await recordFundNotice(ctx.admin, { fundId: ctx.fundId, userId }, {
       companyId: holding.id,
       vehicleId,
@@ -125,7 +141,8 @@ export const HOLDING_HANDLERS: Record<string, AgentToolHandler> = {
       recallableAmount: num(input?.recallable_amount),
       transactionId: typeof input?.transaction_id === 'string' && input.transaction_id ? input.transaction_id : null,
     }))
-    return { holding: holding.name, ...out }
+    const document = documentId ? unwrap(await linkDocument(ctx.admin, ctx.fundId, 'notice', out.eventId, holding.id, documentId)) : null
+    return { holding: holding.name, ...out, ...(document ? { document } : {}) }
   },
 
   update_fund_notice: async (ctx: AgentToolContext, input: any) => {
@@ -140,6 +157,19 @@ export const HOLDING_HANDLERS: Record<string, AgentToolHandler> = {
     }
     if (!eventId) throw new Error('event_id or transaction_id is required.')
     const vehicleNames = (await entityScopeFor(ctx.admin, ctx.access)).writableNames
+    const documentId = documentIdInput(input?.document_id)
+    if (documentId && typeof documentId === 'object') throw new Error(documentId.error)
+    const linkOnly = documentId !== undefined && input?.kind === undefined && !Object.keys(noticeChangesFrom(input)).length && input?.recalculate_character !== true
+    if (documentId !== undefined) {
+      const { data: ev } = await (ctx.admin as any).from('fund_capital_events').select('vehicle_id').eq('fund_id', ctx.fundId).eq('id', eventId).maybeSingle()
+      if (!ev) throw new Error(`No notice ${eventId} on ${holding.name}.`)
+      const name = ev.vehicle_id ? await vehicleNameOf(ctx, ev.vehicle_id) : null
+      if (vehicleNames && (!name || !vehicleNames.includes(name))) throw new Error('That notice is on an entity you cannot change.')
+    }
+    const document = documentId !== undefined
+      ? unwrap(await linkDocument(ctx.admin, ctx.fundId, 'notice', eventId, holding.id, documentId as string | null))
+      : null
+    if (linkOnly) return { holding: holding.name, eventId, document }
     if (input?.kind !== undefined) {
       if (input.kind !== 'refund') throw new Error('A notice\'s kind changes only from distribution to refund.')
       if (Object.keys(noticeChangesFrom(input)).length) throw new Error('Re-label the notice as a refund on its own, then correct its other fields.')
@@ -149,7 +179,7 @@ export const HOLDING_HANDLERS: Record<string, AgentToolHandler> = {
     }
     const out = unwrap(await updateFundNotice(ctx.admin, { fundId: ctx.fundId, userId: ctx.userId ?? null, vehicleNames },
       holding.id, eventId, noticeChangesFrom(input), { recalculateCharacter: input?.recalculate_character === true }))
-    return { holding: holding.name, ...out }
+    return { holding: holding.name, ...out, ...(document ? { document } : {}) }
   },
 
   recalculate_fund_distributions: async (ctx: AgentToolContext, input: any) => {
@@ -166,6 +196,7 @@ export const HOLDING_HANDLERS: Record<string, AgentToolHandler> = {
       throw new Error(`${holding.name} is not a fund holding, so it has no NAV statements. Make it one with set_holding_type first.`)
     }
     const vehicleId = await holdingVehicle(ctx, holding.id, input?.vehicle)
+    const documentId = await checkedDocument(ctx, holding.id, input?.document_id)
     const result = await saveNavStatement(ctx.admin, ctx.fundId, ctx.userId ?? null, {
       companyId: holding.id,
       vehicleId,
@@ -179,7 +210,8 @@ export const HOLDING_HANDLERS: Record<string, AgentToolHandler> = {
       source: 'manual',
     })
     if (!result.ok) throw new Error(result.error)
-    return { holding: holding.name, ...result }
+    const document = documentId ? unwrap(await linkDocument(ctx.admin, ctx.fundId, 'nav_statement', result.navId, holding.id, documentId)) : null
+    return { holding: holding.name, ...result, ...(document ? { document } : {}) }
   },
 
   fund_register: async (ctx: AgentToolContext, input: any) => {

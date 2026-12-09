@@ -244,6 +244,11 @@ export const ROUTE_DOMAINS: Record<string, RouteAccess> = {
   // Statement review: per-LP capital, so lp_capital. Running the checks reports on figures and
   // changes none of them, so the POST is read level too (docs/spec/statement-review.md, Access).
   'api/accounting/statement-review': { domain: 'lp_capital', feature: 'lp_tracking', level: 'read' },
+  // The reconciliation behind a quarterly LP letter: a run reads and changes no figures (read level,
+  // like statement review); explaining a break and the vehicle's setting are writes.
+  'api/accounting/letter-reconciliation': { domain: 'lp_capital', feature: 'lp_letters', level: 'read' },
+  'api/accounting/letter-reconciliation/explain': { domain: 'lp_capital', feature: 'lp_letters' },
+  'api/accounting/letter-reconciliation/settings': { domain: 'lp_capital', feature: 'lp_letters' },
   // The vehicle's review settings: reading them is read, saving them is a write.
   'api/accounting/statement-review/settings': { domain: 'lp_capital', feature: 'lp_tracking' },
   // A reviewer's status and note on a finding, and the period's sign-off: writes (the spec's Access).

@@ -139,6 +139,8 @@ import { ADMIN_REPORTING_TOOL_MANIFEST } from '@/lib/agent/admin-reporting-tools
 import { ADMIN_REPORTING_HANDLERS } from '@/lib/agent/admin-reporting-tools'
 import { STATEMENT_REVIEW_TOOL_MANIFEST } from '@/lib/agent/statement-review-tools-manifest'
 import { STATEMENT_REVIEW_HANDLERS } from '@/lib/agent/statement-review-tools'
+import { LETTER_RECONCILIATION_TOOL_MANIFEST } from '@/lib/agent/letter-reconciliation-tools-manifest'
+import { LETTER_RECONCILIATION_HANDLERS } from '@/lib/agent/letter-reconciliation-tools'
 import { CHECKLIST_TOOL_MANIFEST } from '@/lib/agent/checklist-tools-manifest'
 import { CHECKLIST_HANDLERS } from '@/lib/agent/checklist-tools'
 import { WALLET_TOOL_MANIFEST } from '@/lib/agent/wallet-tools-manifest'
@@ -851,6 +853,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   ...bindLedger(CREDIT_FACILITY_TOOL_MANIFEST, CREDIT_FACILITY_HANDLERS),
   ...bindLedger(ADMIN_REPORTING_TOOL_MANIFEST, ADMIN_REPORTING_HANDLERS),
   ...bindLedger(STATEMENT_REVIEW_TOOL_MANIFEST, STATEMENT_REVIEW_HANDLERS),
+  ...bindLedger(LETTER_RECONCILIATION_TOOL_MANIFEST, LETTER_RECONCILIATION_HANDLERS),
   ...bindLedger(TAX_TOOL_MANIFEST, TAX_HANDLERS),
   ...bindLedger(GP_ECONOMICS_TOOL_MANIFEST, GP_ECONOMICS_HANDLERS),
   ...bindLedger(BOOKS_LEDGER_TOOL_MANIFEST, BOOKS_HANDLERS),

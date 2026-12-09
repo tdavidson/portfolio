@@ -192,6 +192,8 @@ export type QbImportResult =
       importReview: ImportReview
       transactionsParsed: number
       wouldCreate: number
+      /** The transactions counted in wouldCreate: in the outside journal and not in the books. */
+      unimported: { entryDate: string; memo: string | null; sourceRef: string; amount: number }[]
       alreadyPresent: number
       skipped: number
       /** Each transaction counted in alreadyPresent, with the entry it matched and why (dedupe.ts). */
@@ -384,6 +386,10 @@ export async function importQbJournal(admin: SupabaseClient, params: QbImportPar
       importReview,
       transactionsParsed: transactions.length,
       wouldCreate: toCreate.length,
+      unimported: toCreate.map(e => ({
+        entryDate: e.entryDate, memo: e.memo ?? null, sourceRef: e.sourceRef ?? '',
+        amount: Math.round(e.postings.filter(p => p.amount > 0).reduce((s, p) => s + p.amount, 0) * 100) / 100,
+      })),
       alreadyPresent: entries.length - toCreate.length - lockedYears.length,
       skipped: skipped.length + skippedForExclusion.length + lockedYears.length,
       duplicates,
