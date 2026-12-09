@@ -26,7 +26,8 @@ import {
   updateCompanyUpdatePeriod,
 } from '@/lib/company-updates/capture'
 import type { ContentBlock } from '@/lib/ai/types'
-import type { Json, IssueType, ProcessingStatus } from '@/lib/types/database'
+import type { Json, IssueType, ProcessingStatus, ValueType } from '@/lib/types/database'
+import { findUnusualValue, periodKey } from '@/lib/pipeline/unusual-value'
 import { loadEntityScopeForUser } from '@/lib/access/entity-scope'
 import { scopeCompanyRows, visibleVehicleIds } from '@/lib/access/scope'
 import { DEFAULT_FEATURE_VISIBILITY, type FeatureVisibilityMap } from '@/lib/types/features'
@@ -479,6 +480,14 @@ export async function writeResults(
     return { reviewCount, writtenCount }
   }
 
+  // Unusual-value checks (on unless the fund turned them off; a missing column reads as on).
+  const { data: reviewSettings } = await (supabase as any)
+    .from('fund_settings')
+    .select('unusual_value_checks')
+    .eq('fund_id', fundId)
+    .maybeSingle()
+  const unusualChecks = (reviewSettings as { unusual_value_checks?: boolean | null } | null)?.unusual_value_checks !== false
+
   // Write extracted metrics
   for (const m of metrics) {
     const def = metricDefs.find(d => d.id === m.metric_id)
@@ -528,7 +537,27 @@ export async function writeResults(
 
     writtenCount++
 
-    if (m.confidence === 'low') {
+    const unusual = unusualChecks && def.value_type !== 'text' && valueFields.value_number != null
+      ? findUnusualValue(
+          def.value_type as ValueType,
+          valueFields.value_number,
+          await previousMetricValue(supabase, m.metric_id, companyId, reporting_period),
+        )
+      : null
+
+    if (unusual) {
+      await createReview(supabase, {
+        fund_id: fundId,
+        email_id: emailId,
+        metric_id: m.metric_id,
+        company_id: companyId,
+        issue_type: 'unusual_value',
+        extracted_value: String(m.value),
+        context_snippet: m.notes ? `${unusual.reason} ${m.notes}` : unusual.reason,
+        payload: { check: unusual.check },
+      })
+      reviewCount++
+    } else if (m.confidence === 'low') {
       await createReview(supabase, {
         fund_id: fundId,
         email_id: emailId,
@@ -778,10 +807,39 @@ export async function createReview(
     issue_type: IssueType
     extracted_value?: string
     context_snippet?: string
+    payload?: Json
   }
 ) {
   const { error } = await supabase.from('parsing_reviews').insert(review)
   if (error) console.error('[pipeline] Failed to create review:', error)
+}
+
+/**
+ * The same metric's value for the company's most recent period before `period`, for the
+ * unusual-value check. Null when there is none (or it is text).
+ */
+async function previousMetricValue(
+  supabase: Supabase,
+  metricId: string,
+  companyId: string,
+  period: { year: number; quarter?: number | null; month?: number | null },
+): Promise<{ value: number; periodLabel: string } | null> {
+  const { data } = await (supabase as any)
+    .from('metric_values')
+    .select('value_number, period_label, period_year, period_quarter, period_month')
+    .eq('metric_id', metricId)
+    .eq('company_id', companyId)
+    .lte('period_year', period.year)
+    .not('value_number', 'is', null)
+    .order('period_year', { ascending: false })
+    .limit(24)
+  const key = periodKey(period)
+  const rows = ((data ?? []) as { value_number: number; period_label: string; period_year: number; period_quarter: number | null; period_month: number | null }[])
+    .map(r => ({ r, k: periodKey({ year: r.period_year, quarter: r.period_quarter, month: r.period_month }) }))
+    .filter(x => x.k < key)
+    .sort((a, b) => b.k - a.k)
+  const hit = rows[0]?.r
+  return hit ? { value: Number(hit.value_number), periodLabel: hit.period_label } : null
 }
 
 export async function finalizeEmail(

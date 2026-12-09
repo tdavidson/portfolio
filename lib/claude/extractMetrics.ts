@@ -95,7 +95,11 @@ const SYSTEM_PROMPT =
   `- For the "notes" field, briefly describe where the value was found and flag any ambiguity (e.g. "from table on page 2", "mentioned in CEO letter", "unclear if this is ARR or MRR").\n\n` +
 
   `COMMON METRIC GUIDANCE:\n` +
-  `- Cash / Cash on Hand: This can be tricky. The primary source is bank account balances, but also look for money market funds, treasury bills, short-term investments, current investment accounts, and other cash equivalents. If the report shows a balance sheet, sum cash and cash equivalents. If only a bank balance is given, use that. If multiple cash-like line items exist (e.g. "Cash: $500K, Money Market: $200K, T-Bills: $300K"), sum them and note the components. Flag in notes if you are summing multiple line items so the user can review.`
+  `- Cash / Cash on Hand: This can be tricky. The primary source is bank account balances, but also look for money market funds, treasury bills, short-term investments, current investment accounts, and other cash equivalents. If the report shows a balance sheet, sum cash and cash equivalents. If only a bank balance is given, use that. If multiple cash-like line items exist (e.g. "Cash: $500K, Money Market: $200K, T-Bills: $300K"), sum them and note the components. Flag in notes if you are summing multiple line items so the user can review.\n` +
+  `- Cash is unrestricted cash and equivalents: leave out restricted cash, escrow and deposits held as collateral, and say in notes when you did.\n` +
+  `- Revenue: when both gross and net revenue are given, use net (after refunds, discounts and returns) unless the metric's description asks for gross, and say in notes which you used.\n` +
+  `- Headcount / employees: count employees, not contractors or advisors, unless the metric's description says otherwise. If only a total including contractors is given, use it and say so in notes.\n` +
+  `- Runway: in months, as of the end of the reporting period. If the report gives a date cash runs out instead, convert it to months from the period end and say so in notes.`
 
 const STRICT_SUFFIX =
   `\n\nIMPORTANT: Your previous response could not be parsed as JSON. ` +

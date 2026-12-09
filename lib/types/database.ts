@@ -3539,6 +3539,7 @@ export type IssueType          =
   | 'fund_nav'
   | 'fund_capital_call'
   | 'fund_distribution'
+  | 'unusual_value'
 
 // 'deals' = a company pitching us (screening / dealflow → inbound_deals).
 // 'diligence' = an email about a company ALREADY in diligence; it is proposed

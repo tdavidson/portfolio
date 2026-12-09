@@ -184,6 +184,20 @@ export async function resolveReview(
     }
   }
 
+  // An unusual value was written by the pipeline with the review beside it. Rejecting it takes back
+  // the value that email wrote, unless a person has since edited it by hand.
+  if (review.issue_type === 'unusual_value' && validResolution === 'rejected' && review.metric_id && review.company_id) {
+    const { error: removeError } = await (admin as any)
+      .from('metric_values')
+      .delete()
+      .eq('fund_id', caller.fundId)
+      .eq('metric_id', review.metric_id)
+      .eq('company_id', review.company_id)
+      .eq('source_email_id', review.email_id)
+      .eq('is_manually_entered', false)
+    if (removeError) console.error('[review-id-resolve] could not remove the rejected value:', removeError.message)
+  }
+
   // Write to metric_values for issue types where the pipeline skipped writing.
   // low_confidence: value was already written → only write if manually_corrected.
   // duplicate_period, ambiguous_period: nothing was written → write on accept/manually_corrected.

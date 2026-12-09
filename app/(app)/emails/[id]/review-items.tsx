@@ -42,6 +42,7 @@ interface ReviewData {
 const ISSUE_LABELS: Record<string, string> = {
   new_company_detected: 'New Company',
   low_confidence: 'Low Confidence',
+  unusual_value: 'Unusual Value',
   ambiguous_period: 'Ambiguous Period',
   metric_not_found: 'Metric Not Found',
   company_not_identified: 'Unidentified Company',
@@ -51,6 +52,7 @@ const ISSUE_LABELS: Record<string, string> = {
 const STATUS_COLORS: Record<string, string> = {
   new_company_detected: 'bg-info-subtle text-info border-info',
   low_confidence: 'bg-warning-subtle text-warning border-warning',
+  unusual_value: 'bg-warning-subtle text-warning border-warning',
   ambiguous_period: 'bg-warning-subtle text-warning border-warning',
   metric_not_found: 'bg-muted text-muted-foreground border-border',
   company_not_identified: 'bg-destructive-subtle text-destructive border-destructive',
