@@ -288,6 +288,7 @@ export const PORTFOLIO_TOOL_MANIFEST: AgentToolMeta[] = [
         interest_start_date: { type: 'string', description: 'Convertible note: YYYY-MM-DD. The first day interest accrues, when the note\'s terms start interest on a day other than the transaction date. Omit to accrue from the transaction date.' },
         converts_from_txn_id: { type: 'string', description: 'investment: the SAFE or note transaction this priced round converts (list_investments gives the id). No cash moves; the note\'s cost carries into the new shares.' },
         interest_converted: { type: 'number', description: 'investment converting a note: the accrued interest that converted into shares.' },
+        document_id: { type: ['string', 'null'], description: "The document the figure comes from (list_company_documents): a valuation, a board deck, a round's closing papers. Null unlinks. On its own it changes no figure and leaves the journal entry alone." },
       },
       required: ['company', 'transaction_id'],
     },

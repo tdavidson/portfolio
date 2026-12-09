@@ -28,6 +28,7 @@ import { createCompanyNote } from '@/lib/notes/create'
 import { EDITABLE_TXN_FIELDS, deleteInvestmentTransaction, updateInvestmentTransaction } from '@/lib/portfolio/transaction-edit'
 import { normalizeSecurityType, SECURITY_TYPES } from '@/lib/accounting/soi'
 import { unwrap } from '@/lib/service-outcome'
+import { documentIdInput, linkDocument } from '@/lib/portfolio/document-links'
 import { setRoundTerms } from '@/lib/portfolio/round-terms'
 import { formatReportedFigure, recordReportedFigures } from '@/lib/accounting/reported-figures'
 import { fundEconomics } from '@/lib/accounting/fund-economics'
@@ -516,9 +517,22 @@ export const PORTFOLIO_HANDLERS: Record<string, AgentToolHandler> = {
   },
 
   update_investment: async ({ admin, fundId, userId, access }: AgentToolContext, input: any) => {
-    const { company, transaction_id, vehicle: _vehicle, ...changes } = input ?? {}
+    const { company, transaction_id, vehicle: _vehicle, document_id, ...changes } = input ?? {}
     if (!transaction_id) throw new Error('transaction_id is required (list_investments gives it)')
     const c = await resolveCompany(admin, fundId, company, access)
+    // The figure's source document: provenance only, so it is linked on its own and never re-derives the entry.
+    const documentId = documentIdInput(document_id)
+    if (documentId && typeof documentId === 'object') throw new Error(documentId.error)
+    let document: unknown = null
+    if (documentId !== undefined) {
+      const { data: txn } = await (admin as any).from('investment_transactions').select('portfolio_group')
+        .eq('fund_id', fundId).eq('company_id', c.id).eq('id', transaction_id).maybeSingle()
+      if (!txn) throw new Error(`No transaction ${transaction_id} on ${c.name}.`)
+      const writable = (await entityScopeFor(admin, access)).vehicleNames
+      if (writable && !writable.includes(txn.portfolio_group)) throw new Error('That transaction is on an entity you cannot change.')
+      document = unwrap(await linkDocument(admin, fundId, 'transaction', String(transaction_id), c.id, documentId as string | null))
+      if (Object.keys(changes).length === 0) return { company: c.name, transaction_id, document }
+    }
     const editable = new Set<string>(EDITABLE_TXN_FIELDS)
     const unknown = Object.keys(changes).filter(k => !editable.has(k))
     if (unknown.length) throw new Error(`Not an editable field: ${unknown.join(', ')}`)
@@ -530,7 +544,8 @@ export const PORTFOLIO_HANDLERS: Record<string, AgentToolHandler> = {
       changes.fx_value_change = null
     }
     const vehicleNames = (await entityScopeFor(admin, access)).vehicleNames
-    return unwrap(await updateInvestmentTransaction(admin, { fundId, userId, vehicleNames }, c.id, transaction_id, changes))
+    const updated = unwrap(await updateInvestmentTransaction(admin, { fundId, userId, vehicleNames }, c.id, transaction_id, changes))
+    return document ? { ...(updated as object), document } : updated
   },
 
   set_round_terms: async ({ admin, fundId, access }: AgentToolContext, input: any) => {

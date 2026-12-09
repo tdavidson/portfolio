@@ -14,6 +14,7 @@ export interface LetterFlag {
     | 'unsupported_number' | 'unlabeled_performance' | 'unstated_event' | 'investor_named' | 'missing_information'
     | 'invalid_date' | 'avoided_term' | 'stale_copy' | 'confidential_quoted'
     | 'former_name' | 'copied_from_last_letter' | 'other_entity_company'
+    | 'unreconciled' | 'stale_figures'
   message: string
   /** The text it points at, to find it in the section. */
   quote?: string
@@ -39,11 +40,25 @@ export function reviewOptions(loaded: { voice: { houseRules?: string | null }; p
   return { avoid: avoidTerms(loaded.voice.houseRules), profile: loaded.profile ?? null, otherCompanies: loaded.otherCompanies ?? [] }
 }
 
+/** The brief's letter-check problems as flags on the whole letter. */
+export function checkProblemFlags(brief: Pick<LetterBrief, 'checks'>): LetterFlag[] {
+  return (brief.checks?.problems ?? []).map(p => ({
+    section_id: null,
+    kind: /stale|older figure set|before later changes/.test(p) ? 'stale_figures' as const : 'unreconciled' as const,
+    message: p,
+  }))
+}
+
+/** Flags about the letter's figures as a whole, kept when only some sections were rewritten. */
+export const LETTER_WIDE_KINDS = new Set<LetterFlag['kind']>(['unreconciled', 'stale_figures'])
+
 export function reviewLetter(
   content: LetterContent, brief: LetterBrief, investorNames: string[] = [], internalNotes?: string | null, opts: ReviewOptions = {},
 ): LetterFlag[] {
   const today = opts.today ?? new Date().toISOString().slice(0, 10)
-  const flags: LetterFlag[] = []
+  // The letter checks come first: figures that don't reconcile, or moved after they were frozen,
+  // matter more than any wording.
+  const flags: LetterFlag[] = checkProblemFlags(brief)
   if (!internalNotes?.trim() && brief.missing_information.length) {
     flags.push({
       section_id: null, kind: 'missing_information',

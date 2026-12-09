@@ -23,6 +23,7 @@ import type { LetterFlag } from '@/lib/lp-letters/review'
 import type { LetterChart } from '@/lib/lp-letters/document'
 import { PullDialog } from './pull-dialog'
 import { WordDialog } from './word-dialog'
+import { ReconciliationPanel } from './reconciliation-panel'
 
 interface Letter {
   id: string
@@ -795,6 +796,8 @@ export default function LetterEditorPage() {
           {/* The rail: what the chosen section was written from, and what the review found */}
           <aside className="space-y-4 lg:sticky lg:top-4 lg:self-start lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto">
             {current && <SourcesCard section={current} flags={flagsBySection.get(current.id) ?? []} />}
+
+            <ReconciliationPanel group={letter.portfolio_group} year={letter.period_year} quarter={letter.period_quarter} onChange={loadReview} />
 
             <div className="rounded-card border p-4 space-y-2">
               <div className="flex items-center gap-2">

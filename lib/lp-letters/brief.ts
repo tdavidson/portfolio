@@ -94,6 +94,21 @@ export interface LetterBrief {
   last_final_letter?: { period: string; text: string; headings?: string[] }
   missing_information: string[]
   excluded: string
+  /**
+   * The fund holdings the entity holds (fund-interests.ts): commitment, paid-in, the quarter's cash
+   * flows, NAV at the mark and its date, the value carried at the quarter end, the valuation status.
+   */
+  fund_interests?: import('./fund-interests').FundInterest[]
+  /**
+   * Where the quarter's reconciliation and figure set stand (lib/letter-reconciliation/gate.ts).
+   * While a figure set stands, fund_figures and each company's figures are the set's, not live reads.
+   */
+  checks?: {
+    status: 'reconciled' | 'unreconciled'
+    mode: 'advisory' | 'required'
+    figure_set: { id: string; hash: string; frozen_at: string; stale: boolean } | null
+    problems: string[]
+  }
 }
 
 export interface BriefInput {
@@ -471,7 +486,7 @@ Return only the letter text.`
  * letter. The sources follow, fenced.
  */
 export function writerPrompt(brief: LetterBrief, voice: LetterVoice, guidance?: string | null): string {
-  const { instructions: _i, ...rest } = brief
+  const { instructions: _i, checks: _c, ...rest } = brief
   const layers = [
     `You are drafting the ${brief.period} LP letter for ${brief.fund}. The layers below are in priority order: where two conflict, the earlier one wins.`,
     '',
@@ -598,7 +613,7 @@ export function unlabeledPerformance(text: string): string[] {
 
 /** Numbers in the text that appear nowhere in the brief's sources. */
 export function unsupportedNumbers(text: string, brief: LetterBrief): string[] {
-  const { instructions: _i, skill: _s, ...sources } = brief
+  const { instructions: _i, skill: _s, checks: _c, ...sources } = brief
   const allowed = numbersIn(JSON.stringify(sources))
   const unsupported = new Set<string>()
   for (const n of numbersIn(text)) {

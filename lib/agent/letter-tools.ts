@@ -12,7 +12,7 @@ import { createLetter, getLetter, importLetter, letterData, listLetters, shareLe
 import { briefForLetter, loadLetterBrief, proposeProfile, resolveTemplate, saveDraftLetter, writeWithFundAI, type LetterPeriod } from '@/lib/lp-letters/draft-from-brief'
 import { LETTER_SKILL_MD, LETTER_SKILL_VERSION, letterVoice } from '@/lib/lp-letters/skill'
 import { fromLetter } from '@/lib/lp-letters/content'
-import { reviewLetter, reviewOptions } from '@/lib/lp-letters/review'
+import { LETTER_WIDE_KINDS, reviewLetter, reviewOptions } from '@/lib/lp-letters/review'
 import { rateLimit } from '@/lib/rate-limit'
 import { loadProfile, saveProfile } from '@/lib/lp-letters/profile-store'
 // The pure document only: the PDF renderer (export-letter.ts) stays out of the MCP routes' bundle.
@@ -251,7 +251,7 @@ export const LETTER_HANDLERS: Record<string, AgentToolHandler> = {
         .filter(s => fullDraft !== undefined || sections!.some((x: any) => x?.section_id === s.id || (x?.company_id && x.company_id === s.company_id)))
         .map(s => s.id))
       review_flags = reviewLetter(fromLetter(row), brief, investorNames, row.internal_notes, reviewOptions(loadedForReview))
-        .filter(f => fullDraft !== undefined || (f.section_id !== null && touched.has(f.section_id)))
+        .filter(f => fullDraft !== undefined || LETTER_WIDE_KINDS.has(f.kind) || (f.section_id !== null && touched.has(f.section_id)))
     }
     return { letter: summary(row), sections_written: sections?.length ?? 0, ...(review_flags ? { review_flags } : {}) }
   },

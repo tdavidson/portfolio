@@ -27,8 +27,10 @@ import { loadPortfolioPerformance } from '@/lib/lp-templates/performance-load'
 import { reportedFiguresAsOf } from '@/lib/accounting/reported-figures'
 import {
   buildLetterBrief, quarterBounds, quarterEndDate, writerPrompt, sectionPrompt,
-  type LetterBrief, type LetterSourceDocument, type StoredUpdate,
+  type Figure, type LetterBrief, type LetterSourceDocument, type StoredUpdate,
 } from './brief'
+import { loadFundInterests } from './fund-interests'
+import { letterChecks, type LetterChecks } from '@/lib/letter-reconciliation/gate'
 
 type Admin = SupabaseClient
 
@@ -137,6 +139,8 @@ export interface LoadedBrief {
   profile: LetterProfile
   /** Companies of the fund this entity doesn't hold, for the cross-entity check. Never in the brief. */
   otherCompanies: string[]
+  /** The quarter's reconciliation and figure set (absent on a live read for freezing a set). */
+  checks?: LetterChecks
 }
 
 export interface BriefOptions {
@@ -144,6 +148,13 @@ export interface BriefOptions {
   guidance?: string | null
   partnerNotes?: string | null
   sources?: LetterSourceDocument[]
+  /** The figure set this letter was written from (lp_letters.figure_set_id); the quarter's latest when absent. */
+  figureSetId?: string | null
+  /**
+   * Live figures only: no figure set, no checks. What a figure set is frozen from (liveBriefFigures);
+   * never what a letter is written from.
+   */
+  live?: boolean
 }
 
 /** A letter's added source documents, as stored (lp_letters.source_documents). */
@@ -186,7 +197,57 @@ export async function loadLetterBrief(
     grossPerformance: gross ? { irr: gross.total.grossIrr, moic: gross.total.grossMoic } : null,
     reportedFigures,
   })
-  return { brief, preview, investorNames: names, template, voice, profile, otherCompanies }
+  if (opts.live || !p.vehicle) return { brief, preview, investorNames: names, template, voice, profile, otherCompanies }
+
+  // The quarter's checks, and its frozen figures while a set stands: the brief's figures are then the
+  // set's, so the draft, its review and its verification all use the numbers that were reconciled.
+  const checks = await letterChecks(admin, fundId, { vehicle: p.vehicle, year: p.year, quarter: p.quarter, figureSetId: opts.figureSetId ?? null })
+    .catch(() => undefined)
+  let set: Awaited<ReturnType<typeof import('@/lib/letter-reconciliation/figure-set').getFigureSet>> = null
+  if (checks?.figureSet) {
+    const { getFigureSet } = await import('@/lib/letter-reconciliation/figure-set')
+    set = await getFigureSet(admin, fundId, checks.figureSet.id)
+  }
+  if (set?.figures.brief) {
+    brief.fund_figures = set.figures.brief.fund_figures
+    const byCompany = new Map(set.figures.brief.companies.map(c => [c.company_id, c.figures]))
+    brief.companies = brief.companies.map(c => (byCompany.has(c.company_id) ? { ...c, figures: byCompany.get(c.company_id)! } : c))
+  }
+  const { start } = quarterBounds(p.year, p.quarter)
+  const interests = await loadFundInterests(admin, fundId, p.vehicle, start, quarterEnd).catch(() => [])
+  if (interests.length) {
+    // While a set stands, each interest's quarter-end figures are the set's.
+    const frozen = new Map((set?.figures.holdings ?? []).filter(h => h.kind === 'fund').map(h => [h.company_id, h]))
+    brief.fund_interests = interests.map(i => {
+      const h = frozen.get(i.company_id)
+      return h ? {
+        ...i, commitment: h.commitment ?? i.commitment, paid_in_itd: h.paid_in_itd, distributions_itd: h.distributions_itd,
+        calls_quarter: h.calls_quarter, distributions_quarter: h.distributions_quarter, value_at_quarter_end: h.value,
+        mark_date: h.mark_date, valuation_status: h.valuation_status,
+      } : i
+    })
+  }
+  if (checks) {
+    brief.checks = {
+      status: checks.reconciliation?.status === 'passed' && !checks.problems.length ? 'reconciled' : 'unreconciled',
+      mode: checks.mode,
+      figure_set: checks.figureSet
+        ? { id: checks.figureSet.id, hash: checks.figureSet.hash, frozen_at: checks.figureSet.frozenAt, stale: checks.figureSet.changesSince.length > 0 || checks.figureSet.superseded }
+        : null,
+      problems: checks.problems,
+    }
+  }
+  return { brief, preview, investorNames: names, template, voice, profile, otherCompanies, checks }
+}
+
+/** The brief's own figures, read live, for freezing into a figure set. */
+export async function liveBriefFigures(
+  admin: Admin, fundId: string, vehicle: string, quarterEnd: string,
+): Promise<{ fund_figures: Figure[]; companies: { company_id: string; figures: Figure[] }[] }> {
+  const year = Number(quarterEnd.slice(0, 4))
+  const quarter = Math.ceil(Number(quarterEnd.slice(5, 7)) / 3)
+  const { brief } = await loadLetterBrief(admin, fundId, { vehicle, year, quarter }, { live: true })
+  return { fund_figures: brief.fund_figures, companies: brief.companies.map(c => ({ company_id: c.company_id, figures: c.figures })) }
 }
 
 /** A stored letter's brief: its period, its template (or the fund's default), its guidance, notes and documents. */
@@ -197,6 +258,7 @@ export async function briefForLetter(admin: Admin, fundId: string, letter: any):
   }, {
     template: letter.template_id ? await resolveTemplate(admin, fundId, letter.template_id).then(t => t.id, () => null) : null, guidance: letter.generation_prompt, partnerNotes: letter.partner_notes ?? null,
     sources: storedSources(letter.source_documents).map(d => ({ name: d.name, text: d.text })),
+    figureSetId: letter.figure_set_id ?? null,
   })
 }
 
@@ -268,7 +330,7 @@ export function contentFromText(text: string, brief: LetterBrief): LetterContent
  */
 export async function writeDraftInto(
   admin: Admin, ctx: { fundId: string; userId: string }, letterId: string, text: string,
-  loaded: Pick<LoadedBrief, 'preview' | 'brief'>, generatedBy: 'fund_ai' | 'assistant',
+  loaded: Pick<LoadedBrief, 'preview' | 'brief' | 'checks'>, generatedBy: 'fund_ai' | 'assistant',
 ): Promise<Outcome<any>> {
   const { body, internal } = splitInternal(text)
   const content = contentFromText(body ?? '', loaded.brief)
@@ -285,6 +347,8 @@ export async function writeDraftInto(
       portfolio_summary: portfolioSummaryOf(loaded.preview),
       status: 'draft',
       generation_error: null,
+      // The figure set the draft was written from: its figures are what the letter may use.
+      ...(loaded.checks?.figureSet ? { figure_set_id: loaded.checks.figureSet.id } : {}),
       updated_at: new Date().toISOString(),
     })
     .eq('id', letterId).eq('fund_id', ctx.fundId).select().single()
@@ -295,7 +359,7 @@ export async function writeDraftInto(
 /** Save a drafted letter as a new letter: status draft, shared with no one. */
 export async function saveDraftLetter(
   admin: Admin, ctx: { fundId: string; userId: string; visible: string[] | null },
-  p: LetterPeriod, text: string, loaded: Pick<LoadedBrief, 'preview' | 'template' | 'brief'>, guidance?: string | null,
+  p: LetterPeriod, text: string, loaded: Pick<LoadedBrief, 'preview' | 'template' | 'brief' | 'checks'>, guidance?: string | null,
   generatedBy: 'fund_ai' | 'assistant' = 'fund_ai',
   given: { partnerNotes?: string | null; sources?: LetterSourceDocument[] } = {},
 ): Promise<Outcome<any>> {
