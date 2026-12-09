@@ -3,7 +3,7 @@
 // dispatch through this list, so the tool surface is identical however an agent
 // connects. Client code that only needs the metadata imports the manifest.
 
-import { loadHoldingLines } from '@/lib/crypto-wallets/presentation'
+import { loadHoldingLines, loadStablecoinAllocations, balanceSheetAllocations } from '@/lib/crypto-wallets/presentation'
 import { feeSchedulePeriods, saveFeeSchedule } from './fee-schedule'
 import { listFeePeriods, runFeePeriodAction } from './fee-periods'
 import { listRecurringEntries, previewRecurring, runRecurringAction } from './recurring-entries'
@@ -243,14 +243,15 @@ const HANDLERS: Record<string, AgentToolHandler> = {
     // `asOf` strikes every statement at that date: entries after it are left out, so the balances
     // are the books as they stood then. The income statement runs from inception to that date.
     const asOf = dateArg(input, 'asOf')
-    const [{ accounts, postings, sourcedPostings }, kind, holdingLines] = await Promise.all([
+    const [{ accounts, postings, sourcedPostings }, kind, holdingLines, allocations] = await Promise.all([
       loadPostedLedger(admin, fundId, portfolioGroup, asOf),
       vehicleKindByName(admin, fundId, portfolioGroup),
       loadHoldingLines(admin, fundId).catch(() => ({})),
+      loadStablecoinAllocations(admin, fundId, portfolioGroup).catch(() => []),
     ])
     return {
       trialBalance: trialBalance(accounts, postings),
-      balanceSheet: balanceSheet(accounts, postings, { equityLabel: equityLabel(kind), itemizeEquity: closesToOwnerEquity(kind), holdingLines }),
+      balanceSheet: balanceSheet(accounts, postings, { equityLabel: equityLabel(kind), itemizeEquity: closesToOwnerEquity(kind), holdingLines, stablecoinAllocations: balanceSheetAllocations(allocations, asOf) }),
       incomeStatement: incomeStatement(accounts, postings),
       // A management company's members have no statements of their own; this is each member's
       // capital roll-forward since inception (lib/accounting/members-capital.ts).

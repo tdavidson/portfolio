@@ -11,6 +11,7 @@ import type { CompanyStatus } from '@/lib/types/database'
 import type { ChainBalance } from './soi'
 import { trialBalance, postingsInPeriod, postingsAsOf, type TrialBalance } from '@portfolio/fund-engine'
 import { PASS_THROUGH_CHARACTER_SUBTYPES, PASS_THROUGH_CHART } from './chart'
+import { splitStablecoinRows, type StablecoinAllocation, type StablecoinSplit } from '@/lib/crypto-wallets/presentation'
 
 // The trial balance and period scoping live in the open fund engine
 // (packages/fund-engine/src/trial-balance.ts); re-exported so existing imports keep working.
@@ -77,6 +78,8 @@ export interface BalanceSheet {
   equity: StatementSection
   /** assets − liabilities − equity; zero when the ledger balances. */
   check: number
+  /** Set when stablecoin allocations were passed: own use, allocated, and each allocation. */
+  stablecoins?: StablecoinSplit
   partnersCapital: {
     /** Net assets — the single partners'-capital line. */
     total: number
@@ -119,10 +122,15 @@ export function balanceSheet(
     /** Holdings whose investment accounts show on a line of their own (digital assets, stablecoins
      *  held as cash equivalents: lib/crypto-wallets/presentation.ts). Presentation only. */
     holdingLines?: HoldingLines
+    /** Stablecoin allocations open on the balance sheet date: the stablecoin line splits into own
+     *  use and allocated (lib/crypto-wallets/presentation.ts). Presentation only. */
+    stablecoinAllocations?: StablecoinAllocation[]
   } = {},
 ): BalanceSheet {
   const tb = trialBalance(accounts, postings)
-  const assets = section('Assets', tb, 'asset', accounts, opts.holdingLines)
+  const assets0 = section('Assets', tb, 'asset', accounts, opts.holdingLines)
+  const { rows: assetRows, split: stablecoins } = splitStablecoinRows(assets0.rows, opts.stablecoinAllocations ?? [])
+  const assets = { ...assets0, rows: assetRows }
   const liabilities = section('Liabilities', tb, 'liability', accounts)
   const label = opts.equityLabel ?? "Partners' capital"
 
@@ -161,6 +169,7 @@ export function balanceSheet(
     return {
       assets,
       liabilities,
+      ...(stablecoins ? { stablecoins } : {}),
       equity: { label, rows, total },
       check: r(assets.total - liabilities.total - total),
       // Nothing is waiting on a close: earnings belong in retained earnings by design.
@@ -180,6 +189,7 @@ export function balanceSheet(
     return {
       assets,
       liabilities,
+      ...(stablecoins ? { stablecoins } : {}),
       equity: { label, rows, total },
       check: r(assets.total - liabilities.total - total),
       partnersCapital: { total, unallocatedEarnings },
@@ -196,6 +206,7 @@ export function balanceSheet(
   return {
     assets,
     liabilities,
+    ...(stablecoins ? { stablecoins } : {}),
     equity,
     check: r(assets.total - liabilities.total - total),
     partnersCapital: { total, unallocatedEarnings },

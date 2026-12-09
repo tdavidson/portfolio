@@ -15,6 +15,8 @@
 //   crypto_asset_group_save     → create, rename or remove an asset group
 //   crypto_wallet_verify        → record or clear proof of control of a wallet
 //   crypto_wallet_statement     → one wallet's period: opening, in, out, closing units per token, chain reading beside
+//   crypto_stablecoin_allocations     → stablecoins held for something other than the entity's own use
+//   crypto_stablecoin_allocation_save → record, change, release or remove one
 //   crypto_composition          → what the token portfolio is made of, by token, group, holding, wallet, chain or custodian
 //   crypto_wallet_settings      → whether a history key is set; save or clear it (admins)
 //   crypto_wallet_post_preview  → what posting rows would write to the books, and what stops each transaction
@@ -229,6 +231,45 @@ export const WALLET_TOOL_MANIFEST: AgentToolMeta[] = [
       type: 'object', additionalProperties: false,
       properties: {
         id: { type: 'string' }, name: { type: 'string' }, sort_order: { type: 'number' }, cash_equivalent: { type: 'boolean' }, remove: { type: 'boolean' },
+      },
+    },
+  },
+  {
+    name: 'crypto_stablecoin_allocations',
+    description:
+      'Stablecoins an entity holds for something other than its own use: proceeds received on account of a holding and not yet ' +
+      'redeployed, money set aside for a capital call, amounts owed to partners. Each has an amount at face, what it is for, the ' +
+      'holding it is held for (if any) and the dates it is open. The balance sheet shows them as "Cash equivalents (stablecoins), ' +
+      'allocated" and the rest as "own use". Pass as_of for only those open on a date, with their total.',
+    scope: 'read',
+    ...BASE,
+    inputSchema: {
+      type: 'object', additionalProperties: false,
+      properties: { vehicle: { type: 'string', description: 'Only this entity\'s allocations.' }, as_of: DATE },
+    },
+  },
+  {
+    name: 'crypto_stablecoin_allocation_save',
+    description:
+      'Record stablecoins an entity holds for something other than its own use (vehicle, amount at face, purpose, allocated_on, ' +
+      'and for_company_id when they are held for a holding), change one (id with the fields to change), release it (id with ' +
+      'released_on: the date it stops being allocated, for example when the money is redeployed or paid out) or remove one ' +
+      '(id, remove: true). Presentation only: it splits the balance sheet\'s stablecoin line into own use and allocated and posts ' +
+      'nothing. The allocated line is capped at the stablecoins on the books; any excess is reported as unbacked.',
+    scope: 'write',
+    ...BASE,
+    inputSchema: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        id: { type: 'string', description: 'The allocation to change, release or remove.' },
+        vehicle: { type: 'string', description: 'The entity whose stablecoins these are.' },
+        amount: { type: 'number', description: 'US dollars at face.' },
+        purpose: { type: 'string', description: 'What the stablecoins are held for, in words.' },
+        for_company_id: { type: ['string', 'null'], description: 'The holding they are held for, if any.' },
+        allocated_on: DATE,
+        released_on: { type: ['string', 'null'], description: 'YYYY-MM-DD the allocation ends; null reopens it.' },
+        notes: { type: 'string' },
+        remove: { type: 'boolean' },
       },
     },
   },

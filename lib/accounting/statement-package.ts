@@ -6,7 +6,7 @@
 // export at all. Both callers pass the resolved `group` and the request's search
 // params; everything downstream is identical.
 
-import { loadHoldingLines } from '@/lib/crypto-wallets/presentation'
+import { loadHoldingLines, loadStablecoinAllocations, balanceSheetAllocations, type AllocationRow } from '@/lib/crypto-wallets/presentation'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   trialBalance, balanceSheet, incomeStatement, scheduleOfInvestments,
@@ -121,6 +121,8 @@ export interface LedgerData {
   assetGroups?: Record<string, string>
   /** Holdings shown on a balance sheet line of their own (lib/crypto-wallets/presentation.ts). */
   holdingLines?: HoldingLines
+  /** The entity's stablecoin allocations, all dates; each window keeps those open at its end. */
+  stablecoinAllocations?: AllocationRow[]
   /** Min entryDate across postings — the inception bound for comparison stepping. */
   earliest: string | null
   /** The vehicle's kind, for the words a statement uses (lib/accounting/vocab.ts). Null for a
@@ -236,11 +238,15 @@ export async function loadLedgerData(
     observations = []
     levelWarning = 'Price feeds could not be read, so every position is shown at Level 3.'
   }
-  const holdingLinesMap = await loadHoldingLines(admin, fundId, (companies as any[]) ?? []).catch(() => ({}))
+  const [holdingLinesMap, stablecoinAllocations] = await Promise.all([
+    loadHoldingLines(admin, fundId, (companies as any[]) ?? []).catch(() => ({})),
+    loadStablecoinAllocations(admin, fundId, group).catch(() => []),
+  ])
   return {
     accounts, postings, capitalPostings, sourcedPostings, names,
     kind,
     holdingLines: holdingLinesMap,
+    stablecoinAllocations,
     assetGroups: assetGroupsByHolding((groupedTokens as any[]) ?? []),
     fofRaw,
     feeds, observations, levelWarning,
@@ -316,7 +322,7 @@ export function computePayload(data: LedgerData, period: StatementPeriod): State
     period,
     asOf: period.end,
     trialBalance: trialBalance(data.accounts, cumulative),
-    balanceSheet: balanceSheet(data.accounts, cumulative, { equityLabel: equityLabel(data.kind), asOf: period.end, itemizeEquity: closesToOwnerEquity(data.kind), holdingLines: data.holdingLines }),
+    balanceSheet: balanceSheet(data.accounts, cumulative, { equityLabel: equityLabel(data.kind), asOf: period.end, itemizeEquity: closesToOwnerEquity(data.kind), holdingLines: data.holdingLines, stablecoinAllocations: balanceSheetAllocations(data.stablecoinAllocations ?? [], period.end) }),
     incomeStatement: incomeStatement(data.accounts, inPeriod),
     scheduleOfInvestments: {
       ...withAssetGroups(scheduleOfInvestments(data.accounts, cumulative, nav, positions, data.companies as SoiCompany[]), data.assetGroups ?? {}),

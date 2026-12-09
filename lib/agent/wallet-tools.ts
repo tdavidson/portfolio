@@ -14,6 +14,7 @@ import { ensureTokenFeeds, priceTokensOn } from '@/lib/crypto-wallets/prices'
 import { walletStatement } from '@/lib/crypto-wallets/statement'
 import { bookTokenMarks, previewTokenMarks } from '@/lib/crypto-wallets/marks'
 import { stageEntries } from '@/lib/crypto-wallets/stage'
+import { listAllocations, saveAllocation } from '@/lib/crypto-wallets/allocations'
 import { unwrap } from '@/lib/service-outcome'
 
 export const WALLET_HANDLERS: Record<string, AgentToolHandler> = {
@@ -72,6 +73,12 @@ export const WALLET_HANDLERS: Record<string, AgentToolHandler> = {
   crypto_asset_groups: async ctx => ({ groups: unwrap(await listGroups(ctx.admin, await walletActorForTool(ctx.admin, ctx))) }),
   crypto_asset_group_save: async (ctx, input) =>
     unwrap(await saveGroup(ctx.admin, await walletActorForTool(ctx.admin, ctx), input ?? {})),
+  crypto_stablecoin_allocations: async (ctx, input) =>
+    unwrap(await listAllocations(ctx.admin, await walletActorForTool(ctx.admin, ctx), { vehicle: input?.vehicle, as_of: input?.as_of })),
+  crypto_stablecoin_allocation_save: async (ctx, input) => {
+    const r = unwrap(await saveAllocation(ctx.admin, await walletActorForTool(ctx.admin, ctx), input ?? {}))
+    return { ...r, next: r.id ? 'Saved. financial_statements shows the stablecoin line split into own use and allocated from allocated_on.' : 'Removed.' }
+  },
   crypto_composition: async (ctx, input) =>
     unwrap(await composition(ctx.admin, await walletActorForTool(ctx.admin, ctx), { as_of: input?.as_of, by: input?.by, compare_to: input?.compare_to })),
   crypto_wallet_settings: async (ctx, input) => {
