@@ -124,7 +124,7 @@ export async function sendDataRequest(
   const requestId = (recorded as { id?: string } | null)?.id
   if (requestId && period && sentMessages.length) {
     try {
-      const { data: companies } = await (admin as any).from('companies').select('id, name').eq('fund_id', ctx.fundId)
+      const { data: companies } = await (admin as any).from('companies').select('id, name').eq('fund_id', ctx.fundId).eq('holding_type', 'company')
       const byName = new Map(((companies ?? []) as { id: string; name: string }[]).map(c => [c.name.trim().toLowerCase(), c.id]))
       const rows = sentMessages
         .map(m => ({ m, companyId: byName.get(m.companyName.trim().toLowerCase()) }))

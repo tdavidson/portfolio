@@ -120,7 +120,7 @@ export async function contactsByCompany(admin: SupabaseClient, fundId: string, c
  */
 export async function saveContacts(admin: SupabaseClient, fundId: string, companyId: string, next: CompanyContact[]): Promise<CompanyContact[]> {
   const db = admin as any
-  const { data: company, error: cErr } = await db.from('companies').select('id').eq('id', companyId).eq('fund_id', fundId).maybeSingle()
+  const { data: company, error: cErr } = await db.from('companies').select('id, holding_type').eq('id', companyId).eq('fund_id', fundId).maybeSingle()
   if (cErr) throw new Error(cErr.message)
   if (!company) throw new Error('Company not found.')
 
