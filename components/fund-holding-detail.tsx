@@ -19,7 +19,7 @@ import { investingEntities, type EntityChoice } from '@/lib/portfolio/investing-
 
 interface RegisterEvent {
   id: string
-  kind: 'call' | 'distribution'
+  kind: 'call' | 'distribution' | 'refund'
   event_date: string
   amount: number
   notice_number: string | null
@@ -379,7 +379,7 @@ export function FundHoldingDetail({
                     {events.map(e => (
                       <TableRow key={e.id}>
                         <TableCell className="tabular-nums">{e.event_date}</TableCell>
-                        <TableCell className="capitalize">{e.kind}</TableCell>
+                        <TableCell>{e.kind === 'refund' ? 'Refund of capital' : e.kind === 'call' ? 'Call' : 'Distribution'}</TableCell>
                         <TableCell className="text-right tabular-nums">{fmt(e.amount)}</TableCell>
                         <TableCell className="text-xs">
                           {e.status === 'confirmed'
@@ -414,7 +414,7 @@ export function FundHoldingDetail({
         <Dialog open={dialog === 'notice'} onOpenChange={o => { if (!o) { setDialog(null); setNotice(null) } }}>
           <DialogContent className="max-h-[85vh] overflow-y-auto">
             <DialogHeader>
-              <DialogTitle>{eventForm.kind === 'distribution' ? 'Record a distribution' : 'Record a capital call'}</DialogTitle>
+              <DialogTitle>{eventForm.kind === 'distribution' ? 'Record a distribution' : eventForm.kind === 'refund' ? 'Record a refund of capital' : 'Record a capital call'}</DialogTitle>
               <DialogDescription>
                 Saved as a draft notice. Confirm it in the register to book its transaction.
               </DialogDescription>
@@ -431,6 +431,7 @@ export function FundHoldingDetail({
                 >
                   <option value="call">Call</option>
                   <option value="distribution">Distribution</option>
+                  <option value="refund">Refund of capital (reduces contributions)</option>
                 </select>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

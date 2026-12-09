@@ -111,3 +111,41 @@ describe('computeFundPositions', () => {
     expect(rows[1].unfunded).toBe(2_000_000)
   })
 })
+
+describe('computeFundPositions: refunds of contributed capital', () => {
+  // $1m called, then $400k of it handed back as an over-call refund: the manager reports $600k
+  // contributed and nothing distributed.
+  const withRefund: FundCapitalEvent[] = [
+    { companyId: 'f1', kind: 'call', eventDate: '2022-01-31', amount: 1_000_000, recallableAmount: 0, charReturnOfCapital: 0, charRealizedGain: 0, charIncome: 0 },
+    { companyId: 'f1', kind: 'refund', eventDate: '2022-03-31', amount: 400_000, recallableAmount: 0, charReturnOfCapital: 0, charRealizedGain: 0, charIncome: 0 },
+  ]
+
+  it('nets contributed down and leaves distributed and DPI alone', () => {
+    const [p] = computeFundPositions({ terms, events: withRefund, navs: [], asOf: '2022-12-31' })
+    expect(p.contributed).toBe(600_000)
+    expect(p.distributed).toBe(0)
+    expect(p.dpi).toBe(0)
+    expect(p.unfunded).toBe(4_400_000)
+    // No statement: carried at cost, which the refund lowered.
+    expect(p.carryingValue).toBe(600_000)
+  })
+
+  it('takes a refund after the NAV date off the rolled-forward value', () => {
+    const [p] = computeFundPositions({
+      terms, events: withRefund, asOf: '2022-06-30',
+      navs: [{ companyId: 'f1', asOfDate: '2022-02-28', reportedNav: 1_000_000, basis: 'final' }],
+    })
+    expect(p.carryingValue).toBe(600_000)
+    expect(p.tvpi).toBeCloseTo(1, 10)
+  })
+
+  it('reads the same as a distribution for value, but not for contributed or DPI', () => {
+    const asDistribution = withRefund.map(e => e.kind === 'refund' ? { ...e, kind: 'distribution' as const, charReturnOfCapital: 400_000 } : e)
+    const [r] = computeFundPositions({ terms, events: withRefund, navs: [], asOf: '2022-12-31' })
+    const [d] = computeFundPositions({ terms, events: asDistribution, navs: [], asOf: '2022-12-31' })
+    expect(r.carryingValue).toBe(d.carryingValue)
+    expect(d.contributed).toBe(1_000_000)
+    expect(d.distributed).toBe(400_000)
+    expect(r.netIrr).toBeCloseTo(d.netIrr!, 10)
+  })
+})

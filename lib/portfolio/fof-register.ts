@@ -5,6 +5,7 @@ import type { AccessContext } from '@/lib/access/effective'
 import { canSeeVehicle } from '@/lib/access/scope'
 import type { NavBooking } from './fof-nav'
 import { costRecoverySplit, isUncharacterised, remainingCostAt } from './distribution-cost-recovery'
+import type { FundEventKind } from './fof-metrics'
 
 /**
  * The register produces ordinary investment_transactions rows. It is the ONLY thing that
@@ -15,11 +16,16 @@ import { costRecoverySplit, isUncharacterised, remainingCostAt } from './distrib
  * management fee, and partnership expenses. Under ASC 946 all of it is our cost basis in the
  * fund — the manager's fee is not our expense. The purpose split is captured for disclosure,
  * not to route different amounts to different accounts.
+ *
+ * WHY A REFUND IS A NEGATIVE INVESTMENT. A manager that hands back contributed capital (an
+ * over-call, a resized close) takes it off our contributions; it is not a distribution. So it
+ * books as an investment row with a negative cost: Dr Cash / Cr Investment, invested capital and
+ * cost go down, nothing is realized, and for IRR it is cash back on its date.
  */
 
 export interface RegisterEvent {
   companyId: string
-  kind: 'call' | 'distribution'
+  kind: FundEventKind
   eventDate: string
   amount: number
   recallableAmount: number
@@ -55,11 +61,24 @@ const posts = (date: string, ledgerStartDate: string | null) =>
 
 const CENT = 0.005
 
+/** The note on a refund's transaction, so the row says why its cost is negative. */
+export const REFUND_NOTE = 'Refund of contributed capital (reduces contributions; not a distribution).'
+
 export function transactionForEvent(
   e: RegisterEvent,
   opts: { ledgerStartDate: string | null },
 ): TransactionDraft | null {
   if (!posts(e.eventDate, opts.ledgerStartDate)) return null
+
+  if (e.kind === 'refund') {
+    return {
+      company_id: e.companyId,
+      transaction_type: 'investment',
+      transaction_date: e.eventDate,
+      investment_cost: -e.amount,
+      notes: REFUND_NOTE,
+    }
+  }
 
   if (e.kind === 'call') {
     const split = e.purposeInvestments + e.purposeFees + e.purposeExpenses

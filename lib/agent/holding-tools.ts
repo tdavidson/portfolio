@@ -8,7 +8,7 @@ import { vehicleIdByName } from '@/lib/accounting/vehicle-id'
 import { companyChangeFromInput, setHoldingType, updateCompanyDetails } from '@/lib/companies/holding-edit'
 import { saveNavStatement } from '@/lib/portfolio/fof-nav'
 import { resolveHoldingVehicle } from '@/lib/portfolio/fof-register'
-import { noticeChangesFrom, recalculateFundDistributions, recordFundNotice, setFundTerms, TERM_FIELDS, updateFundNotice } from '@/lib/portfolio/fund-register-write'
+import { convertNoticeToRefund, noticeChangesFrom, recalculateFundDistributions, recordFundNotice, setFundTerms, TERM_FIELDS, updateFundNotice } from '@/lib/portfolio/fund-register-write'
 import { moveInvestmentTransaction } from '@/lib/portfolio/transaction-edit'
 import { convertToCostTransfer, recordCostTransfer } from '@/lib/portfolio/cost-transfer'
 import { unwrap } from '@/lib/service-outcome'
@@ -130,6 +130,13 @@ export const HOLDING_HANDLERS: Record<string, AgentToolHandler> = {
     }
     if (!eventId) throw new Error('event_id or transaction_id is required.')
     const vehicleNames = (await entityScopeFor(ctx.admin, ctx.access)).writableNames
+    if (input?.kind !== undefined) {
+      if (input.kind !== 'refund') throw new Error('A notice\'s kind changes only from distribution to refund.')
+      if (Object.keys(noticeChangesFrom(input)).length) throw new Error('Re-label the notice as a refund on its own, then correct its other fields.')
+      const out = unwrap(await convertNoticeToRefund(ctx.admin, { fundId: ctx.fundId, userId: ctx.userId ?? null, vehicleNames },
+        holding.id, eventId))
+      return out
+    }
     const out = unwrap(await updateFundNotice(ctx.admin, { fundId: ctx.fundId, userId: ctx.userId ?? null, vehicleNames },
       holding.id, eventId, noticeChangesFrom(input), { recalculateCharacter: input?.recalculate_character === true }))
     return { holding: holding.name, ...out }
