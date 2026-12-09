@@ -196,7 +196,7 @@ function walletOut(w: any, counts?: { unclassified: number; spam: number }): Wal
     id: w.id, vehicle: w.portfolio_group ?? null, kind: w.kind ?? 'onchain', chain: w.chain, address: w.address,
     label: w.label ?? null, provider: w.provider ?? 'manual', syncEnabled: w.sync_enabled === true, active: w.active !== false,
     holdingId: w.company_id ?? null, lastSyncedAt: w.last_synced_at ?? null, lastSyncError: w.last_sync_error ?? null,
-    historyComplete: !(w.sync_state as SyncState | null)?.next, historyFrom: w.history_from ?? null, verifiedAt: w.verified_at ?? null,
+    historyComplete: w.last_synced_at != null && !(w.sync_state as SyncState | null)?.next, historyFrom: w.history_from ?? null, verifiedAt: w.verified_at ?? null,
     unclassified: counts?.unclassified ?? 0, spam: counts?.spam ?? 0,
   }
 }

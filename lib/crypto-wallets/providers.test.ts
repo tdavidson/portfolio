@@ -53,6 +53,28 @@ describe('zerionHistory', () => {
     expect(second.state.newest).toBe('2026-02-01T00:00:00Z')
   })
 
+  it('waits once on a rate limit, then keeps the pages read so far when it persists', async () => {
+    const statuses: Record<string, number[]> = { '/v1/page2': [429, 429] }
+    const page1 = { data: [tx('0x2', '2026-02-01T00:00:00Z')], links: { next: 'https://api.zerion.io/v1/page2' } }
+    const fetchImpl: any = async (url: string) => {
+      const q = Object.keys(statuses).find(k => url.includes(k))
+      const st = q ? statuses[q].shift() : undefined
+      if (st) return { ok: false, status: st, json: async () => ({}) }
+      return { ok: true, status: 200, json: async () => page1 }
+    }
+    const slept: number[] = []
+    const r = await zerionHistory({ address: ME, chain: 'evm', apiKey: 'k', state: null, fetchImpl, sleep: async ms => { slept.push(ms) } })
+    expect(slept).toEqual([2000])
+    expect(r.legs).toHaveLength(1)
+    expect(r.complete).toBe(false)
+    expect(r.state.next).toBe('https://api.zerion.io/v1/page2')
+  })
+
+  it('throws the rate limit when not even the first page could be read', async () => {
+    const fetchImpl: any = async () => ({ ok: false, status: 429, json: async () => ({}) })
+    await expect(zerionHistory({ address: ME, chain: 'evm', apiKey: 'k', state: null, fetchImpl, sleep: async () => {} })).rejects.toThrow(/rate-limiting/)
+  })
+
   it('asks only for what is newer than the last sync, on the named chain', async () => {
     const seen: string[] = []
     await zerionHistory({ address: ME, chain: 'base', apiKey: 'k', state: { newest: '2026-02-01T00:00:00Z' }, fetchImpl: fakeFetch({ '/transactions/?': { data: [] } }, seen) })
@@ -73,7 +95,7 @@ describe('zerionHistory', () => {
 
   it('explains a refused key and rate limiting', async () => {
     await expect(zerionHistory({ address: ME, chain: 'evm', apiKey: 'k', state: null, fetchImpl: fakeFetch({ '/transactions/?': 401 }) })).rejects.toThrow(/refused the API key/)
-    await expect(zerionHistory({ address: ME, chain: 'evm', apiKey: 'k', state: null, fetchImpl: fakeFetch({ '/transactions/?': 429 }) })).rejects.toThrow(/rate-limiting/)
+    await expect(zerionHistory({ address: ME, chain: 'evm', apiKey: 'k', state: null, fetchImpl: fakeFetch({ '/transactions/?': 429 }), sleep: async () => {} })).rejects.toThrow(/rate-limiting/)
   })
 })
 
