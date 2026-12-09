@@ -131,7 +131,7 @@ export async function loadDigest(admin: Admin, member: { fundId: string; userId:
   const scope = await entityScopeFor(admin, access)
   const since = new Date(now.getTime() - 7 * 86_400_000).toISOString()
 
-  let cq = db.from('companies').select('id, name').eq('fund_id', member.fundId).eq('status', 'active')
+  let cq = db.from('companies').select('id, name').eq('fund_id', member.fundId).eq('holding_type', 'company').eq('status', 'active')
   if (scope.companyIds) cq = cq.in('id', scope.companyIds.length ? scope.companyIds : [NIL])
   const { data: companyRows } = await cq
   const companyNames = new Map<string, string>(((companyRows as any[]) ?? []).map(c => [c.id, c.name]))
