@@ -8,7 +8,7 @@ export async function GET(_req: NextRequest, props: { params: Promise<{ id: stri
   const caller = await newsCaller()
   if (!caller) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   if (caller.companyIds && !caller.companyIds.includes(id)) return NextResponse.json({ error: 'Not found' }, { status: 404 })
-  const { data: company } = await (caller.admin as any).from('companies').select('id, website, news_excluded')
+  const { data: company } = await (caller.admin as any).from('companies').select('id, holding_type, website, news_excluded')
     .eq('fund_id', caller.fundId).eq('id', id).maybeSingle()
   if (!company) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   const { data: settings } = await (caller.admin as any).from('fund_settings').select('company_news_enabled').eq('fund_id', caller.fundId).maybeSingle()

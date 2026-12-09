@@ -176,7 +176,7 @@ export async function runCompanyNews(admin: Admin, fundId: string, opts: { deadl
   const due = addDays(now, -RECHECK_DAYS).toISOString()
   const { data: companies } = await db.from('companies')
     .select('id, name, website, news_checked_at')
-    .eq('fund_id', fundId).eq('status', 'active').eq('news_excluded', false).not('website', 'is', null)
+    .eq('fund_id', fundId).eq('holding_type', 'company').eq('status', 'active').eq('news_excluded', false).not('website', 'is', null)
     .or(`news_checked_at.is.null,news_checked_at.lt.${due}`)
     .order('news_checked_at', { ascending: true, nullsFirst: true })
     .limit(COMPANIES_PER_RUN)

@@ -16,7 +16,7 @@ export async function newsCaller() {
 
 /** The fund's active companies the caller can see, id → name. */
 export async function visibleCompanyNames(admin: any, fundId: string, companyIds: string[] | null): Promise<Map<string, string>> {
-  let q = admin.from('companies').select('id, name').eq('fund_id', fundId).eq('status', 'active')
+  let q = admin.from('companies').select('id, name').eq('fund_id', fundId).eq('holding_type', 'company').eq('status', 'active')
   if (companyIds) q = q.in('id', companyIds.length ? companyIds : ['00000000-0000-0000-0000-000000000000'])
   const { data } = await q
   return new Map(((data as { id: string; name: string }[]) ?? []).map(c => [c.id, c.name]))
