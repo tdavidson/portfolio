@@ -36,7 +36,7 @@ export interface FeedPlan {
 export async function ensureTokenFeeds(admin: Admin, actor: WalletActor, opts: { dry_run?: boolean } = {}): Promise<Outcome<{ feeds: FeedPlan[] }>> {
   if (!opts.dry_run && !writesFundWide(actor)) return fail(403, 'A holding\'s price feed applies to every entity, so only someone who can change every entity can set it up.')
   const [{ data: tokens, error: tErr }, { data: feeds, error: fErr }, { data: cuts }] = await Promise.all([
-    db(admin).from('crypto_tokens').select('id, symbol, chain, contract_address, provider_id, company_id, valuation, status, companies(name, holding_type)')
+    db(admin).from('crypto_tokens').select('id, symbol, chain, contract_address, company_id, valuation, status, companies(name, holding_type)')
       .eq('fund_id', actor.fundId).eq('status', 'active').eq('valuation', 'units').not('company_id', 'is', null).order('created_at'),
     db(admin).from('price_feeds').select('id, company_id, provider, active_until').eq('fund_id', actor.fundId),
     db(admin).from('crypto_cutovers').select('cutover_date').eq('fund_id', actor.fundId).order('cutover_date').limit(1),
@@ -54,10 +54,12 @@ export async function ensureTokenFeeds(admin: Admin, actor: WalletActor, opts: {
     seen.add(t.company_id)
     const holding = t.companies?.name ?? 'Holding'
     const existing = feedBy.get(t.company_id)
-    const native = !t.contract_address
     const plan: FeedPlan = {
       companyId: t.company_id, holding, symbol: t.symbol, chain: t.chain ?? null, contract: t.contract_address ?? null,
-      providerId: t.provider_id && !String(t.provider_id).includes(':') && native ? t.provider_id : null,
+      // A token's provider_id is the wallet provider's own id (Zerion calls ether "eth"), not a
+      // CoinGecko id, so it never names the coin here: the chain and contract (or, for a native
+      // coin, the chain) do.
+      providerId: null,
       status: existing ? ((TOKEN_PRICE_PROVIDERS as readonly string[]).includes(existing.provider) ? 'exists' : 'other') : 'created',
       feedId: existing?.id ?? null,
     }
