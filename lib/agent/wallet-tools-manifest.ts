@@ -428,7 +428,7 @@ export const WALLET_TOOL_MANIFEST: AgentToolMeta[] = [
     description:
       'What moving an entity from one lump token holding to one holding per token on a date would write, without writing: the ' +
       'units each token holding holds on the date (from the ledger), its value (units × the stored price, the wallet\'s own ' +
-      'valuation, or a value you give), the share of the lump\'s cost each takes (by value), the lump\'s marks to reverse, how ' +
+      'valuation, or a value you give), the share of the lump\'s cost each takes (stablecoins and other cash-equivalent holdings at face, the rest by value), the lump\'s marks to reverse, how ' +
       'many ledger rows the opening position covers, and anything that stops it. Also returns the entity\'s existing cutover.',
     scope: 'write',
     ...BASE,

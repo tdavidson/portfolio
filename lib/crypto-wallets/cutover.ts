@@ -1,8 +1,10 @@
 // The cutover: an entity that carried its tokens as one lump holding moves to one holding per
 // token on a date.
 //
-//   1. The lump's remaining cost is transferred to each token holding, split by each holding's
-//      value on the date (cost transfers: no cash, no gain).
+//   1. The lump's remaining cost is transferred to each token holding (cost transfers: no cash, no
+//      gain). A cash-equivalent holding (every token in a cash-equivalent group, such as
+//      Stablecoins) takes cost equal to its value, since a stablecoin's cost is its face; the rest
+//      is split among the other holdings by value (allocateCutoverCost).
 //   2. Each token holding is marked to its value on the date (units × the stored price, or the
 //      wallet's own valuation, or a value the person gives), so it opens at fair value.
 //   3. When the whole cost moved, the lump's accumulated marks are reversed, leaving it at zero.
@@ -28,6 +30,7 @@ import { vehicleIdByName } from '@/lib/accounting/vehicle-id'
 import { ACTUAL_BOOK } from '@/lib/accounting/books'
 import { decimalSum, isZero } from './normalize'
 import { allocate } from './posting-plan'
+import { cashEquivalentHoldings } from './presentation'
 import { tokenPricesOn } from './prices'
 import { db, isDate, ledgerUnits, observedPositions, writes, type WalletActor } from './service'
 
@@ -57,6 +60,32 @@ export interface CutoverLine {
   cost: number
   /** Already on the entity's books before the date: takes no cost and is not marked. */
   alreadyHeld: boolean
+  /** Every token in a cash-equivalent group (stablecoins): takes cost at face, its value on the date. */
+  cashEquivalent: boolean
+}
+
+/**
+ * Split the lump's cost among the holdings taking it. Cash-equivalent holdings take their value
+ * (face), scaled down pro rata if together they are worth more than the cost; whatever is left is
+ * split among the others by value (equally when none has a value). With no other holding, the
+ * leftover goes to the cash-equivalent ones by value, so the whole cost always moves.
+ */
+export function allocateCutoverCost(cost: number, takers: { value: number; cashEquivalent: boolean }[]): number[] {
+  const parts = takers.map(() => 0)
+  if (takers.length === 0 || !(cost > 0)) return parts
+  const cashIdx = takers.map((t, i) => (t.cashEquivalent ? i : -1)).filter(i => i >= 0)
+  const otherIdx = takers.map((t, i) => (t.cashEquivalent ? -1 : i)).filter(i => i >= 0)
+  if (cashIdx.length === 0 || otherIdx.length === 0) {
+    const total = takers.reduce((s, t) => s + t.value, 0)
+    return allocate(cost, takers.map(t => (total > 0 ? t.value : 1)))
+  }
+  const face = r2(cashIdx.reduce((s, i) => s + takers[i].value, 0))
+  const toCash = Math.min(face, r2(cost))
+  allocate(toCash, cashIdx.map(i => takers[i].value)).forEach((p, k) => { parts[cashIdx[k]] = p })
+  const rest = r2(cost - toCash)
+  const otherTotal = otherIdx.reduce((s, i) => s + takers[i].value, 0)
+  allocate(rest, otherIdx.map(i => (otherTotal > 0 ? takers[i].value : 1))).forEach((p, k) => { parts[otherIdx[k]] = p })
+  return parts
 }
 
 export interface CutoverPlan {
@@ -94,7 +123,7 @@ async function plan(admin: Admin, actor: WalletActor, input: CutoverInput): Prom
   const [units, observed, tokensRes, companiesRes, rowsRes] = await Promise.all([
     ledgerUnits(admin, actor.fundId, walletIds, date),
     observedPositions(admin, actor.fundId, walletIds, date),
-    db(admin).from('crypto_tokens').select('id, symbol, company_id, status, valuation').eq('fund_id', actor.fundId),
+    db(admin).from('crypto_tokens').select('id, symbol, company_id, status, valuation, crypto_asset_groups(cash_equivalent)').eq('fund_id', actor.fundId),
     db(admin).from('companies').select('id, name').eq('fund_id', actor.fundId),
     db(admin).from('crypto_wallet_transactions').select('id', { count: 'exact', head: true })
       .eq('fund_id', actor.fundId).in('wallet_id', walletIds).eq('status', 'unmatched').lte('txn_date', date),
@@ -105,6 +134,7 @@ async function plan(admin: Admin, actor: WalletActor, input: CutoverInput): Prom
   if (companiesRes.error) return dbFail(companiesRes.error, 'crypto-cutover-companies')
   const names = new Map<string, string>(((companiesRes.data as any[]) ?? []).map(c => [c.id, c.name ?? 'Holding']))
   const tokens = new Map<string, any>(((tokensRes.data as any[]) ?? []).map(t => [t.id, t]))
+  const cashHoldings = cashEquivalentHoldings((tokensRes.data as any[]) ?? [])
   if (sourceId && !names.has(sourceId)) return fail(404, 'The lump holding was not found.')
 
   // Units per holding, from the ledger.
@@ -147,7 +177,7 @@ async function plan(admin: Admin, actor: WalletActor, input: CutoverInput): Prom
     if (given[id] !== undefined) { value = r2(given[id]); valueFrom = 'given' }
     else if (price !== null && !isZero(u)) { value = r2(Number(u) * price); valueFrom = 'price' }
     else if (walletValue.has(id) && walletValue.get(id) !== null) { value = r2(walletValue.get(id)!); valueFrom = 'wallet' }
-    return { companyId: id, holding: names.get(id) ?? 'Holding', symbols: Array.from(symbols.get(id) ?? []).sort(), units: u, price, value, valueFrom, cost: 0, alreadyHeld: held.has(id) }
+    return { companyId: id, holding: names.get(id) ?? 'Holding', symbols: Array.from(symbols.get(id) ?? []).sort(), units: u, price, value, valueFrom, cost: 0, alreadyHeld: held.has(id), cashEquivalent: cashHoldings.has(id) }
   }).sort((a, b) => (b.value ?? 0) - (a.value ?? 0))
 
   for (const l of lines) {
@@ -163,8 +193,7 @@ async function plan(admin: Admin, actor: WalletActor, input: CutoverInput): Prom
     source = { id: sourceId, name: names.get(sourceId)!, cost, marks }
     const takers = lines.filter(l => !l.alreadyHeld && l.value !== null)
     if (cost > 0 && takers.length > 0) {
-      const totalValue = takers.reduce((s, l) => s + (l.value ?? 0), 0)
-      const parts = allocate(cost, takers.map(l => (totalValue > 0 ? l.value ?? 0 : 1)))
+      const parts = allocateCutoverCost(cost, takers.map(l => ({ value: l.value ?? 0, cashEquivalent: l.cashEquivalent })))
       takers.forEach((l, i) => { l.cost = parts[i] })
       costMoved = cost
     }
