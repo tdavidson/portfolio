@@ -39,7 +39,7 @@
 - New mail is read by a daily job, started only when some mailbox is connected, which also renews push. Optional push: Gmail through a Pub/Sub topic (`GMAIL_PUBSUB_TOPIC`, `GMAIL_PUBSUB_TOKEN`), Outlook through Graph change notifications on an https deployment.
 - New MCP tools: `mailbox_status`, `mailbox_check`, `mailbox_backfill`, `mailbox_disconnect`, `set_mailbox_reading`.
 - Migration `20261209210000_mailbox_reading.sql` adds `fund_settings.mailbox_reading_enabled` and the service-role-only `mailbox_connections` and `mailbox_messages`.
-- Setup guide: `docs/mailbox-reading.md` (redirect URIs, Workspace internal apps, Microsoft admin consent, push).
+- Setup guide: `docs/spec/mailbox-reading.md` (redirect URIs, Workspace internal apps, Microsoft admin consent, push).
 
 ### Sync wallets from a terminal
 - `npm run wallets:sync` reads wallet accounts' history from your own machine (`--fund`, `--wallet`), carrying on until each is up to date. For when the history provider's free plan refuses a host's shared IPs.
