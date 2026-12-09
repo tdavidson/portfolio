@@ -27,7 +27,7 @@ export async function GET(_req: NextRequest, props: { params: Promise<{ id: stri
     return NextResponse.json({ contacts: await listContacts(createAdminClient(), v.company.fund_id, id) })
   } catch (err) {
     console.error('[company-contacts]', err)
-    return NextResponse.json({ error: 'Could not load contacts. The 20261209180000 migration may not be applied yet.' }, { status: 500 })
+    return NextResponse.json({ error: 'Could not load contacts. The 20261209220000 migration may not be applied yet.' }, { status: 500 })
   }
 }
 
