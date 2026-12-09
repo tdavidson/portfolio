@@ -560,7 +560,7 @@ const PERF = /\b(MOIC|TVPI|DPI|RVPI|IRR|multiple on invested capital|internal ra
 const NUM = /([$€£¥]\s?)?(\d[\d,]*(?:\.\d+)?)(\s?(?:%|x\b|[KMB]\b|bn\b|million\b|billion\b|thousand\b))?/gi
 const MULT: Record<string, number> = { k: 1e3, thousand: 1e3, m: 1e6, million: 1e6, b: 1e9, bn: 1e9, billion: 1e9 }
 
-interface Num { raw: string; value: number; tol: number }
+export interface Num { raw: string; value: number; tol: number; index: number; percent: boolean; multiple: boolean }
 
 /**
  * Is the bare number at `at` part of a proper name? It is when the word just before it is
@@ -576,7 +576,8 @@ function inName(text: string, at: number): boolean {
   return !!pre && !/[.!?:;]$/.test(pre)
 }
 
-function numbersIn(text: string): Num[] {
+/** Every figure in a text: amounts, percentages and multiples, with the rounding they were written to. */
+export function numbersIn(text: string): Num[] {
   const out: Num[] = []
   for (const m of Array.from(text.matchAll(NUM))) {
     const [raw, cur, digits, unitRaw] = m
@@ -591,7 +592,7 @@ function numbersIn(text: string): Num[] {
     if (!cur && !unit && (base <= 12 || (base >= 1990 && base <= 2100 && decimals === 0))) continue
     // A bare number in a name ("Fortune 500", "Inc. 5000", "Top 100") is part of the name, not a figure.
     if (!cur && !unit && inName(text, m.index ?? 0)) continue
-    out.push({ raw: raw.trim(), value: base * mult, tol: (Math.pow(10, -decimals) * mult) / 2 + 1e-9 })
+    out.push({ raw: raw.trim(), value: base * mult, tol: (Math.pow(10, -decimals) * mult) / 2 + 1e-9, index: m.index ?? 0, percent: unit === '%', multiple: unit === 'x' })
   }
   return out
 }

@@ -24,6 +24,7 @@ import type { LetterChart } from '@/lib/lp-letters/document'
 import { PullDialog } from './pull-dialog'
 import { WordDialog } from './word-dialog'
 import { ReconciliationPanel } from './reconciliation-panel'
+import { VerificationPanel } from './verification-panel'
 
 interface Letter {
   id: string
@@ -798,6 +799,7 @@ export default function LetterEditorPage() {
             {current && <SourcesCard section={current} flags={flagsBySection.get(current.id) ?? []} />}
 
             <ReconciliationPanel group={letter.portfolio_group} year={letter.period_year} quarter={letter.period_quarter} onChange={loadReview} />
+            <VerificationPanel letterId={letter.id} version={letter.updated_at} />
 
             <div className="rounded-card border p-4 space-y-2">
               <div className="flex items-center gap-2">

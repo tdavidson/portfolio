@@ -185,6 +185,8 @@ export async function updateLetter(admin: Admin, ctx: { fundId: string; visible:
       const checks = await letterChecks(admin, ctx.fundId, {
         vehicle: found.value.portfolio_group, year: found.value.period_year, quarter: found.value.period_quarter,
         figureSetId: found.value.figure_set_id ?? null,
+        // The text as it stands before this change: text written in the same call is unverified.
+        letterId: found.value.id, text: updates.full_draft !== undefined ? String(updates.full_draft ?? '') : found.value.full_draft,
       }).catch(() => null)
       const refusal = checks ? finalRefusal(checks) : null
       if (refusal) return fail(409, refusal)

@@ -196,6 +196,39 @@ export const LETTER_TOOL_MANIFEST: AgentToolMeta[] = [
     },
   },
   {
+    name: 'lp_letter_verify',
+    description:
+      "Verify an LP letter's text before it is final: every number matched to the quarter's frozen figure set (or to the " +
+      "letter's sources), every table's total row added up, the figure set re-read against the live figures, and the narrative " +
+      'checked: investors or other entities\' companies named, holdings valued off a quarter-end statement and not disclosed as ' +
+      'such, claims and market figures without a source. Checks the saved letter, or pass text to check an edited document. Each ' +
+      "run is logged. The fund's model reads the narrative when the fund has one; otherwise the sentences to judge come back as " +
+      'narrative_review: judge them against the brief and call again with narrative_findings to record the reading. In a vehicle ' +
+      'that requires the letter checks, marking final needs a passing verification of the saved text. Drafting and writing run ' +
+      'the number checks on their own and return them as verification.',
+    scope: 'read',
+    ...base,
+    inputSchema: {
+      type: 'object', required: ['letter_id'], additionalProperties: false,
+      properties: {
+        letter_id: LETTER,
+        text: { type: 'string', description: 'An edited document\'s text (a Word file or Google Doc read back), to check instead of the saved letter.' },
+        narrative_findings: {
+          type: 'array',
+          description: 'Your reading of the sentences a previous run returned in narrative_review.',
+          items: { type: 'object', required: ['sentence', 'supported'], properties: { sentence: { type: 'string' }, supported: { type: 'boolean' }, reason: { type: 'string' } } },
+        },
+      },
+    },
+  },
+  {
+    name: 'lp_letter_verification',
+    description: "The letter's latest verification: its findings, and whether it checked the text saved now.",
+    scope: 'read',
+    ...base,
+    inputSchema: { type: 'object', required: ['letter_id'], additionalProperties: false, properties: { letter_id: LETTER } },
+  },
+  {
     name: 'lp_write_letter',
     description:
       'Write an LP letter. sections replaces those sections\' text: name each by section_id (from lp_letter), or a company\'s by ' +

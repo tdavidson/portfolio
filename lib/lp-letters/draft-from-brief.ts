@@ -150,6 +150,9 @@ export interface BriefOptions {
   sources?: LetterSourceDocument[]
   /** The figure set this letter was written from (lp_letters.figure_set_id); the quarter's latest when absent. */
   figureSetId?: string | null
+  /** The stored letter and its saved text, so the checks can report its latest verification. */
+  letterId?: string | null
+  letterText?: string | null
   /**
    * Live figures only: no figure set, no checks. What a figure set is frozen from (liveBriefFigures);
    * never what a letter is written from.
@@ -201,7 +204,7 @@ export async function loadLetterBrief(
 
   // The quarter's checks, and its frozen figures while a set stands: the brief's figures are then the
   // set's, so the draft, its review and its verification all use the numbers that were reconciled.
-  const checks = await letterChecks(admin, fundId, { vehicle: p.vehicle, year: p.year, quarter: p.quarter, figureSetId: opts.figureSetId ?? null })
+  const checks = await letterChecks(admin, fundId, { vehicle: p.vehicle, year: p.year, quarter: p.quarter, figureSetId: opts.figureSetId ?? null, letterId: opts.letterId ?? null, text: opts.letterText ?? null })
     .catch(() => undefined)
   let set: Awaited<ReturnType<typeof import('@/lib/letter-reconciliation/figure-set').getFigureSet>> = null
   if (checks?.figureSet) {
@@ -259,6 +262,7 @@ export async function briefForLetter(admin: Admin, fundId: string, letter: any):
     template: letter.template_id ? await resolveTemplate(admin, fundId, letter.template_id).then(t => t.id, () => null) : null, guidance: letter.generation_prompt, partnerNotes: letter.partner_notes ?? null,
     sources: storedSources(letter.source_documents).map(d => ({ name: d.name, text: d.text })),
     figureSetId: letter.figure_set_id ?? null,
+    letterId: letter.id ?? null, letterText: letter.full_draft ?? null,
   })
 }
 
