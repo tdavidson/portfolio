@@ -28,6 +28,10 @@ Choose which entities the dashboard shows with the entity picker — your choice
 
 ![Portfolio Dashboard](public/screenshots/dashboard.png)
 
+### Company news
+
+Turn on **Company news** (Settings → Portfolio) and, once a week, each company with a website is looked up on the web for what it announced: funding, launches, customers, partnerships, leadership changes, hiring, recognition, and anything that looks like risk. Every item links to its source. News shows on the company page and in a **This week** panel on the Portfolio page, one line per company with the most important first, and the Analyst reads it too. A company can be left out from its Edit dialog, an admin can dismiss an item for everyone, and a monthly token cap keeps the spend bounded. It uses the fund's own AI provider and needs Anthropic for web search. Over MCP: `company_news`.
+
 ### Company Detail
 
 Clicking a company opens its detail page. At the top you'll see the company name, headline metrics, and badges for stage, industry, and vehicles. Admins can edit the company's name, aliases, stage, industry, founders, overview, and other details.

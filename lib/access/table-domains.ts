@@ -88,6 +88,7 @@ export const TABLE_RULES: Record<string, TableRule> = {
   engagements: { scope: 'service', note: 'Outside firms (fund admin, tax, audit, compliance) and their dates; read and written only by the admin settings API (lib/access/engagements.ts).' },
   company_contacts: { scope: 'service', note: 'People at a portfolio company and which of them get metric requests; read and written only by /api/companies/[id]/contacts and the contact tools (lib/companies/contacts.ts).' },
   email_request_messages: { scope: 'service', note: 'Provider message and thread ids of sent metric requests, so follow-ups can reply in the same thread; written and read only by lib/requests.' },
+  company_news_items: { scope: 'service', note: 'Dated news about portfolio companies with its source; written by the company-news worker, read and dismissed through /api/companies/[id]/news, /api/portfolio/news and the company_news tool, which check the company is visible (lib/companies/news.ts).' },
   company_update_backfill_jobs: { scope: 'service', note: 'Operator backfill jobs; status is served by fund-scoped API routes.' },
   company_update_backfill_items: { scope: 'service', note: 'Per-email backfill progress; worker-only.' },
   credit_facilities: { scope: 'service', note: 'A vehicle\'s subscription line or other borrowing; read and written through the LP-capital routes and agent tools (lib/accounting/credit-facility.ts).' },

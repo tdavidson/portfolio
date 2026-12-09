@@ -21,6 +21,13 @@
 - **Pack:** one ZIP with a PDF (cover, summary table, a page per holding) and each holding's round and period documents.
 - **Ask for what's missing** opens Asks with the flagged companies selected and a message that lists what each one owes. Asks now accepts `?companies=&subject=&body=`.
 - New MCP tools: `valuation_support`, `valuation_support_pack` (a one-hour link). No migration.
+### Company news
+- **Off by default.** Settings → Portfolio → Company news turns on a weekly web lookup per company, using the fund's AI provider with web search (Anthropic), with a monthly token cap (2,000,000 to start; empty for no cap). The daily tick starts the new `company-news` worker only when a fund has it on.
+- **Following a company.** A company is followed when it has a website (new field in Edit) and is not left out ("Leave out of company news"). Each is looked at no more than once a week, twelve per fund per run.
+- **What is kept.** Dated items with their source address, publisher, topic (funding, product, customers, partnership, leadership, hiring, recognition, risk, other) and importance. Items without a source, or dated outside the window, are dropped; each address is stored once per company.
+- **Where.** A News section on the company page, a "This week" panel on the Portfolio page (one line per company, most important first), and the Analyst's context. Admins can dismiss an item for everyone.
+- New MCP tool `company_news`; `update_company` takes `website` and `news_excluded`; `setup_status` / `setup_fund` show and set `companyNewsEnabled`.
+- Migration `20261209190000_company_news.sql` adds `companies.website`, `news_excluded`, `news_checked_at`, `fund_settings.company_news_enabled` and `company_news_monthly_token_cap`, and the service-role-only `company_news_items`.
 
 ### Sync wallets from a terminal
 - `npm run wallets:sync` reads wallet accounts' history from your own machine (`--fund`, `--wallet`), carrying on until each is up to date. For when the history provider's free plan refuses a host's shared IPs.

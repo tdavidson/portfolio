@@ -48,6 +48,10 @@ export interface CompanyChange {
   whyInvested?: string | null
   currentUpdate?: string | null
   notes?: string | null
+  /** Its website, followed for company news when that is on. */
+  website?: string | null
+  /** Left out of company news. */
+  newsExcluded?: boolean
   /** Page sections, as the edit dialog's switches set them. */
   metricsEnabled?: boolean
   analystEnabled?: boolean
@@ -57,18 +61,19 @@ export interface CompanyChange {
 // The profile's free-text fields: the change's key, then the column. Blank clears it.
 const TEXT_FIELDS = [
   ['stage', 'stage'], ['country', 'country'], ['overview', 'overview'], ['founders', 'founders'],
-  ['whyInvested', 'why_invested'], ['currentUpdate', 'current_update'], ['notes', 'notes'],
+  ['whyInvested', 'why_invested'], ['currentUpdate', 'current_update'], ['notes', 'notes'], ['website', 'website'],
 ] as const
 
 const LIST_FIELDS = [
   ['aliases', 'aliases'], ['tags', 'tags'], ['industry', 'industry'], ['contactEmails', 'contact_email'],
 ] as const
 
-const COMPANY_COLUMNS = 'id, name, status, holding_type, portfolio_group, aliases, tags, industry, contact_email, stage, country, founded_year, overview, founders, why_invested, current_update, notes, metrics_enabled, analyst_enabled, price_feed_enabled'
+const COMPANY_COLUMNS = 'id, name, status, holding_type, portfolio_group, aliases, tags, industry, contact_email, stage, country, founded_year, overview, founders, why_invested, current_update, notes, metrics_enabled, analyst_enabled, price_feed_enabled, website, news_excluded'
 
 // The page-section switches: the change's key, then the column.
 const SECTION_FIELDS = [
   ['metricsEnabled', 'metrics_enabled'], ['analystEnabled', 'analyst_enabled'], ['priceFeedEnabled', 'price_feed_enabled'],
+  ['newsExcluded', 'news_excluded'],
 ] as const
 
 const isEmail = (s: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s)
@@ -207,7 +212,7 @@ export function companyChangeFromInput(input: any): CompanyChange {
   for (const [k, key] of Object.entries(text)) {
     if (input?.[key] !== undefined) (change as any)[k] = input[key] === null ? null : String(input[key])
   }
-  const sections = { metricsEnabled: 'metrics_enabled', analystEnabled: 'analyst_enabled', priceFeedEnabled: 'price_feed_enabled' }
+  const sections = { metricsEnabled: 'metrics_enabled', analystEnabled: 'analyst_enabled', priceFeedEnabled: 'price_feed_enabled', newsExcluded: 'news_excluded' }
   for (const [k, key] of Object.entries(sections)) {
     const v = input?.[key]
     if (v === undefined || v === null) continue

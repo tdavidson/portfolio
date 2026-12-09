@@ -111,6 +111,12 @@ export const GATES: Gate[] = [
       || exists(admin.from('price_feeds').select('id').in('provider', ['defillama', 'coingecko']).limit(1)),
   },
   {
+    // Only funds that turned on company news; the worker itself takes only companies not looked at this week.
+    worker: 'company-news',
+    daily: true,
+    due: admin => exists(admin.from('fund_settings').select('fund_id').eq('company_news_enabled', true).limit(1)),
+  },
+  {
     // Weekly: Mondays (UTC) only, for funds that screen inbound deals.
     worker: 'deals-digest',
     daily: true,

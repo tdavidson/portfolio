@@ -121,6 +121,8 @@ export async function GET() {
     microsoftClientId: settings?.microsoft_client_id ?? '',
     microsoftTenantId: settings?.microsoft_tenant_id ?? '',
     aiSummaryPrompt: settings?.ai_summary_prompt ?? null,
+    companyNewsEnabled: !!settings?.company_news_enabled,
+    companyNewsMonthlyTokenCap: settings?.company_news_monthly_token_cap ?? null,
     outboundEmailProvider: settings?.outbound_email_provider ?? null,
     asksEmailProvider: settings?.asks_email_provider ?? null,
     approvalEmailSubject: settings?.approval_email_subject ?? null,
@@ -182,7 +184,7 @@ export async function PATCH(req: NextRequest) {
   if (!membership) return NextResponse.json({ error: 'No fund found' }, { status: 404 })
 
   const body = await req.json()
-  const { fundName, fundLogo, fundAddress, fundContactEmail, signInLogo, signInTitle, postmarkInboundAddress, claudeApiKey, claudeModel, retainResolvedReviews, unusualValueChecks, resolvedReviewsTtlDays, googleClientId, googleClientSecret, aiSummaryPrompt, displayName, outboundEmailProvider, asksEmailProvider, approvalEmailSubject, approvalEmailBody, systemEmailFromName, systemEmailFromAddress, resendApiKey, postmarkServerToken, microsoftClientId, microsoftClientSecret, microsoftTenantId, outlookSendAs, inboundEmailProvider, resendInboundDomain, resendWebhookSecret, fileStorageProvider, openaiApiKey, openaiModel, defaultAIProvider, openrouterApiKey, openrouterModel, openrouterBaseUrl, aiMode, analyticsFathomSiteId, analyticsGaMeasurementId, analyticsCustomHeadScript, currency, lotMethod, disableUserTracking, featureVisibility, dealThesis, dealScreeningPrompt, dealIntakeEnabled, dealsDefaultVehicleId, lpPortalEnabled, affinityMcpEnabled, agentApiEnabled, lpAgentEnabled, lpPortalShowIrr } = body
+  const { fundName, fundLogo, fundAddress, fundContactEmail, signInLogo, signInTitle, postmarkInboundAddress, claudeApiKey, claudeModel, retainResolvedReviews, unusualValueChecks, resolvedReviewsTtlDays, googleClientId, googleClientSecret, aiSummaryPrompt, displayName, outboundEmailProvider, asksEmailProvider, approvalEmailSubject, approvalEmailBody, systemEmailFromName, systemEmailFromAddress, resendApiKey, postmarkServerToken, microsoftClientId, microsoftClientSecret, microsoftTenantId, outlookSendAs, inboundEmailProvider, resendInboundDomain, resendWebhookSecret, fileStorageProvider, openaiApiKey, openaiModel, defaultAIProvider, openrouterApiKey, openrouterModel, openrouterBaseUrl, aiMode, analyticsFathomSiteId, analyticsGaMeasurementId, analyticsCustomHeadScript, currency, lotMethod, disableUserTracking, featureVisibility, dealThesis, dealScreeningPrompt, dealIntakeEnabled, dealsDefaultVehicleId, lpPortalEnabled, affinityMcpEnabled, agentApiEnabled, lpAgentEnabled, lpPortalShowIrr, companyNewsEnabled, companyNewsMonthlyTokenCap } = body
 
   // Update display name on fund_members (any user can do this)
   if (displayName !== undefined) {
@@ -194,7 +196,7 @@ export async function PATCH(req: NextRequest) {
     signInLogo !== undefined || signInTitle !== undefined || postmarkInboundAddress !== undefined ||
     claudeApiKey !== undefined || claudeModel !== undefined || retainResolvedReviews !== undefined || unusualValueChecks !== undefined ||
     resolvedReviewsTtlDays !== undefined || googleClientId !== undefined || googleClientSecret !== undefined ||
-    aiSummaryPrompt !== undefined || outboundEmailProvider !== undefined || asksEmailProvider !== undefined ||
+    aiSummaryPrompt !== undefined || companyNewsEnabled !== undefined || companyNewsMonthlyTokenCap !== undefined || outboundEmailProvider !== undefined || asksEmailProvider !== undefined ||
     approvalEmailSubject !== undefined || approvalEmailBody !== undefined ||
     systemEmailFromName !== undefined || systemEmailFromAddress !== undefined || resendApiKey !== undefined ||
     postmarkServerToken !== undefined || inboundEmailProvider !== undefined ||
@@ -295,6 +297,13 @@ export async function PATCH(req: NextRequest) {
 
   if (aiSummaryPrompt !== undefined) {
     settingsUpdates.ai_summary_prompt = aiSummaryPrompt?.trim() || null
+  }
+
+  if (companyNewsEnabled !== undefined) settingsUpdates.company_news_enabled = companyNewsEnabled === true
+  if (companyNewsMonthlyTokenCap !== undefined) {
+    const n = companyNewsMonthlyTokenCap === null || companyNewsMonthlyTokenCap === '' ? null : Math.round(Number(companyNewsMonthlyTokenCap))
+    if (n !== null && (!Number.isFinite(n) || n < 0)) return NextResponse.json({ error: 'The monthly token cap must be a whole number of tokens, or empty for no cap.' }, { status: 400 })
+    settingsUpdates.company_news_monthly_token_cap = n
   }
 
   // The fund's one data key (DEK), unwrapped once per request. Every secret in fund_settings is

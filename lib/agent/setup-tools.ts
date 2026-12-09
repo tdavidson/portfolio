@@ -58,6 +58,7 @@ export const SETUP_HANDLERS: Record<string, AgentToolHandler> = {
       agentAccess: !!settings?.agent_api_enabled,
       // Extracted KPIs far from the previous period go to Review beside the saved value.
       unusualValueChecks: settings?.unusual_value_checks !== false,
+      companyNewsEnabled: !!settings?.company_news_enabled,
       ai: { ...aiStatus(hasAnyAIKey(settings), settings?.ai_mode), model },
       finished: !!parseOnboardingRecord(settings?.onboarding)?.completed_at,
       team: {
@@ -124,8 +125,9 @@ export const SETUP_HANDLERS: Record<string, AgentToolHandler> = {
 
   setup_fund: async ({ admin, fundId, userId }, input) => {
     if (!userId) throw new Error('setup_fund needs a person behind the credential.')
-    const { skipSteps, unskipSteps, featureAccess, unusualValueChecks, ...rest } = (input ?? {}) as Record<string, unknown>
+    const { skipSteps, unskipSteps, featureAccess, unusualValueChecks, companyNewsEnabled, ...rest } = (input ?? {}) as Record<string, unknown>
     if (unusualValueChecks !== undefined && typeof unusualValueChecks !== 'boolean') throw new Error('unusualValueChecks must be true or false.')
+    if (companyNewsEnabled !== undefined && typeof companyNewsEnabled !== 'boolean') throw new Error('companyNewsEnabled must be true or false.')
     const wantsSkips = skipSteps !== undefined || unskipSteps !== undefined
     // Validate everything before writing anything, so a bad step key does not leave half a plan applied.
     const change = wantsSkips ? parseSkipChange({ skip: skipSteps, unskip: unskipSteps }) : null
@@ -136,7 +138,7 @@ export const SETUP_HANDLERS: Record<string, AgentToolHandler> = {
     if ('error' in plan) throw new Error(plan.error)
 
     const hasPlan = Object.keys(rest).length > 0
-    const result = hasPlan || (!wantsSkips && !access && unusualValueChecks === undefined) ? await applySetupPlan(admin, { fundId, actorId: userId }, plan) : null
+    const result = hasPlan || (!wantsSkips && !access && unusualValueChecks === undefined && companyNewsEnabled === undefined) ? await applySetupPlan(admin, { fundId, actorId: userId }, plan) : null
     let out: Record<string, unknown> = { ...(result ?? {}) }
     // After the plan, so products it turns on can be narrowed to admins in the same call.
     if (access) {
@@ -148,6 +150,11 @@ export const SETUP_HANDLERS: Record<string, AgentToolHandler> = {
       const { error } = await (admin as any).from('fund_settings').update({ unusual_value_checks: unusualValueChecks }).eq('fund_id', fundId)
       if (error) throw new Error('Could not save unusualValueChecks.')
       out = { ...out, unusualValueChecks }
+    }
+    if (typeof companyNewsEnabled === 'boolean') {
+      const { error } = await (admin as any).from('fund_settings').update({ company_news_enabled: companyNewsEnabled }).eq('fund_id', fundId)
+      if (error) throw new Error(`Company news could not be switched: ${error.message}`)
+      out = { ...out, companyNewsEnabled }
     }
     if (change) {
       const saved = await saveChecklistSkips(admin, fundId, change)

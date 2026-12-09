@@ -42,6 +42,7 @@ import { KnownReferrersSection } from './_sections/products/investment/known-ref
 import { MemoAgentSection } from './_sections/products/investment/memo-agent-section'
 import { LpConnectorRow, LpPortalIrrRow, LpPortalRow } from './_sections/products/lp/lp-portal-card'
 import { ProductGroup } from './_sections/products/product-group'
+import { CompanyNewsSection } from './_sections/products/portfolio/company-news-section'
 import { SettingsGroup } from './_sections/settings-group'
 import type { FeatureKey, FeatureVisibility } from '@/lib/types/features'
 import { AnalystToggleButton } from '@/components/analyst-button'
@@ -268,6 +269,7 @@ export default function SettingsPage() {
             </Section>
             <AiSummaryPromptSection currentPrompt={settings.aiSummaryPrompt} onSaved={load} />
             <ReviewChecksSection enabled={settings.unusualValueChecks !== false} onSaved={load} />
+            <CompanyNewsSection enabled={!!settings.companyNewsEnabled} cap={settings.companyNewsMonthlyTokenCap ?? null} isAdmin={settings.isAdmin} onSaved={load} />
             <DashboardEntitiesSection />
           </ProductGroup>
 
