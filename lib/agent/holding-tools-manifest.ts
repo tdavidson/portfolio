@@ -170,6 +170,29 @@ export const HOLDING_TOOL_MANIFEST: AgentToolMeta[] = [
     },
   },
   {
+    name: 'convert_to_basis_reclass',
+    description:
+      'Fix a cost reduction that was read as an exit. Given a posted journal entry that credits one holding\'s investment cost ' +
+      'account against non-cash accounts only (no cash, no realized gain, no escrow, no other holding), such as an ' +
+      'accountant\'s reclass of an earlier gain to return of capital (Dr Retained earnings / Cr Investment), set the proceeds ' +
+      'of the one proceeds row adopted from it to zero and keep its basis exited. The amount stops counting as money received; ' +
+      'the journal entry and the trial balance are not changed. Refused for any other shape, an entry already converted, a ' +
+      'closed period, or a row the fund register or a conversion points at. dry_run: true describes the change without making it.',
+    scope: 'write',
+    domain: 'portfolio',
+    accessFeature: 'investments',
+    inputSchema: {
+      type: 'object',
+      required: ['entry_id'],
+      properties: {
+        entry_id: { type: 'string', description: 'The journal entry id (list_journal or query_ledger give it).' },
+        vehicle: { type: 'string', description: 'The entry\'s entity (its name). Optional; needed only by a member scoped to some entities.' },
+        dry_run: { type: 'boolean', description: 'Describe the change without making it.' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'set_fund_terms',
     description:
       'Set a fund holding\'s terms on one entity: the commitment (which unfunded is derived from), and optionally the commitment ' +

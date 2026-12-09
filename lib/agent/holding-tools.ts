@@ -11,6 +11,7 @@ import { resolveHoldingVehicle } from '@/lib/portfolio/fof-register'
 import { convertNoticeToRefund, noticeChangesFrom, recalculateFundDistributions, recordFundNotice, setFundTerms, TERM_FIELDS, updateFundNotice } from '@/lib/portfolio/fund-register-write'
 import { moveInvestmentTransaction } from '@/lib/portfolio/transaction-edit'
 import { convertToCostTransfer, recordCostTransfer } from '@/lib/portfolio/cost-transfer'
+import { convertToBasisReclass } from '@/lib/portfolio/basis-reclass'
 import { unwrap } from '@/lib/service-outcome'
 import { canSeeVehicle } from '@/lib/access/scope'
 import { describeFundRegister, loadFundRegister } from '@/lib/portfolio/fund-register-read'
@@ -78,6 +79,12 @@ export const HOLDING_HANDLERS: Record<string, AgentToolHandler> = {
   convert_to_cost_transfer: async (ctx: AgentToolContext, input: any) => {
     const vehicleNames = (await entityScopeFor(ctx.admin, ctx.access)).writableNames
     return unwrap(await convertToCostTransfer(ctx.admin, { fundId: ctx.fundId, userId: ctx.userId ?? null, vehicleNames },
+      String(input?.entry_id ?? ''), { dryRun: input?.dry_run === true }))
+  },
+
+  convert_to_basis_reclass: async (ctx: AgentToolContext, input: any) => {
+    const vehicleNames = (await entityScopeFor(ctx.admin, ctx.access)).writableNames
+    return unwrap(await convertToBasisReclass(ctx.admin, { fundId: ctx.fundId, userId: ctx.userId ?? null, vehicleNames },
       String(input?.entry_id ?? ''), { dryRun: input?.dry_run === true }))
   },
 

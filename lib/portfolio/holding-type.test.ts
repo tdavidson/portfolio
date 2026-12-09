@@ -65,6 +65,7 @@ const ALLOWLIST = new Map<string, string>([
   // Intentionally all holdings.
   ['lib/accounting/retract-adopted.ts', "by-id lookup of an adopted entry's owners; fund and crypto holdings carry transactions too"],
   ['lib/portfolio/cost-transfer.ts', 'by-id name lookup of the two holdings in a cost transfer; cost moves between holdings of any kind'],
+  ['lib/portfolio/basis-reclass.ts', 'by-id name lookup of the one holding a basis reclass converts; it applies to holdings of any kind'],
   ['lib/accounting/escrow-exit-review.ts', 'by-id name lookup for exits with escrow; an exit from a fund or crypto holding is reviewed the same way'],
   ['lib/vehicles.ts', 'vehicle rollups cover every holding a vehicle owns, funds included'],
   ['lib/crypto-wallets/posting.ts', 'by-id name lookup of the holdings tokens map to; a token can belong to a company holding as well as a crypto one'],

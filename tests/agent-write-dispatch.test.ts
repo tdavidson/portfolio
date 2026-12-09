@@ -497,6 +497,7 @@ describe('the same access rules as the web', () => {
     ['move_investment', 'api/companies/[id]/investments/[txnId]'],
     ['transfer_cost', 'api/portfolio/cost-transfers'],
     ['convert_to_cost_transfer', 'api/portfolio/cost-transfers'],
+    ['convert_to_basis_reclass', 'api/portfolio/cost-transfers'],
     ['set_fund_terms', 'api/portfolio/fund-holdings/[id]'],
     ['record_fund_notice', 'api/portfolio/fund-holdings/[id]/events'],
     ['update_fund_notice', 'api/portfolio/fund-holdings/[id]/events/[eventId]'],
