@@ -31,6 +31,7 @@ export const HIDDEN_IN_DEMO: Record<string, string> = {
   '/lps/reconciliation': 'the reconciliation status checks each vehicle\'s administrator; the demo fund has none',
   '/wallets': 'wallet accounts read live chain history; the demo dataset has no wallets to show',
   '/settings/checklists': 'checklist templates are edited by a member who can work an area; the demo viewer is read-only',
+  '/valuation-support': 'the support pack is built live from a fund\'s marks and update files; the demo dataset is not recorded for it',
 }
 
 const TEMPLATES: Record<string, string> = {
