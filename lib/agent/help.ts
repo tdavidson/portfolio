@@ -99,7 +99,7 @@ export function helpTopic(raw: unknown): HelpTopic {
 /** Per area, the tools worth naming to the assistant; the rest it finds with search_tools. */
 const AREA_TOOLS: Partial<Record<HelpTopic, string>> = {
   portfolio: 'portfolio_summary and query_portfolio (whose positions carry each holding\'s last mark date, source and age) answer ' +
-    'what is held and its value; mark_status says which holdings have current marks and which are stale; fund_register reads a fund ' +
+    'what is held and its value; mark_status says which holdings have current marks and which are stale; valuation_support says what stands behind each mark at a period end (figures, round documents, flags) and valuation_support_pack hands it over as a PDF plus files; fund_register reads a fund ' +
     'holding\'s terms, notices and NAV statements with the mark each booked; list_company_documents and read_company_document find ' +
     'and read a holding\'s files and update attachments. Other read tools: search_tools finds them by keyword.',
 }

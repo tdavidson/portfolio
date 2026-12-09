@@ -1,3 +1,5 @@
+import { loadValuationSupport } from '@/lib/portfolio/valuation-support'
+import { buildValuationPackForFund } from '@/lib/portfolio/valuation-support-pack'
 import { NextRequest, NextResponse } from 'next/server'
 import { feeInvoiceDocument } from '@/lib/accounting/fee-invoice-pdf'
 import { partnershipInvoiceDocument } from '@/lib/accounting/partnership-invoice-pdf'
@@ -343,6 +345,20 @@ async function fundDocument(admin: ReturnType<typeof createAdminClient>, claims:
           vehicle: a.vehicle, planId: a.plan ?? undefined, versionId: a.version ?? undefined,
           view: (a.view as 'actual' | 'plan' | 'combined' | null) ?? undefined, start: a.start, end: a.end, interval,
         })
+        break
+      }
+      // /api/portfolio/valuation-support/pack — portfolio (investments); the loader scopes every
+      // holding and transaction to the member's entities, and refuses an entity they cannot see.
+      case 'valuation_support': {
+        if (!hasAccess(access, 'portfolio', 'read', 'investments')) return notFound()
+        const periodEnd = a.period_end && /^\d{4}-\d{2}-\d{2}$/.test(a.period_end) ? a.period_end : null
+        if (!periodEnd) return notFound()
+        const support = await loadValuationSupport(
+          { admin, fundId, portfolioGroup: '', userId: claims.userId, access },
+          { vehicle: a.vehicle ?? null, periodEnd },
+        )
+        const pack = await buildValuationPackForFund(admin, fundId, support)
+        doc = { body: pack.body, fileName: pack.fileName, contentType: 'application/zip' }
         break
       }
       // /api/accounting/fee-periods/invoice — accounting, and the vehicle's entity.

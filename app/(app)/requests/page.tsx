@@ -161,6 +161,14 @@ export default function RequestsPage() {
       }
     }
 
+    // Opened from another page with an ask in mind (Valuation support's "Ask for what's missing"):
+    // ?companies=<ids>&subject=&body= preselect the companies and fill the message.
+    const qs = new URLSearchParams(window.location.search)
+    const preselect = (qs.get('companies') ?? '').split(',').map(s => s.trim()).filter(Boolean)
+    if (preselect.length) setSelected(new Set(preselect))
+    if (qs.get('subject')) setSubject(qs.get('subject')!)
+    if (qs.get('body')) setBodyText(qs.get('body')!)
+
     if (responsesRes.ok) {
       const data = await responsesRes.json()
       setTrackerQuarters(data.quarters ?? [])

@@ -102,6 +102,12 @@ Two charts sit above the tables and follow the same filters. **Fair value and co
 
 ![Investments](public/screenshots/investments.png)
 
+### Valuation support
+
+Portfolio → Valuation support gathers what stands behind each mark at a period end, for an auditor or your own review. Pick an entity and a period end: each holding shows its cost and fair value, the last mark and its basis, any mark changes in the period, the latest figures the company reported (with a link to the email they came from), a fund holding's latest NAV statement, and the round documents on file. Holdings are flagged when nothing reported is dated within six months, when the last mark is older than the period, when a manual mark change has no note or document behind it, or when no round document is on file.
+
+**Download pack** gives a ZIP with a PDF (a cover, the summary table and a page per holding) and the holdings' documents. **Ask for what's missing** opens Asks with the flagged companies selected and a message listing what each one needs to send. Over MCP: `valuation_support` and `valuation_support_pack`.
+
 ### Wallets
 
 Token positions are kept per wallet, like bank accounts. Each entity can have any number of wallet accounts: on-chain addresses (any EVM chain, Solana or Bitcoin) and exchange accounts. Each wallet keeps a ledger of every token movement in or out. History is read from Zerion for EVM and Solana (an API key an admin saves on the page), from a public explorer for Bitcoin, from Gemini through a read-only API key, and from a CSV for other exchanges and anything else. With daily sync on, new movements arrive each day.
