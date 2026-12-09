@@ -20,6 +20,7 @@ import { HoldingK1Income } from './holding-k1-income'
 import { holdingPanels, holdingSections } from './holding-panels'
 import { HoldingPriceFeed } from './holding-price-feed'
 import { HoldingWallets } from './holding-wallets'
+import { CompanyContacts } from './company-contacts'
 import type { CompanyPageData, LastMark } from './load'
 
 const CompanyDocuments = lazy(() => import('./company-documents').then(module => ({ default: module.CompanyDocuments })))
@@ -249,7 +250,7 @@ export function CompanyPageView({
             </DeferredPanel>
           )}
 
-          {panels.companyProfile && (company.founders || (company.contact_email && company.contact_email.length > 0) || company.overview || company.why_invested || company.current_update) && (
+          {panels.companyProfile && (isAdmin || company.founders || (company.contact_email && company.contact_email.length > 0) || company.overview || company.why_invested || company.current_update) && (
             <div className="mt-6 space-y-3">
               {company.founders && (
                 <div>
@@ -258,20 +259,7 @@ export function CompanyPageView({
                 </div>
               )}
 
-              {company.contact_email && company.contact_email.length > 0 && (
-                <div>
-                  <h3 className="text-base font-medium text-muted-foreground mb-1">Contact{company.contact_email.length > 1 ? 's' : ''}</h3>
-                  <div className="flex flex-wrap gap-x-4 gap-y-1">
-                    {company.contact_email.map((email) => (
-                      <p key={email} className="text-sm">
-                        <a href={`mailto:${email}`} className="hover:underline">
-                          {email}
-                        </a>
-                      </p>
-                    ))}
-                  </div>
-                </div>
-              )}
+              <CompanyContacts companyId={company.id} fallbackEmails={company.contact_email ?? []} canEdit={isAdmin} />
 
               {company.overview && (
                 <div>

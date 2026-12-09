@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Company contacts and smarter metric requests
+- **Company contacts.** A company's contacts are now people (name, email, title, primary, gets metric requests), edited on the company page or pasted in bulk. The existing contact email list is kept in step both ways, so matching and sending work as before.
+- **Missing-only follow-ups.** New `{{missingMetrics}}` placeholder; follow-ups can also chase companies that reported only part of the period's metrics (off by default).
+- **Reply in thread.** Follow-ups can reply to the original ask (Message-ID, In-Reply-To and References, plus the Gmail thread id), off by default.
+- **Completeness grid** on Asks: company by metric for a quarter, with a shortcut to ask only the companies with gaps.
+- New MCP tools: `company_contacts`, `company_contacts_save`, `metric_completeness`.
+- Migration `20261209180000_company_contacts_and_request_threads.sql` adds the service-role-only `company_contacts` and `email_request_messages`, the triggers that keep `companies.contact_email` in step, and a backfill from existing emails.
+
 ### Sync wallets from a terminal
 - `npm run wallets:sync` reads wallet accounts' history from your own machine (`--fund`, `--wallet`), carrying on until each is up to date. For when the history provider's free plan refuses a host's shared IPs.
 

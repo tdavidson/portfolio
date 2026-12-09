@@ -68,3 +68,24 @@ describe('renderFollowup', () => {
     expect(r.html).toBe('Hi Acme,<br>\nDue December 15, 2026. &lt;3<br>\nExample Fund I {{unknown}}')
   })
 })
+
+describe('missing metrics and the new switches', () => {
+  it('fills {{missingMetrics}} as a list', () => {
+    const r = renderFollowup({ subject: 's', body: 'Still to come: {{missingMetrics}}.' }, {
+      company: 'Acme', period: 'Q3 2026', dueDate: null, fund: 'Example Fund I', missingMetrics: ['Revenue', 'Cash', 'Burn'],
+    })
+    expect(r.text).toBe('Still to come: Revenue, Cash and Burn.')
+  })
+
+  it('falls back to a general phrase with nothing listed', () => {
+    const r = renderFollowup({ subject: 's', body: '{{missingMetrics}}' }, { company: 'Acme', period: 'Q3', dueDate: null, fund: 'F' })
+    expect(r.text).toBe('the materials requested')
+  })
+
+  it('defaults chasePartial and replyInThread off and checks them', () => {
+    expect(normalizeFollowupSettings({})).toMatchObject({ chasePartial: false, replyInThread: false })
+    const ok = parseFollowupUpdate({ chasePartial: true, replyInThread: true }, DEFAULT_FOLLOWUP, noBadAddresses)
+    expect(ok).toMatchObject({ value: { chasePartial: true, replyInThread: true } })
+    expect(parseFollowupUpdate({ chasePartial: 'yes' }, DEFAULT_FOLLOWUP, noBadAddresses)).toHaveProperty('error')
+  })
+})

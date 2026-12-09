@@ -15,6 +15,7 @@ import { lastEndedQuarter } from '@/lib/requests/response-status'
 import { isoDate } from '@/lib/reminders/dates'
 import { sendsFromMailbox } from '@/lib/email-providers-shared'
 import { FollowupsCard } from './followups-card'
+import { CompletenessGrid } from './completeness-grid'
 
 interface Company {
   id: string
@@ -334,6 +335,7 @@ export default function RequestsPage() {
           {trackerQuarters.length > 0 && (
             <ResponseTracker quarters={trackerQuarters} data={trackerData} onStatusChange={handleResponseStatusChange} />
           )}
+          <CompletenessGrid periods={periodOptions} />
           <div className="rounded-card border border-dashed p-12 text-center space-y-2">
             <p className="text-muted-foreground">
               Administrators can configure and send quarterly reporting request emails to portfolio companies from this page.
@@ -373,7 +375,16 @@ export default function RequestsPage() {
         <ResponseTracker quarters={trackerQuarters} data={trackerData} onStatusChange={handleResponseStatusChange} />
       )}
 
-      <h2 className="text-lg font-semibold tracking-tight">Create an Ask</h2>
+      <CompletenessGrid
+        periods={periodOptions}
+        onRequest={ids => {
+          const known = new Set(companies.map(c => c.id))
+          setSelected(new Set(ids.filter(id => known.has(id))))
+          document.getElementById('create-ask')?.scrollIntoView({ behavior: 'smooth' })
+        }}
+      />
+
+      <h2 id="create-ask" className="text-lg font-semibold tracking-tight">Create an Ask</h2>
 
       {!hasEmailProvider && (
         <div className="rounded-card border border-dashed p-4 text-center space-y-1">
