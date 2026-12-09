@@ -36,7 +36,10 @@ export async function sendEmail(
   cc?: string,
   bcc?: string,
   attachments?: GmailAttachment[],
+  threading: { headers?: Record<string, string>; threadId?: string } = {},
 ): Promise<{ id: string; threadId: string }> {
+  const extra = Object.entries(threading.headers ?? {}).map(([k, v]) => `${k}: ${v.replace(/[\r\n]+/g, ' ')}`)
+  const sendBody = (raw: string) => JSON.stringify(threading.threadId ? { raw, threadId: threading.threadId } : { raw })
   // Send as plain text (Content-Type: text/plain) so Gmail applies its own
   // formatting — line breaks, link detection, etc.  We strip any HTML tags
   // that might have snuck in, keeping the raw text the user typed.
@@ -57,6 +60,7 @@ export async function sendEmail(
     if (bcc?.trim()) head.push(`Bcc: ${encodeAddressList(bcc)}`)
     head.push(
       `Subject: ${encodeMimeHeader(subject)}`,
+      ...extra,
       `MIME-Version: 1.0`,
       `Content-Type: multipart/mixed; boundary="${boundary}"`,
     )
@@ -82,7 +86,7 @@ export async function sendEmail(
     const resMixed = await fetch(`${GMAIL_API}/messages/send`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ raw: encodedMixed }),
+      body: sendBody(encodedMixed),
     })
     if (!resMixed.ok) {
       const text = await resMixed.text()
@@ -98,6 +102,7 @@ export async function sendEmail(
   if (bcc?.trim()) headers.push(`Bcc: ${encodeAddressList(bcc)}`)
   headers.push(
     `Subject: ${encodeMimeHeader(subject)}`,
+    ...extra,
     `MIME-Version: 1.0`,
     `Content-Type: text/plain; charset="UTF-8"`,
   )
@@ -116,7 +121,7 @@ export async function sendEmail(
       Authorization: `Bearer ${accessToken}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ raw: encodedMessage }),
+    body: sendBody(encodedMessage),
   })
 
   if (!res.ok) {

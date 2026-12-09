@@ -313,6 +313,12 @@ Asks lets you send reporting request emails to portfolio companies. Compose a me
 
 **Follow-ups, if you want them.** Turn on follow-up emails and the companies that haven't responded get a reminder on the schedule you set: so many days before the due date, on the day, and every so often after it, up to a limit. You write the subject and the text, with placeholders for the company, period, due date and fund. A company that reports stops getting them. You can also send a follow-up by hand after reviewing each email, and send yourself a test first.
 
+**Missing metrics only.** A follow-up can list the metrics a company still owes for the period (`{{missingMetrics}}`), and can also go to companies that reported some metrics but not all. With *Reply in the same thread*, a follow-up answers the original ask, so it lands under it in the company's inbox (best effort: Outlook threads by subject).
+
+**Completeness grid.** Asks shows each company against each metric for a quarter: received, waiting in review, or missing, with a count per company. Pick the companies with gaps and start an ask for just them.
+
+**Company contacts.** Each company keeps a list of people (name, email, title), with one primary and a switch for who gets metric requests. Requests and follow-ups go to the reporting contacts; replies from any listed contact are matched to the company. Paste a list to add several at once. Over MCP: `company_contacts`, `company_contacts_save`, `metric_completeness`.
+
 The email composer supports a customizable subject and body, plus optional CC and BCC lists (comma-separated) that are copied on every email in the send. Each request is logged with its recipient list, the CC/BCC used, send timestamp, and delivery results. When companies reply to your ask email with their report, those replies flow into the Inbound pipeline automatically.
 
 ![Asks](public/screenshots/asks.png)

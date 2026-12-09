@@ -18,6 +18,7 @@ interface CompanyRow {
   emails: string[]
   status: 'yes' | 'no' | 'na' | 'waived'
   outstanding: boolean
+  missingMetrics?: string[]
   sent: { step: string; sentAt: string; error: string | null }[]
   dueNow: FollowupStep[]
   next: FollowupStep | null
@@ -129,6 +130,8 @@ export function FollowupsCard({ hasEmailProvider }: { hasEmailProvider: boolean 
       maxOverdue: draft.maxOverdue,
       cc: draft.cc ?? '',
       bcc: draft.bcc ?? '',
+      chasePartial: draft.chasePartial,
+      replyInThread: draft.replyInThread,
       ...(state.request && dueDate !== (state.request.dueDate ?? '') ? { dueDate } : {}),
     })
     setSaving(false)
@@ -198,8 +201,26 @@ export function FollowupsCard({ hasEmailProvider }: { hasEmailProvider: boolean 
         <Label>Email text</Label>
         <textarea className={textareaClass} rows={9} value={draft.body} onChange={e => setDraft({ ...draft, body: e.target.value })} />
         <p className="text-xs text-muted-foreground mt-1">
-          Plain text. Placeholders: {'{{company}}'}, {'{{period}}'}, {'{{dueDate}}'}, {'{{fund}}'}.
+          Plain text. Placeholders: {'{{company}}'}, {'{{period}}'}, {'{{dueDate}}'}, {'{{fund}}'}, and {'{{missingMetrics}}'} for the
+          metrics the company has not sent yet for the period.
         </p>
+      </div>
+
+      <div className="space-y-2">
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="rounded border-input mt-0.5" checked={draft.chasePartial} onChange={e => setDraft({ ...draft, chasePartial: e.target.checked })} />
+          <span>
+            Also follow up with companies that sent some metrics but not all
+            <span className="block text-xs text-muted-foreground">Otherwise only companies that have sent nothing for the period get follow-ups.</span>
+          </span>
+        </label>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="rounded border-input mt-0.5" checked={draft.replyInThread} onChange={e => setDraft({ ...draft, replyInThread: e.target.checked })} />
+          <span>
+            Send follow-ups as replies to the request email
+            <span className="block text-xs text-muted-foreground">&quot;Re:&quot; the request&apos;s subject, in the same conversation, instead of the subject above.</span>
+          </span>
+        </label>
       </div>
 
       <div className="space-y-2">
@@ -271,6 +292,9 @@ export function FollowupsCard({ hasEmailProvider }: { hasEmailProvider: boolean 
                     <span className="text-sm font-medium">{c.name}</span>
                     <span className="text-xs text-muted-foreground">{c.emails.length ? STATUS_LABEL[c.status] : 'No contact email'}</span>
                   </div>
+                  {c.outstanding && (c.missingMetrics?.length ?? 0) > 0 && (
+                    <p className="text-xs text-muted-foreground">Missing: {c.missingMetrics!.join(', ')}</p>
+                  )}
                   {c.sent.length > 0 && (
                     <p className="text-xs text-muted-foreground">
                       Sent: {c.sent.map(x => `${shortDate(x.sentAt)} (${stepLabel(x.step)}${x.error ? ', failed' : ''})`).join('; ')}

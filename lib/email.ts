@@ -15,6 +15,32 @@ export interface EmailParams {
   cc?: string
   bcc?: string
   attachments?: EmailAttachment[]
+  /**
+   * Threading, best effort. `messageId` sets this email's Message-ID (Resend, Postmark, Gmail);
+   * `inReplyTo` and `references` make it a reply to an earlier one; `threadId` keeps it in the
+   * sender's Gmail thread. Outlook sends through Graph, which takes none of these, so there a reply
+   * threads by its "Re:" subject only.
+   */
+  messageId?: string
+  inReplyTo?: string
+  references?: string
+  threadId?: string
+}
+
+/** A Message-ID for an email the app sends, on the sending address's domain when there is one. */
+export function newMessageId(from?: string | null): string {
+  const domain = (from?.match(/@([A-Za-z0-9.-]+)>?\s*$/)?.[1] ?? 'portfolio.invalid').toLowerCase()
+  return `<${crypto.randomUUID()}@${domain}>`
+}
+
+/** Header-safe threading headers for a provider that takes custom headers. */
+export function threadingHeaders(params: Pick<EmailParams, 'messageId' | 'inReplyTo' | 'references'>): Record<string, string> {
+  const clean = (v: string) => v.replace(/[\r\n]+/g, ' ').trim()
+  const out: Record<string, string> = {}
+  if (params.messageId) out['Message-ID'] = clean(params.messageId)
+  if (params.inReplyTo) out['In-Reply-To'] = clean(params.inReplyTo)
+  if (params.references) out['References'] = clean(params.references)
+  return out
 }
 
 import type { OutboundProvider } from '@/lib/email-providers-shared'
@@ -40,6 +66,7 @@ async function sendViaResend(apiKey: string, params: EmailParams) {
     subject: params.subject,
     html: params.html,
     attachments: params.attachments?.map(a => ({ filename: a.filename, content: a.content })),
+    ...(Object.keys(threadingHeaders(params)).length ? { headers: threadingHeaders(params) } : {}),
   })
   // The Resend SDK reports failures as { data: null, error } rather than throwing.
   if (result.error) throw new Error(result.error.message)
@@ -62,6 +89,9 @@ async function sendViaPostmark(serverToken: string, params: EmailParams) {
       ContentType: a.contentType,
       ContentID: null as unknown as string,
     })),
+    ...(Object.keys(threadingHeaders(params)).length
+      ? { Headers: Object.entries(threadingHeaders(params)).map(([Name, Value]) => ({ Name, Value })) }
+      : {}),
   })
   // Non-2xx responses reject (axios); a resolved response still carries ErrorCode, 0 on success.
   if (result.ErrorCode) throw new Error(result.Message || `Postmark error ${result.ErrorCode}`)
@@ -95,8 +125,11 @@ async function sendViaGmail(admin: SupabaseClient, fundId: string, params: Email
   }
   const accessToken = await getAccessToken(refreshToken, creds.clientId, creds.clientSecret)
 
-  const result = await sendEmail(accessToken, params.to, params.subject, params.html, params.cc, params.bcc, params.attachments)
-  return { id: result.id }
+  const result = await sendEmail(accessToken, params.to, params.subject, params.html, params.cc, params.bcc, params.attachments, {
+    headers: threadingHeaders(params),
+    threadId: params.threadId,
+  })
+  return { id: result.id, threadId: result.threadId }
 }
 
 async function sendViaOutlook(admin: SupabaseClient, fundId: string, params: EmailParams) {
@@ -169,9 +202,9 @@ export function parseAddressList(
  * Send a single email using the given outbound config.
  * Throws on failure — callers decide how to handle errors.
  */
-export async function sendOutboundEmail(config: OutboundConfig, params: EmailParams): Promise<{ id?: string }> {
+export async function sendOutboundEmail(config: OutboundConfig, params: EmailParams): Promise<{ id?: string; threadId?: string }> {
   console.log(`[outbound-email] Sending via ${config.provider} to=${params.to} subject="${params.subject}"`)
-  let result: { id?: string }
+  let result: { id?: string; threadId?: string }
 
   if (config.provider === 'resend') {
     if (!config.apiKey) throw new Error('Resend API key not configured')

@@ -339,6 +339,7 @@ export const ROUTE_DOMAINS: Record<string, RouteAccess> = {
   // ── Portfolio ─────────────────────────────────────────────────────────────
   'api/companies': { domain: 'portfolio' },
   'api/companies/[id]': { domain: 'portfolio' },
+  'api/companies/[id]/contacts': { domain: 'portfolio' },
   'api/companies/[id]/default-metrics': { domain: 'portfolio' },
   'api/companies/[id]/default-metrics/[defaultId]': { domain: 'portfolio' },
   'api/companies/[id]/documents': { domain: 'portfolio' },
@@ -443,6 +444,7 @@ export const ROUTE_DOMAINS: Record<string, RouteAccess> = {
   'api/requests/responses': { domain: 'portfolio', feature: 'asks' },
   'api/requests/send': { domain: 'portfolio', feature: 'asks' },
   'api/requests/followups': { domain: 'portfolio', feature: 'asks' },
+  'api/requests/completeness': { domain: 'portfolio', feature: 'asks' },
   'api/requests/followups/send': { domain: 'portfolio', feature: 'asks' },
   'api/review': { domain: 'portfolio' },
   'api/review/[id]/resolve': { domain: 'portfolio' },

@@ -33,6 +33,8 @@ export interface FollowupCompany {
   emails: string[]
   status: ResponseStatus
   outstanding: boolean
+  /** Active metrics with no value for the request's quarter, by name. */
+  missingMetrics: string[]
   sent: { step: string; sentAt: string; error: string | null }[]
   /** Due today (or missed) and not sent yet: the next automatic run sends one email for these. */
   dueNow: FollowupStep[]
@@ -91,20 +93,34 @@ export async function loadFollowupState(admin: Db, fundId: string, opts: { today
   }
   const schedule = request.dueDate ? followupSchedule(settings, request.dueDate, request.sentAt ? request.sentAt.slice(0, 10) : null) : []
 
-  const [companiesRes, metricsRes, overridesRes, sendsRes] = await Promise.all([
+  const [companiesRes, metricsRes, overridesRes, sendsRes, defsRes] = await Promise.all([
     db.from('companies').select('id, name, contact_email')
       .eq('fund_id', fundId).eq('holding_type', 'company').eq('status', 'active').order('name'),
-    db.from('metric_values').select('company_id, period_quarter, period_month')
+    db.from('metric_values').select('company_id, metric_id, period_quarter, period_month')
       .eq('fund_id', fundId).eq('period_year', request.year).limit(20000),
     db.from('ask_response_overrides').select('company_id, status')
       .eq('fund_id', fundId).eq('year', request.year).eq('quarter', request.quarter),
     db.from('company_followup_sends').select('company_id, step_key, sent_at, error')
       .eq('fund_id', fundId).eq('year', request.year).eq('quarter', request.quarter).order('sent_at'),
+    db.from('metrics').select('id, company_id, name, display_order, is_active').eq('fund_id', fundId).order('display_order'),
   ])
   const companies = (check<any[]>('companies', companiesRes) ?? [])
   const reported = new Set<string>()
+  const reportedMetrics = new Set<string>()
   for (const mv of (check<any[]>('metric_values', metricsRes) ?? [])) {
-    if (metricQuarter(mv) === request.quarter) reported.add(mv.company_id)
+    if (metricQuarter(mv) === request.quarter) {
+      reported.add(mv.company_id)
+      if (mv.metric_id) reportedMetrics.add(mv.metric_id)
+    }
+  }
+  // A failed read of the definitions (an older install) leaves every list empty: the placeholder
+  // then reads "the materials requested" and partial reporters are not chased.
+  const missingByCompany = new Map<string, string[]>()
+  for (const m of (defsRes?.error ? [] : (defsRes?.data ?? [])) as { id: string; company_id: string; name: string; is_active: boolean | null }[]) {
+    if (m.is_active === false || reportedMetrics.has(m.id)) continue
+    const list = missingByCompany.get(m.company_id) ?? []
+    list.push(m.name)
+    missingByCompany.set(m.company_id, list)
   }
   const overrides = new Map<string, string>()
   for (const o of (check<any[]>('ask_response_overrides', overridesRes) ?? [])) overrides.set(o.company_id, o.status)
@@ -125,13 +141,17 @@ export async function loadFollowupState(admin: Db, fundId: string, opts: { today
       const sent = sends.get(c.id) ?? []
       // A failed send is not "sent": the next run tries that step again.
       const sentKeys = new Set(sent.filter(x => !x.error).map(x => x.step))
-      const outstanding = isOutstanding(status) && emails.length > 0
+      const missingMetrics = missingByCompany.get(c.id) ?? []
+      // Partly reported (some values, no override from the team) counts when the fund chases it.
+      const partial = settings.chasePartial && status === 'yes' && !overrides.has(c.id) && missingMetrics.length > 0
+      const outstanding = (isOutstanding(status) || partial) && emails.length > 0
       return {
         id: c.id,
         name: c.name,
         emails,
         status,
         outstanding,
+        missingMetrics,
         sent,
         dueNow: outstanding ? stepsToSend(schedule, today, sentKeys) : [],
         next: outstanding ? nextStep(schedule, today, sentKeys) : null,
@@ -219,8 +239,12 @@ export function previewFollowups(state: FollowupState, mode: SendMode): Followup
     provider: state.provider,
     from: fromLabel(state.provider),
     emails: pick(state, mode).map(({ company }) => {
-      const r = renderFollowup(state.settings, { company: company.name, period: state.request?.period ?? '', dueDate: state.request?.dueDate ?? null, fund: state.fundName })
-      return { companyId: company.id, company: company.name, to: company.emails.join(', '), cc: state.settings.cc, bcc: state.settings.bcc, subject: r.subject, text: r.text }
+      const r = renderFollowup(state.settings, { company: company.name, period: state.request?.period ?? '', dueDate: state.request?.dueDate ?? null, fund: state.fundName, missingMetrics: company.missingMetrics })
+      return {
+        companyId: company.id, company: company.name, to: company.emails.join(', '), cc: state.settings.cc, bcc: state.settings.bcc,
+        subject: state.settings.replyInThread && state.request?.subject ? replySubject(state.request.subject) : r.subject,
+        text: r.text,
+      }
     }),
   }
 }
@@ -244,7 +268,8 @@ export async function sendFollowups(
 
   const settings = opts.settingsOverride ? { ...state.settings, ...opts.settingsOverride } : state.settings
   const targets = pick(state, mode)
-  const vars = (name: string) => ({ company: name, period: state.request!.period, dueDate: state.request!.dueDate, fund: state.fundName })
+  const vars = (name: string, missingMetrics?: string[]) => ({ company: name, period: state.request!.period, dueDate: state.request!.dueDate, fund: state.fundName, missingMetrics })
+  const threads = settings.replyInThread ? await requestThreads(admin, fundId, state.request.year, state.request.quarter) : new Map<string, RequestThread>()
 
   if (opts.test) {
     const sample = targets[0]?.company.name ?? state.companies[0]?.name ?? 'Acme'
@@ -262,11 +287,19 @@ export async function sendFollowups(
   const db = admin as any
   for (const { company, steps } of targets) {
     const to = company.emails.join(', ')
-    const r = renderFollowup(settings, vars(company.name))
+    const r = renderFollowup(settings, vars(company.name, company.missingMetrics))
     const keys = mode.kind === 'scheduled' ? steps.map(s => s.key) : [`manual:${new Date().toISOString()}`]
+    const thread = threads.get(company.id)
     let error: string | null = null
     try {
-      await sendOutboundEmail(config, { to, subject: r.subject, html: r.html, cc: settings.cc ?? undefined, bcc: settings.bcc ?? undefined })
+      await sendOutboundEmail(config, {
+        to, subject: thread ? replySubject(thread.subject) : r.subject, html: r.html, cc: settings.cc ?? undefined, bcc: settings.bcc ?? undefined,
+        ...(thread ? {
+          inReplyTo: thread.rfcMessageId ?? undefined,
+          references: thread.rfcMessageId ?? undefined,
+          threadId: config.provider === thread.provider ? thread.threadId ?? undefined : undefined,
+        } : {}),
+      })
     } catch (err) {
       error = err instanceof Error ? err.message : 'send failed'
     }
@@ -289,4 +322,30 @@ export async function sendFollowups(
     results.push({ company: company.name, to, ok: !error, ...(error ? { error } : {}), steps: keys })
   }
   return { sent: results.filter(r => r.ok).length, failed: results.filter(r => !r.ok).length, results }
+}
+
+/** "Re: <subject>", without stacking a second "Re:". */
+export function replySubject(subject: string): string {
+  const s = subject.replace(/[\r\n]+/g, ' ').trim()
+  return /^re:/i.test(s) ? s : `Re: ${s}`
+}
+
+interface RequestThread { provider: string; subject: string; threadId: string | null; rfcMessageId: string | null }
+
+/** Each company's most recent request email for the quarter, to reply to. Empty on an older install. */
+async function requestThreads(admin: Db, fundId: string, year: number, quarter: number): Promise<Map<string, RequestThread>> {
+  const db = admin as any
+  const { data: requests } = await db.from('email_requests').select('id')
+    .eq('fund_id', fundId).eq('status', 'sent').eq('year', year).eq('quarter', quarter)
+  const ids = ((requests ?? []) as { id: string }[]).map(r => r.id)
+  const out = new Map<string, RequestThread>()
+  if (ids.length === 0) return out
+  const { data, error } = await db.from('email_request_messages')
+    .select('company_id, provider, subject, thread_id, rfc_message_id, created_at')
+    .eq('fund_id', fundId).in('request_id', ids).order('created_at', { ascending: false })
+  if (error) return out
+  for (const m of (data ?? []) as any[]) {
+    if (!out.has(m.company_id)) out.set(m.company_id, { provider: m.provider, subject: m.subject, threadId: m.thread_id ?? null, rfcMessageId: m.rfc_message_id ?? null })
+  }
+  return out
 }
