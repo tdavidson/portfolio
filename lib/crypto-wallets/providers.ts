@@ -42,10 +42,19 @@ function zerionHeaders(key: string) {
   return { Authorization: `Basic ${Buffer.from(`${key}:`).toString('base64')}`, Accept: 'application/json' }
 }
 
-async function getJson(fetchImpl: FetchLike, url: string, headers?: Record<string, string>): Promise<any> {
-  const res = await fetchImpl(url, { headers })
+/** A 429 from the provider: the caller keeps what it has read and carries on next time. */
+export class RateLimited extends Error {
+  constructor() { super('The history provider is rate-limiting this key. The next sync carries on from here.') }
+}
+
+const pause = (ms: number) => new Promise<void>(r => setTimeout(r, ms))
+
+async function getJson(fetchImpl: FetchLike, url: string, headers?: Record<string, string>, sleep: (ms: number) => Promise<void> = pause): Promise<any> {
+  let res = await fetchImpl(url, { headers })
+  // A per-second limit (Zerion's free plan) clears in a moment: wait once before giving up.
+  if (res.status === 429) { await sleep(2_000); res = await fetchImpl(url, { headers }) }
   if (res.status === 401 || res.status === 403) throw new Error('The history provider refused the API key. Check the key in the wallet settings.')
-  if (res.status === 429) throw new Error('The history provider is rate-limiting this key. The next sync carries on from here.')
+  if (res.status === 429) throw new RateLimited()
   if (!res.ok) throw new Error(`The history provider answered ${res.status}.`)
   return res.json()
 }
@@ -62,6 +71,7 @@ export async function zerionHistory(opts: {
   historyFrom?: string | null
   maxPages?: number
   fetchImpl?: FetchLike
+  sleep?: (ms: number) => Promise<void>
 }): Promise<HistoryPage> {
   const fetchImpl = opts.fetchImpl ?? (fetch as unknown as FetchLike)
   const state = opts.state ?? {}
@@ -83,7 +93,15 @@ export async function zerionHistory(opts: {
   let pages = 0
   const max = opts.maxPages ?? 20
   while (url && pages < max) {
-    const body = await getJson(fetchImpl, url, zerionHeaders(opts.apiKey))
+    let body: any
+    try {
+      body = await getJson(fetchImpl, url, zerionHeaders(opts.apiKey), opts.sleep)
+    } catch (e) {
+      // Rate-limited part way through: keep the pages already read and start the next sync here,
+      // rather than throwing them away and asking for the same pages again tomorrow.
+      if (e instanceof RateLimited && pages > 0) break
+      throw e
+    }
     pages++
     const items: any[] = Array.isArray(body?.data) ? body.data : []
     for (const item of items) {
