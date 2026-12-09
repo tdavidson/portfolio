@@ -8,7 +8,7 @@
 - **Reply in thread.** Follow-ups can reply to the original ask (Message-ID, In-Reply-To and References, plus the Gmail thread id), off by default.
 - **Completeness grid** on Asks: company by metric for a quarter, with a shortcut to ask only the companies with gaps.
 - New MCP tools: `company_contacts`, `company_contacts_save`, `metric_completeness`.
-- Migration `20261209180000_company_contacts_and_request_threads.sql` adds the service-role-only `company_contacts` and `email_request_messages`, the triggers that keep `companies.contact_email` in step, and a backfill from existing emails.
+- Migration `20261209220000_company_contacts_and_request_threads.sql` adds the service-role-only `company_contacts` and `email_request_messages`, the triggers that keep `companies.contact_email` in step, and a backfill from existing emails.
 
 ### Sync wallets from a terminal
 - `npm run wallets:sync` reads wallet accounts' history from your own machine (`--fund`, `--wallet`), carrying on until each is up to date. For when the history provider's free plan refuses a host's shared IPs.

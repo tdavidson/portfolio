@@ -1,7 +1,7 @@
 // A portfolio company's contacts (docs/spec/portfolio-monitoring.md §2): name, email, title, and
 // whether they are the primary contact and whether they report metrics. Requests go to every
 // contact who reports metrics; `companies.contact_email` is kept as that list by a trigger
-// (20261209180000_company_contacts_and_request_threads.sql), so sender matching keeps working.
+// (20261209220000_company_contacts_and_request_threads.sql), so sender matching keeps working.
 //
 // One implementation for the company page (app/api/companies/[id]/contacts) and the
 // company_contacts / company_contacts_save tools.
