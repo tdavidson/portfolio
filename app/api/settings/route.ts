@@ -104,6 +104,8 @@ export async function GET() {
     openrouterModel: settings?.openrouter_model ?? '',
     openrouterBaseUrl: settings?.openrouter_base_url ?? '',
     retainResolvedReviews: settings?.retain_resolved_reviews ?? true,
+    // Ships in 20261209170000_unusual_value_reviews.sql; absent, the check reads as on.
+    unusualValueChecks: settings?.unusual_value_checks !== false,
     resolvedReviewsTtlDays: settings?.resolved_reviews_ttl_days ?? null,
     senders: senders ?? [],
     googleDriveConnected: !!settings?.google_refresh_token_encrypted,
@@ -180,7 +182,7 @@ export async function PATCH(req: NextRequest) {
   if (!membership) return NextResponse.json({ error: 'No fund found' }, { status: 404 })
 
   const body = await req.json()
-  const { fundName, fundLogo, fundAddress, fundContactEmail, signInLogo, signInTitle, postmarkInboundAddress, claudeApiKey, claudeModel, retainResolvedReviews, resolvedReviewsTtlDays, googleClientId, googleClientSecret, aiSummaryPrompt, displayName, outboundEmailProvider, asksEmailProvider, approvalEmailSubject, approvalEmailBody, systemEmailFromName, systemEmailFromAddress, resendApiKey, postmarkServerToken, microsoftClientId, microsoftClientSecret, microsoftTenantId, outlookSendAs, inboundEmailProvider, resendInboundDomain, resendWebhookSecret, fileStorageProvider, openaiApiKey, openaiModel, defaultAIProvider, openrouterApiKey, openrouterModel, openrouterBaseUrl, aiMode, analyticsFathomSiteId, analyticsGaMeasurementId, analyticsCustomHeadScript, currency, lotMethod, disableUserTracking, featureVisibility, dealThesis, dealScreeningPrompt, dealIntakeEnabled, dealsDefaultVehicleId, lpPortalEnabled, affinityMcpEnabled, agentApiEnabled, lpAgentEnabled, lpPortalShowIrr } = body
+  const { fundName, fundLogo, fundAddress, fundContactEmail, signInLogo, signInTitle, postmarkInboundAddress, claudeApiKey, claudeModel, retainResolvedReviews, unusualValueChecks, resolvedReviewsTtlDays, googleClientId, googleClientSecret, aiSummaryPrompt, displayName, outboundEmailProvider, asksEmailProvider, approvalEmailSubject, approvalEmailBody, systemEmailFromName, systemEmailFromAddress, resendApiKey, postmarkServerToken, microsoftClientId, microsoftClientSecret, microsoftTenantId, outlookSendAs, inboundEmailProvider, resendInboundDomain, resendWebhookSecret, fileStorageProvider, openaiApiKey, openaiModel, defaultAIProvider, openrouterApiKey, openrouterModel, openrouterBaseUrl, aiMode, analyticsFathomSiteId, analyticsGaMeasurementId, analyticsCustomHeadScript, currency, lotMethod, disableUserTracking, featureVisibility, dealThesis, dealScreeningPrompt, dealIntakeEnabled, dealsDefaultVehicleId, lpPortalEnabled, affinityMcpEnabled, agentApiEnabled, lpAgentEnabled, lpPortalShowIrr } = body
 
   // Update display name on fund_members (any user can do this)
   if (displayName !== undefined) {
@@ -190,7 +192,7 @@ export async function PATCH(req: NextRequest) {
   // All other settings require admin role
   const hasAdminFields = fundName !== undefined || fundLogo !== undefined || fundAddress !== undefined || fundContactEmail !== undefined ||
     signInLogo !== undefined || signInTitle !== undefined || postmarkInboundAddress !== undefined ||
-    claudeApiKey !== undefined || claudeModel !== undefined || retainResolvedReviews !== undefined ||
+    claudeApiKey !== undefined || claudeModel !== undefined || retainResolvedReviews !== undefined || unusualValueChecks !== undefined ||
     resolvedReviewsTtlDays !== undefined || googleClientId !== undefined || googleClientSecret !== undefined ||
     aiSummaryPrompt !== undefined || outboundEmailProvider !== undefined || asksEmailProvider !== undefined ||
     approvalEmailSubject !== undefined || approvalEmailBody !== undefined ||
@@ -277,6 +279,10 @@ export async function PATCH(req: NextRequest) {
 
   if (retainResolvedReviews !== undefined) {
     settingsUpdates.retain_resolved_reviews = retainResolvedReviews
+  }
+
+  if (unusualValueChecks !== undefined) {
+    settingsUpdates.unusual_value_checks = unusualValueChecks === true
   }
 
   if (resolvedReviewsTtlDays !== undefined) {

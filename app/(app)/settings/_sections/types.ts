@@ -28,6 +28,7 @@ export interface SettingsData {
   openrouterModel: string
   openrouterBaseUrl: string
   retainResolvedReviews: boolean
+  unusualValueChecks: boolean
   resolvedReviewsTtlDays: number | null
   senders: Sender[]
   googleDriveConnected: boolean

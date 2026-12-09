@@ -56,6 +56,8 @@ A view is made of a fixed set of blocks bound to the query datasets: **KPI tiles
 
 When inbound emails are processed, the AI pipeline sometimes flags items that need a human decision. These appear in the Review queue. Common reasons: a new company name was detected, a metric value was extracted with low confidence, a reporting period was ambiguous, or a metric couldn't be found in the report.
 
+A reported figure far from the company's previous period (a likely units slip, a change of sign, three times higher or lower, or a percentage moving 50 points) is saved and also flagged as an **Unusual value**, with the earlier figure beside it; rejecting it removes the value. An admin can turn this off under Settings → Portfolio → Review checks.
+
 Each review item shows the issue type, the extracted value, and context from the source email. You can accept the value as-is, reject it, or manually correct it. For new company detections, you can create the company or map it to an existing one.
 
 The review badge in the sidebar shows how many items are waiting. Once all items for an email are resolved, its status moves to "success." The system is designed to err on the side of flagging rather than silently writing bad data.

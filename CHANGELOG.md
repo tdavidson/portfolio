@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Unusual values go to Review
+- An extracted KPI far from the company's previous period for the same metric is saved as usual and also raised in Review as **Unusual value**: a likely units slip (about 1,000 times or a thousandth), a change of sign, three times higher or lower, or a percentage moving 50 points. The review shows the earlier value and its period. Rejecting it removes the value that email wrote, unless someone has since edited it by hand.
+- On by default; Settings → Portfolio → Review checks, or `setup_fund { unusualValueChecks }` (shown by `setup_status`). Values typed in by a person are never checked.
+- Extraction defaults: unrestricted cash, net revenue when both are given, employees rather than contractors, and runway in months from the period end, each noted on the value.
+- Migration `20261209170000_unusual_value_reviews.sql` adds the `unusual_value` review type and `fund_settings.unusual_value_checks`.
+- Spec for this and the next monitoring features: `docs/spec/portfolio-monitoring.md`.
+
 ### Sync wallets from a terminal
 - `npm run wallets:sync` reads wallet accounts' history from your own machine (`--fund`, `--wallet`), carrying on until each is up to date. For when the history provider's free plan refuses a host's shared IPs.
 
