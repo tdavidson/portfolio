@@ -86,6 +86,7 @@ export const TABLE_RULES: Record<string, TableRule> = {
   account_link_codes: { scope: 'service', note: 'Hashed one-time codes that prove one person holds both sign-ins being linked (lib/account-links.ts).' },
   fund_records: { scope: 'service', appendOnly: true, note: 'What people and their assistants filed from a session; read and written only by /api/records and the record tools (lib/records), which check the area and entity.' },
   engagements: { scope: 'service', note: 'Outside firms (fund admin, tax, audit, compliance) and their dates; read and written only by the admin settings API (lib/access/engagements.ts).' },
+  company_news_items: { scope: 'service', note: 'Dated news about portfolio companies with its source; written by the company-news worker, read and dismissed through /api/companies/[id]/news, /api/portfolio/news and the company_news tool, which check the company is visible (lib/companies/news.ts).' },
   company_update_backfill_jobs: { scope: 'service', note: 'Operator backfill jobs; status is served by fund-scoped API routes.' },
   company_update_backfill_items: { scope: 'service', note: 'Per-email backfill progress; worker-only.' },
   credit_facilities: { scope: 'service', note: 'A vehicle\'s subscription line or other borrowing; read and written through the LP-capital routes and agent tools (lib/accounting/credit-facility.ts).' },

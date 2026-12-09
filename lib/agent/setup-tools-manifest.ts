@@ -87,6 +87,7 @@ export const SETUP_TOOL_MANIFEST: AgentToolMeta[] = [
           description: 'Record that this fund runs AI through the person\'s own assistant, with no server key. setup_status lists what works that way and what needs a key.',
         },
         finish: { type: 'boolean', description: 'Mark setup as finished, so the web app stops showing the setup wizard.' },
+        companyNewsEnabled: { type: 'boolean', description: 'Turn company news on or off: a weekly web lookup per company that has a website, using the fund\'s AI provider (Anthropic, for web search). Off by default. Confirm with the person first; it spends AI tokens.' },
         skipSteps: {
           type: 'array',
           items: { type: 'string', enum: [...STEP_KEYS] },

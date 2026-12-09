@@ -43,7 +43,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
   if (writeCheck instanceof NextResponse) return writeCheck
 
   const body = await req.json()
-  const { name, aliases, tags, stage, industry, country, notes, status, overview, founders, why_invested, current_update, contact_email, portfolio_group, google_drive_folder_id, google_drive_folder_name } = body
+  const { name, aliases, tags, stage, industry, country, notes, status, overview, founders, why_invested, current_update, contact_email, portfolio_group, google_drive_folder_id, google_drive_folder_name, website, news_excluded } = body
 
   if (name !== undefined && !name?.trim()) {
     return NextResponse.json({ error: 'Name cannot be empty' }, { status: 400 })
@@ -85,6 +85,8 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
   if (why_invested !== undefined) updates.why_invested = why_invested?.trim() || null
   if (current_update !== undefined) updates.current_update = current_update?.trim() || null
   if (contact_email !== undefined) updates.contact_email = contact_email
+  if (website !== undefined) updates.website = typeof website === 'string' && website.trim() ? website.trim() : null
+  if (news_excluded !== undefined) updates.news_excluded = news_excluded === true
   if (portfolio_group !== undefined) {
     // A member edits only their own entities' part: the ones they cannot see are kept as they were,
     // and naming one they cannot see is refused (before ensureVehiclesByName could create it).

@@ -241,6 +241,9 @@ export type Database = {
           tags: string[] | null
           updated_at: string | null
           why_invested: string | null
+          website: string | null
+          news_excluded: boolean
+          news_checked_at: string | null
         }
         Insert: {
           aliases?: string[] | null
@@ -267,6 +270,9 @@ export type Database = {
           tags?: string[] | null
           updated_at?: string | null
           why_invested?: string | null
+          website?: string | null
+          news_excluded?: boolean
+          news_checked_at?: string | null
         }
         Update: {
           aliases?: string[] | null
@@ -293,6 +299,9 @@ export type Database = {
           tags?: string[] | null
           updated_at?: string | null
           why_invested?: string | null
+          website?: string | null
+          news_excluded?: boolean
+          news_checked_at?: string | null
         }
         Relationships: [
           {
@@ -1436,6 +1445,8 @@ export type Database = {
           system_email_from_address: string | null
           system_email_from_name: string | null
           updated_at: string | null
+          company_news_enabled: boolean
+          company_news_monthly_token_cap: number | null
         }
         Insert: {
           ai_summary_prompt?: string | null
@@ -1487,6 +1498,8 @@ export type Database = {
           system_email_from_address?: string | null
           system_email_from_name?: string | null
           updated_at?: string | null
+          company_news_enabled?: boolean
+          company_news_monthly_token_cap?: number | null
         }
         Update: {
           ai_summary_prompt?: string | null
@@ -1538,6 +1551,8 @@ export type Database = {
           system_email_from_address?: string | null
           system_email_from_name?: string | null
           updated_at?: string | null
+          company_news_enabled?: boolean
+          company_news_monthly_token_cap?: number | null
         }
         Relationships: [
           {

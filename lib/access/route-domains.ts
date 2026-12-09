@@ -346,6 +346,7 @@ export const ROUTE_DOMAINS: Record<string, RouteAccess> = {
   'api/companies/[id]/investments': { domain: 'portfolio', feature: 'investments' },
   'api/companies/[id]/investments/[txnId]': { domain: 'portfolio', feature: 'investments' },
   'api/companies/[id]/metrics': { domain: 'portfolio' },
+  'api/companies/[id]/news': { domain: 'portfolio' },
   'api/companies/[id]/metrics/values': { domain: 'portfolio' },
   'api/companies/[id]/metrics/[metricId]/values': { domain: 'portfolio' },
   // Configured where the holding lives (plans/spec-ledger-one-writer.md §6): the price feed any
@@ -439,6 +440,8 @@ export const ROUTE_DOMAINS: Record<string, RouteAccess> = {
   'api/portfolio/fund-holdings/[id]/nav': { domain: 'portfolio', feature: 'investments' },
   'api/portfolio/investments': { domain: 'portfolio', feature: 'investments' },
   'api/portfolio/cost-transfers': { domain: 'portfolio', feature: 'investments' },
+  'api/portfolio/news': { domain: 'portfolio' },
+  'api/portfolio/news/[itemId]': { domain: 'portfolio' },
   'api/requests': { domain: 'portfolio', feature: 'asks' },
   'api/requests/responses': { domain: 'portfolio', feature: 'asks' },
   'api/requests/send': { domain: 'portfolio', feature: 'asks' },
@@ -740,6 +743,7 @@ export const UNGATED_ROUTES: Record<string, string> = {
   'api/cron/document-hashes': 'Cron: CRON_SECRET.',
   'api/cron/ops-reminders': 'Cron: CRON_SECRET.',
   'api/cron/company-followups': 'Cron: CRON_SECRET.',
+  'api/cron/company-news': 'Cron: CRON_SECRET.',
   'api/cron/access-expiry': 'Cron: CRON_SECRET.',
   'api/cron/tick': 'Cron: CRON_SECRET.',
 

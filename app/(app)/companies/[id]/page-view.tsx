@@ -20,6 +20,7 @@ import { HoldingK1Income } from './holding-k1-income'
 import { holdingPanels, holdingSections } from './holding-panels'
 import { HoldingPriceFeed } from './holding-price-feed'
 import { HoldingWallets } from './holding-wallets'
+import { CompanyNews } from '@/components/news/company-news'
 import type { CompanyPageData, LastMark } from './load'
 
 const CompanyDocuments = lazy(() => import('./company-documents').then(module => ({ default: module.CompanyDocuments })))
@@ -226,6 +227,8 @@ export function CompanyPageView({
               highlightVehicleId={initialEntityId ?? null}
             />
           )}
+
+          {holdingType !== 'fund' && holdingType !== 'crypto' && <CompanyNews companyId={company.id} canDismiss={isAdmin} />}
 
           {panels.updates && (
             <DeferredPanel id="updates" label="Company updates">

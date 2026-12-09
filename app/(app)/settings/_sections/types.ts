@@ -43,6 +43,8 @@ export interface SettingsData {
   microsoftTenantId: string
   fileStorageProvider: string | null
   aiSummaryPrompt: string | null
+  companyNewsEnabled?: boolean
+  companyNewsMonthlyTokenCap?: number | null
   outboundEmailProvider: string | null
   asksEmailProvider: string | null
   approvalEmailSubject: string | null

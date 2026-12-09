@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { DashboardCompanies } from './dashboard-companies'
+import { ThisWeekNews } from '@/components/news/this-week-news'
 import { DashboardNotesLayout, DashboardChatButton, DashboardNotesPanel } from './dashboard-notes'
 import { AnalystToggleButton } from '@/components/analyst-button'
 import { AnalystPanel } from '@/components/analyst-panel'
@@ -26,6 +27,7 @@ export function DashboardPageView({ companies, fundHoldings, entityOptions, init
       {/* Changes staged from a connected chat or a script, here as on Start: a member who lands on
           the dashboard should not have to go looking for them. */}
       <PendingApprovalsNotice className="mb-4 max-w-page" />
+      <ThisWeekNews canDismiss={isAdmin} />
       <div className="mb-4 space-y-1">
         <div className="flex items-center justify-between">
           <h1 className="text-2xl font-semibold tracking-tight">Portfolio</h1>

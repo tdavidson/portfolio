@@ -49,6 +49,8 @@ export const UPDATE_COMPANY_PROPERTIES: Record<string, unknown> = {
   why_invested: { type: 'string', description: 'Empty clears it.' },
   current_update: { type: 'string', description: 'The latest news on the company. Empty clears it.' },
   notes: { type: 'string', description: 'The free-text notes field on the record (not a team note: add_company_note). Empty clears it.' },
+  website: { type: 'string', description: 'Its website (e.g. acme.example). Company news follows companies that have one. Empty clears it.' },
+  news_excluded: { type: 'boolean', description: 'Leave it out of company news.' },
   metrics_enabled: { type: 'boolean', description: 'Whether its page shows the metrics section (KPI charts, or the prompt to add one). Off hides it; recorded metrics are kept.' },
   analyst_enabled: { type: 'boolean', description: 'Whether its page shows the AI Analyst summary panel (the Analyze card). The header Analyst button always stays.' },
   price_feed_enabled: {
