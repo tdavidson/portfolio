@@ -28,6 +28,7 @@
     "mcp:check": "node scripts/mcp-app-check.mjs",
     "sql:check:accounting": "node scripts/run-unified-accounting-sql-checks.mjs",
     "bootstrap": "npx tsx --env-file-if-exists=.env.local scripts/bootstrap-fund.ts",
+    "wallets:sync": "npx tsx --env-file-if-exists=.env.local scripts/sync-wallets.ts",
     "setup": "npx tsx scripts/setup.ts"
   },
   "dependencies": {

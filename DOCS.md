@@ -495,6 +495,11 @@ The Wallets page keeps each on-chain address or exchange account as a ledger of 
 - **Gemini:** a read-only API key with only the **Auditor** role, saved on the wallet (admins). It is
   encrypted with the fund's key and never shown again.
 - **Anything else:** a CSV import of the account's history.
+- **Zerion refusing the server:** Zerion's free plans allow only a few free accounts per IP address a
+  day, and a host's shared outgoing IPs can use them up (the sync then reports rate limiting from the
+  first request). Run the first full read from your own machine with `npm run wallets:sync` (reads
+  `.env.local`; `--fund` and `--wallet` narrow it); the daily run then only reads what is new. A paid
+  Zerion plan removes the limit.
 - **Prices:** DefiLlama, with CoinGecko as the fallback; neither needs a key (`COINGECKO_API_KEY`, a
   demo key, raises CoinGecko's limits). The daily tick stores
   prices on the fund's schedule (daily by default), only once a fund has token price feeds, and on
