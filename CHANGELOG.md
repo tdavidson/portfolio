@@ -28,6 +28,11 @@
 - **Where.** A News section on the company page, a "This week" panel on the Portfolio page (one line per company, most important first), and the Analyst's context. Admins can dismiss an item for everyone.
 - New MCP tool `company_news`; `update_company` takes `website` and `news_excluded`; `setup_status` / `setup_fund` show and set `companyNewsEnabled`.
 - Migration `20261209190000_company_news.sql` adds `companies.website`, `news_excluded`, `news_checked_at`, `fund_settings.company_news_enabled` and `company_news_monthly_token_cap`, and the service-role-only `company_news_items`.
+### Weekly digest
+- **Opt in under Settings → Weekly digest.** A Monday email covering the last seven days across the companies the member can see: new company updates with headline figures, the largest KPI moves against the previous period, unusual values waiting in Review, the team's notes (not the member's own) and company news. No email in a week with nothing new.
+- Sent through the fund's system email provider by a new `weekly-digest` worker, which the daily tick starts on Mondays (UTC) only when someone has opted in. A member already sent that day is skipped, so a re-run sends nothing new.
+- New MCP tools: `weekly_digest` (subscribed or not, and this week's content) and `set_weekly_digest` (the caller's own preference, applied directly).
+- Migration `20261209200000_weekly_digest.sql` adds `weekly_digest` and `last_digest_sent_on` to `note_notification_preferences`.
 
 ### Sync wallets from a terminal
 - `npm run wallets:sync` reads wallet accounts' history from your own machine (`--fund`, `--wallet`), carrying on until each is up to date. For when the history provider's free plan refuses a host's shared IPs.

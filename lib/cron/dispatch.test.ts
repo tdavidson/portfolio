@@ -36,6 +36,9 @@ describe('cron tick dispatch', () => {
     const admin = fakeAdmin({ fund_settings: true })
     expect(await dueWorkers(admin, { now: MONDAY })).toContain('deals-digest')
     expect(await dueWorkers(admin, { now: TUESDAY })).not.toContain('deals-digest')
+    const opted = fakeAdmin({ note_notification_preferences: true })
+    expect(await dueWorkers(opted, { now: MONDAY })).toEqual(['weekly-digest'])
+    expect(await dueWorkers(opted, { now: TUESDAY })).toEqual([])
   })
 
   it('the queues scope never runs a once-a-day job', async () => {

@@ -20,10 +20,10 @@ export async function GET() {
   // Get notification preference
   const { data: pref } = await admin
     .from('note_notification_preferences' as any)
-    .select('level')
+    .select('level, weekly_digest')
     .eq('user_id', user.id)
     .eq('fund_id', membership.fund_id)
-    .maybeSingle() as { data: { level: string } | null }
+    .maybeSingle() as { data: { level: string; weekly_digest?: boolean } | null }
 
   // Get company subscriptions
   const { data: subs } = await admin
@@ -33,6 +33,7 @@ export async function GET() {
 
   return NextResponse.json({
     level: pref?.level ?? 'mentions',
+    weeklyDigest: pref?.weekly_digest === true,
     subscribedCompanyIds: (subs ?? []).map(s => s.company_id),
   })
 }
@@ -53,7 +54,16 @@ export async function PATCH(req: NextRequest) {
   if (!membership) return NextResponse.json({ error: 'No fund found' }, { status: 403 })
 
   const body = await req.json()
-  const { level, subscribedCompanyIds } = body
+  const { level, subscribedCompanyIds, weeklyDigest } = body
+
+  // The Monday portfolio digest (lib/digest/weekly.ts).
+  if (weeklyDigest !== undefined) {
+    if (typeof weeklyDigest !== 'boolean') return NextResponse.json({ error: 'weeklyDigest must be true or false' }, { status: 400 })
+    const { error } = await admin
+      .from('note_notification_preferences' as any)
+      .upsert({ user_id: user.id, fund_id: membership.fund_id, weekly_digest: weeklyDigest, updated_at: new Date().toISOString() }, { onConflict: 'user_id,fund_id' })
+    if (error) return NextResponse.json({ error: 'Could not save the digest setting.' }, { status: 500 })
+  }
 
   // Update notification level
   if (level !== undefined) {

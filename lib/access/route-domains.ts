@@ -748,6 +748,7 @@ export const UNGATED_ROUTES: Record<string, string> = {
   'api/cron/ops-reminders': 'Cron: CRON_SECRET.',
   'api/cron/company-followups': 'Cron: CRON_SECRET.',
   'api/cron/company-news': 'Cron: CRON_SECRET.',
+  'api/cron/weekly-digest': 'Cron: CRON_SECRET.',
   'api/cron/access-expiry': 'Cron: CRON_SECRET.',
   'api/cron/tick': 'Cron: CRON_SECRET.',
 
