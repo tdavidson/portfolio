@@ -62,6 +62,31 @@ export interface CutoverLine {
   alreadyHeld: boolean
   /** Every token in a cash-equivalent group (stablecoins): takes cost at face, its value on the date. */
   cashEquivalent: boolean
+  /**
+   * An already-held stablecoin holding whose books record fewer units than the wallets hold (it
+   * was received in kind before the date, and the lump held more of the same coin): the units the
+   * books do not carry yet. They take cost at face from the lump; value and cost are for them only.
+   */
+  topUpUnits?: string
+}
+
+/**
+ * Units each holding's books carry on the date, for holdings whose rows all record units and that
+ * have sold nothing (a sale's units are not on the proceeds row). Others are left out: their book
+ * units cannot be read, so they take no top-up.
+ */
+export function bookUnitsByHolding(rows: { company_id: string; transaction_type: string; shares_acquired: number | null; investment_cost: number | null }[]): Map<string, number> {
+  const out = new Map<string, number>()
+  const unreadable = new Set<string>()
+  for (const r of rows) {
+    const t = r.transaction_type
+    if (t === 'unrealized_gain_change' || t === 'round_info') continue
+    const acquires = t === 'investment' || (t === 'cost_transfer' && Number(r.investment_cost ?? 0) > 0)
+    if (!acquires || r.shares_acquired == null) { unreadable.add(r.company_id); continue }
+    out.set(r.company_id, (out.get(r.company_id) ?? 0) + Number(r.shares_acquired))
+  }
+  for (const id of unreadable) out.delete(id)
+  return out
 }
 
 /**
@@ -163,10 +188,11 @@ async function plan(admin: Admin, actor: WalletActor, input: CutoverInput): Prom
   const prices = await tokenPricesOn(admin, actor.fundId, holdingIds, date)
 
   // Holdings the entity already carries.
-  const { data: prior, error: pErr } = await db(admin).from('investment_transactions').select('company_id')
+  const { data: prior, error: pErr } = await db(admin).from('investment_transactions').select('company_id, transaction_type, shares_acquired, investment_cost')
     .eq('fund_id', actor.fundId).eq('portfolio_group', vehicle).lte('transaction_date', date).in('company_id', holdingIds.length ? holdingIds : ['00000000-0000-0000-0000-000000000000'])
   if (pErr) return dbFail(pErr, 'crypto-cutover-prior')
   const held = new Set(((prior as any[]) ?? []).map(r => r.company_id as string))
+  const bookUnits = bookUnitsByHolding((prior as any[]) ?? [])
 
   const problems: string[] = []
   const lines: CutoverLine[] = holdingIds.map(id => {
@@ -177,7 +203,22 @@ async function plan(admin: Admin, actor: WalletActor, input: CutoverInput): Prom
     if (given[id] !== undefined) { value = r2(given[id]); valueFrom = 'given' }
     else if (price !== null && !isZero(u)) { value = r2(Number(u) * price); valueFrom = 'price' }
     else if (walletValue.has(id) && walletValue.get(id) !== null) { value = r2(walletValue.get(id)!); valueFrom = 'wallet' }
-    return { companyId: id, holding: names.get(id) ?? 'Holding', symbols: Array.from(symbols.get(id) ?? []).sort(), units: u, price, value, valueFrom, cost: 0, alreadyHeld: held.has(id), cashEquivalent: cashHoldings.has(id) }
+    const line: CutoverLine = { companyId: id, holding: names.get(id) ?? 'Holding', symbols: Array.from(symbols.get(id) ?? []).sort(), units: u, price, value, valueFrom, cost: 0, alreadyHeld: held.has(id), cashEquivalent: cashHoldings.has(id) }
+    // A stablecoin holding already on the books (received in kind before the date) takes the
+    // units beyond what its books carry, at face, from the lump.
+    const booked = bookUnits.get(id)
+    if (line.alreadyHeld && line.cashEquivalent && booked !== undefined && price !== null && given[id] === undefined) {
+      const extra = Number(u) - booked
+      if (extra > 0.000001) {
+        line.topUpUnits = String(Math.round(extra * 1e8) / 1e8)
+        line.value = r2(extra * price)
+        line.valueFrom = 'price'
+      } else {
+        line.value = null
+        line.valueFrom = null
+      }
+    }
+    return line
   }).sort((a, b) => (b.value ?? 0) - (a.value ?? 0))
 
   for (const l of lines) {
@@ -191,7 +232,7 @@ async function plan(admin: Admin, actor: WalletActor, input: CutoverInput): Prom
     const cost = await remainingCostAt(admin, actor.fundId, sourceId, vehicle, date)
     const marks = await sourceMarks(admin, actor.fundId, vehicle, sourceId, names.get(sourceId)!, date)
     source = { id: sourceId, name: names.get(sourceId)!, cost, marks }
-    const takers = lines.filter(l => !l.alreadyHeld && l.value !== null)
+    const takers = lines.filter(l => (!l.alreadyHeld || l.topUpUnits) && l.value !== null)
     if (cost > 0 && takers.length > 0) {
       const parts = allocateCutoverCost(cost, takers.map(l => ({ value: l.value ?? 0, cashEquivalent: l.cashEquivalent })))
       takers.forEach((l, i) => { l.cost = parts[i] })
@@ -259,7 +300,8 @@ export async function applyTokenCutover(admin: Admin, actor: WalletActor, input:
       entryIds.push(r.value.entryId)
       // The units arrive with the cost, so the lots (and every later sale's basis) start here.
       const target = r.value.transactions.find(t => t.company_id === l.companyId)
-      if (target && !isZero(l.units)) await db(admin).from('investment_transactions').update({ shares_acquired: Number(l.units) }).eq('id', target.id)
+      const arriving = l.topUpUnits ?? l.units
+      if (target && !isZero(arriving)) await db(admin).from('investment_transactions').update({ shares_acquired: Number(arriving) }).eq('id', target.id)
     }
   }
 

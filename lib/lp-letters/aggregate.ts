@@ -307,6 +307,9 @@ export async function aggregatePortfolioData(
     const valueMarks: { date: string; amount: number; round: string | null }[] = []
     let totalInvested = 0
     let totalRealized = 0
+    // Linked in-kind value, counted once across the fund (same rules as computeSummary).
+    let realizedInKind = 0
+    let rolledInBasis = 0
     const roundMap = new Map<string, {
       investmentCost: number
       sharesAcquired: number
@@ -316,7 +319,11 @@ export async function aggregatePortfolioData(
 
     for (const t of relevantTxns) {
       if (t.transaction_type === 'investment') {
-        totalInvested += Number(t.investment_cost ?? 0)
+        const rolledIn = (t as any).in_kind_from_txn_id
+          ? Math.min(Math.max(0, Number((t as any).consideration_in_kind ?? 0)), Math.max(0, Number(t.investment_cost ?? 0)))
+          : 0
+        rolledInBasis += rolledIn
+        totalInvested += Number(t.investment_cost ?? 0) - rolledIn
         if (t.transaction_date && Number(t.investment_cost ?? 0) && !t.converts_from_txn_id) {
           grossFlows.push({ date: new Date(`${t.transaction_date}T00:00:00Z`), amount: -Number(t.investment_cost) })
         }
@@ -348,7 +355,9 @@ export async function aggregatePortfolioData(
       }
       if (t.transaction_type === 'proceeds') {
         // Gross, escrow included — proceeds_escrow is a part of it, not an addition (lib/portfolio/proceeds.ts).
-        totalRealized += grossProceeds(t)
+        const rolledOut = Math.min(Math.max(0, Number((t as any).in_kind_rolled ?? 0)), Math.max(0, Number((t as any).consideration_in_kind ?? 0)), Math.max(0, grossProceeds(t)))
+        totalRealized += grossProceeds(t) - rolledOut
+        realizedInKind += rolledOut
         if (t.transaction_date && grossProceeds(t)) grossFlows.push({ date: new Date(`${t.transaction_date}T00:00:00Z`), amount: grossProceeds(t) })
         if (t.round_name && t.cost_basis_exited != null) {
           const round = roundMap.get(t.round_name)
@@ -402,7 +411,8 @@ export async function aggregatePortfolioData(
     } else {
       fmv = unrealizedValue
     }
-    const moic = totalInvested > 0 ? (totalRealized + unrealizedValue) / totalInvested : null
+    const moicBase = totalInvested + rolledInBasis
+    const moic = moicBase > 0 ? (totalRealized + realizedInKind + unrealizedValue) / moicBase : null
 
     investmentSummaries.push({
       companyId: c.id,

@@ -578,6 +578,17 @@ function TransactionTable({
                         FX
                       </span>
                     )}
+                    {/* Linked in-kind value (lib/investments.ts): received from an exit, or carried on
+                        by a linked receipt. Counted once in the fund's totals. */}
+                    {(txn as any).in_kind_from_txn_id ? (
+                      <span className="rounded bg-muted px-1 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground" title="Received in kind from an exit: basis carried over, not new money invested">
+                        In kind
+                      </span>
+                    ) : Number((txn as any).in_kind_rolled ?? 0) > 0 ? (
+                      <span className="rounded bg-muted px-1 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground" title={`${fmt(Number((txn as any).in_kind_rolled))} paid in kind, now carried by the holding that received it`}>
+                        In kind
+                      </span>
+                    ) : null}
                   </div>
                 </td>
                 <td className="px-3 py-2">{txn.round_name ?? '-'}</td>

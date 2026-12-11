@@ -1,3 +1,4 @@
+import { validateInKindLink } from '@/lib/portfolio/in-kind-link'
 import type { ActionDeps, PreviewResult } from './types'
 import { resolveCompany, executeRecordInvestment, type RecordInvestmentInput } from '@/lib/agent/portfolio-tools'
 import { entityScopeFor } from '@/lib/access/entity-scope'
@@ -31,6 +32,14 @@ export async function previewRecordInvestment(deps: ActionDeps, input: RecordInv
   if (input.converts_from_txn_id) {
     const linkError = await validateConversionLink(deps.admin, c.id, input.converts_from_txn_id, input.transaction_type, writeNames)
     if (linkError) throw new Error(linkError)
+  }
+  if (input.in_kind_from_txn_id) {
+    const num = (v: any) => (v == null || v === '' ? null : Number(v))
+    const linkProblem = await validateInKindLink(deps.admin, {
+      fundId: deps.fundId, sourceTxnId: input.in_kind_from_txn_id, writeNames,
+      receiver: { transaction_type: input.transaction_type, company_id: c.id, portfolio_group: input.vehicle ?? null, consideration_in_kind: num(input.consideration_in_kind), investment_cost: num(input.investment_cost) },
+    })
+    if (linkProblem) throw new Error(linkProblem)
   }
   const amount =
     input.investment_cost ?? input.proceeds_received ?? input.unrealized_value_change ?? null
