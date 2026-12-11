@@ -217,7 +217,12 @@ export function txnsForVehicle(txns: InvestmentTransaction[], vehicle: string): 
  * interest converted on a conversion row.
  */
 export function investmentCost(t: InvestmentTransaction): number {
-  return (t.investment_cost ?? 0)
+  // A receipt linked to the exit that paid for it in kind carries that part over as basis; it is
+  // not invested capital (computeSummary's totalRolledInBasis).
+  const rolledIn = (t as any).in_kind_from_txn_id && t.transaction_type === 'investment'
+    ? Math.min(Math.max(0, Number((t as any).consideration_in_kind ?? 0)), Math.max(0, t.investment_cost ?? 0))
+    : 0
+  return (t.investment_cost ?? 0) - rolledIn
     + Number((t as { fee_amount?: number | null }).fee_amount ?? 0)
     + ((t as { converts_from_txn_id?: string | null }).converts_from_txn_id ? (t.interest_converted ?? 0) : 0)
 }
@@ -282,7 +287,9 @@ export function buildSoiPositions(
     // airdrop is recognised at fair value on receipt, and that value is the units' basis — leave
     // it out and the schedule understates cost, while selling those units later reports the whole
     // proceeds as gain on top of the income already recognised.
-    const cost = r(s.totalInvested + s.totalIncomeBasis - exited)
+    // Basis carried in from an exit paid in kind is cost too (a later sale nets against it), though
+    // not invested capital.
+    const cost = r(s.totalInvested + s.totalIncomeBasis + s.totalRolledInBasis - exited)
     // unrealizedValue, not fmv: fmv reports PROCEEDS for an exited company, which is
     // not a carrying value and would misstate the balance sheet.
     const fairValue = r(s.unrealizedValue)

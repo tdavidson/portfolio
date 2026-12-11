@@ -3,6 +3,7 @@
 // `update_investment` / `delete_investment`, so a correction made by a connected assistant
 // retracts and re-derives the ledger exactly as one made on the web.
 
+import { validateInKindLink } from './in-kind-link'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { logActivity } from '@/lib/activity'
 import { draftEntryForTransaction, retractEntriesForTransaction, releaseMarksAfterLastExit, exitReleaseWarning } from '@/lib/accounting/from-portfolio'
@@ -55,6 +56,9 @@ export const EDITABLE_TXN_FIELDS = [
   // The conversion link (which SAFE/note this priced round converted). Editing a conversion
   // re-drafts its ledger entry from the new values, same as any other investment edit.
   'converts_from_txn_id',
+  // Linked in-kind proceeds (migration 20261211160000): the exit that paid for this receipt.
+  // in_kind_rolled on the exit is kept by a trigger and is never edited.
+  'in_kind_from_txn_id',
 ] as const
 
 /**
@@ -154,6 +158,22 @@ export async function updateInvestmentTransaction(
   if (body.converts_from_txn_id) {
     const linkError = await validateConversionLink(admin, companyId, body.converts_from_txn_id, nextType, who.vehicleNames, txnId)
     if (linkError) return fail(400, linkError)
+  }
+
+  // The in-kind link, checked against the row as it will be after the edit.
+  if (body.in_kind_from_txn_id) {
+    const pick = (k: string) => (k in body ? body[k] : (existing as any)[k])
+    const linkProblem = await validateInKindLink(admin, {
+      fundId: (existing as any).fund_id, sourceTxnId: body.in_kind_from_txn_id, writeNames: who.vehicleNames,
+      receiver: {
+        id: txnId, transaction_type: nextType, company_id: companyId, portfolio_group: pick('portfolio_group') ?? null,
+        consideration_in_kind: pick('consideration_in_kind') == null ? null : Number(pick('consideration_in_kind')),
+        investment_cost: pick('investment_cost') == null ? null : Number(pick('investment_cost')),
+      },
+    })
+    if (linkProblem) return fail(400, linkProblem)
+  } else if ('in_kind_from_txn_id' in body) {
+    body.in_kind_from_txn_id = null
   }
 
   const updates: Record<string, unknown> = { updated_at: new Date().toISOString() }

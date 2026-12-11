@@ -5,6 +5,7 @@
 // Fund-scoped by design. `vehicle` is a FILTER here, never a required scope: a company
 // can be held by more than one vehicle, and portfolio-level questions span all of them.
 
+import { validateInKindLink } from '@/lib/portfolio/in-kind-link'
 import { KEYLESS_HANDLERS } from './keyless-tools'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { PORTFOLIO_TOOL_MANIFEST, RECORDABLE_TXN_TYPES } from './portfolio-tools-manifest'
@@ -618,6 +619,8 @@ export interface RecordInvestmentInput {
   original_position_value?: number | string | null
   /** When set, this priced round CONVERTS a prior SAFE/note transaction — links the two. */
   converts_from_txn_id?: string
+  /** investment paid in kind: the proceeds (exit) row whose in-kind consideration paid for it. */
+  in_kind_from_txn_id?: string
   /** Accrued note interest that converted into shares (on the converting round). */
   interest_converted?: number | string | null
   security_type?: string | null
@@ -671,6 +674,13 @@ export async function executeRecordInvestment(
   if (escrowProblem) throw new Error(escrowProblem)
   const inKindProblem = inKindExceeds({ transaction_type: input.transaction_type, proceeds_received: num(input.proceeds_received), proceeds_escrow: num(input.proceeds_escrow), investment_cost: num(input.investment_cost), consideration_in_kind: num(input.consideration_in_kind) })
   if (inKindProblem) throw new Error(inKindProblem)
+  if (input.in_kind_from_txn_id) {
+    const linkProblem = await validateInKindLink(admin, {
+      fundId, sourceTxnId: input.in_kind_from_txn_id, writeNames,
+      receiver: { transaction_type: input.transaction_type, company_id: c.id, portfolio_group: input.vehicle ?? null, consideration_in_kind: num(input.consideration_in_kind), investment_cost: num(input.investment_cost) },
+    })
+    if (linkProblem) throw new Error(linkProblem)
+  }
 
   // The registry is the source of truth for entity names; a new name is registered before the row
   // that carries it (the company and import routes already do this).
@@ -709,6 +719,7 @@ export async function executeRecordInvestment(
         : null,
       original_position_value: num(input.original_position_value),
       converts_from_txn_id: input.converts_from_txn_id ?? null,
+      in_kind_from_txn_id: input.in_kind_from_txn_id || null,
       interest_converted: num(input.interest_converted) ?? 0,
       security_type: securityType,
       interest_rate: num(input.interest_rate),

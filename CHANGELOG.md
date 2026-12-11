@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Linked in-kind proceeds
+- **An exit paid in an asset, counted once.** When a holding is exited for something other than cash (stock in an acquisition, tokens or a stablecoin returned by a fund), the asset received can now name the exit that paid for it: `in_kind_from_txn_id` on the receiving investment (`record_investment`, `update_investment`, the investments route), with `consideration_in_kind` set on both rows. Linked, the exited holding is credited with the value (its MOIC and IRR), the received holding carries it as basis (cost, fair value and a later sale's basis), and the fund's totals leave it out of both invested capital and cash realized, so the same value is not counted on both sides. The summary gains `totalRealizedInKind` and `totalRolledInBasis`; the schedule of investments counts carried-in basis as cost. Rows tagged *In kind* on the holding page. Unlinked in-kind rows are unchanged.
+- **Cutover top-up.** A stablecoin holding already on the books before a token cutover (received in kind) takes the extra units the wallets hold, at face, from the lump.
+- Migration `20261211160000_in_kind_links.sql` adds `investment_transactions.in_kind_from_txn_id` and `in_kind_rolled` (kept by a trigger).
+
 ### Letters: the right fund, allowed calculations, fund marks, the administrator's own figures
 - **activeFund on reads.** On a connection that works in several funds, every read tool now takes an optional `activeFund`; a read naming a fund other than the active one is refused, so one fund's figures are never taken for another's.
 - **Picked up after a reconnect.** A client that reconnects mid-conversation gets a new session, which used to put it back in the connection's home fund without the model knowing. Now, when the next call names the fund the connection last worked in, the conversation is picked up there, and the result says so. A conversation that already has its own fund is never moved.

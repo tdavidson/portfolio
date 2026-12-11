@@ -2402,6 +2402,8 @@ export type Database = {
           prior_fx_rate: number | null
           proceeds_escrow: number | null
           consideration_in_kind: number
+          in_kind_from_txn_id: string | null
+          in_kind_rolled: number
           proceeds_per_share: number | null
           proceeds_received: number | null
           proceeds_written_off: number | null
@@ -2449,6 +2451,8 @@ export type Database = {
           prior_fx_rate?: number | null
           proceeds_escrow?: number | null
           consideration_in_kind?: number
+          in_kind_from_txn_id?: string | null
+          in_kind_rolled?: number
           proceeds_per_share?: number | null
           proceeds_received?: number | null
           proceeds_written_off?: number | null
@@ -2496,6 +2500,8 @@ export type Database = {
           prior_fx_rate?: number | null
           proceeds_escrow?: number | null
           consideration_in_kind?: number
+          in_kind_from_txn_id?: string | null
+          in_kind_rolled?: number
           proceeds_per_share?: number | null
           proceeds_received?: number | null
           proceeds_written_off?: number | null

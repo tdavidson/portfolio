@@ -55,6 +55,10 @@ export function computeSummary(
   let totalShares = 0
   let totalRealized = 0
   let totalWrittenOff = 0
+  // Linked in-kind value (migration 20261211160000): counted once across the fund. See the
+  // investment and proceeds branches below.
+  let totalRealizedInKind = 0
+  let totalRolledInBasis = 0
   let latestSharePrice: number | null = null
   let latestSharePriceDate: string | null = null
   let latestFromConversion = false
@@ -108,7 +112,16 @@ export function computeSummary(
   for (const txn of transactions) {
     if (txn.transaction_type === 'investment') {
       const isConversion = !!(txn as { converts_from_txn_id?: string | null }).converts_from_txn_id
-      totalInvested += (txn.investment_cost ?? 0) + Number((txn as any).fee_amount ?? 0)
+      // A receipt linked to the exit that paid for it in kind (stock from an acquisition, tokens a
+      // fund returned): that part is basis carried over from the exited holding, not new money, so
+      // it stays out of invested capital. The round still carries it as cost (fair value and a
+      // later sale's basis), and the outflow below stays for this holding's own IRR (it cancels
+      // the exit's inflow across the fund).
+      const rolledIn = (txn as any).in_kind_from_txn_id
+        ? Math.min(Math.max(0, Number((txn as any).consideration_in_kind ?? 0)), Math.max(0, txn.investment_cost ?? 0))
+        : 0
+      totalRolledInBasis += rolledIn
+      totalInvested += (txn.investment_cost ?? 0) - rolledIn + Number((txn as any).fee_amount ?? 0)
       totalShares += txn.shares_acquired ?? 0
       // Interest that rolled into equity at conversion is real cost basis (it was recognized as
       // income while accruing, and now capitalizes into the position). It is NOT cash, so it is
@@ -294,7 +307,15 @@ export function computeSummary(
       // disclosure of the portion still held back, not an additional amount to add again. The one
       // definition every reader uses, the ledger included: lib/portfolio/proceeds.ts.
       const proceedsAmount = txn.proceeds_received ?? 0
-      totalRealized += proceedsAmount
+      // The part paid in an asset that a linked receipt now carries is not cash realized: the
+      // receiving holding holds that value. It still credits this holding (MOIC, IRR, the round).
+      const rolledOut = Math.min(
+        Math.max(0, Number((txn as any).in_kind_rolled ?? 0)),
+        Math.max(0, Number((txn as any).consideration_in_kind ?? 0)),
+        Math.max(0, proceedsAmount),
+      )
+      totalRealized += proceedsAmount - rolledOut
+      totalRealizedInKind += rolledOut
       totalWrittenOff += txn.proceeds_written_off ?? 0
 
       // Gross performance recognizes escrow at the original realization date. Escrow receipt
@@ -471,13 +492,18 @@ export function computeSummary(
     fmv = unrealizedValue
   }
 
-  const moic = totalInvested > 0 ? (totalRealized + unrealizedValue) / totalInvested : null
+  // In-kind value linked across holdings counts on both sides of this holding's own multiple: the
+  // exited holding is credited with what it returned in kind, and the receiving holding measures
+  // its value against the basis it carried in. The fund's totals sum totalInvested and
+  // totalRealized, which leave both out, so the value is counted once there.
+  const moicBase = totalInvested + totalRolledInBasis
+  const moic = moicBase > 0 ? (totalRealized + totalRealizedInKind + unrealizedValue) / moicBase : null
 
   // Compute gross IRR
   let grossIrr: number | null = null
   if (cashFlows.length > 0) {
     const terminalValue = companyStatus === 'written-off' ? 0 : unrealizedValue
-    if (terminalValue > 0 || totalRealized > 0) {
+    if (terminalValue > 0 || totalRealized > 0 || totalRealizedInKind > 0) {
       if (companyStatus !== 'exited' && terminalValue > 0) {
         cashFlows.push({ date: asOfDate, amount: terminalValue })
       }
@@ -491,6 +517,8 @@ export function computeSummary(
     totalIncome,
     totalShares,
     totalRealized,
+    totalRealizedInKind,
+    totalRolledInBasis,
     totalWrittenOff,
     latestSharePrice,
     unrealizedValue,

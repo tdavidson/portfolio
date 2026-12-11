@@ -1,3 +1,4 @@
+import { validateInKindLink } from '@/lib/portfolio/in-kind-link'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -175,6 +176,18 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
     const linkError = await validateConversionLink(admin, params.id, convertsFrom, transaction_type, writeScope.writableNames)
     if (linkError) return NextResponse.json({ error: linkError }, { status: 400 })
   }
+  const inKindFrom: string | null = body.in_kind_from_txn_id || null
+  if (inKindFrom) {
+    const linkProblem = await validateInKindLink(admin, {
+      fundId: company.fund_id, sourceTxnId: inKindFrom, writeNames: writeScope.writableNames,
+      receiver: {
+        transaction_type, company_id: params.id, portfolio_group: body.portfolio_group ?? null,
+        consideration_in_kind: body.consideration_in_kind == null ? null : Number(body.consideration_in_kind),
+        investment_cost: body.investment_cost == null ? null : Number(body.investment_cost),
+      },
+    })
+    if (linkProblem) return NextResponse.json({ error: linkProblem }, { status: 400 })
+  }
 
   // Every stored portfolio_group name must be backed by a real fund_vehicles row — never a
   // disconnected string. Resolve/create before the write, not after.
@@ -188,6 +201,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
       transaction_type: body.transaction_type,
       // Non-null on a conversion: this investment row is the priced round a SAFE/note became.
       converts_from_txn_id: convertsFrom,
+      in_kind_from_txn_id: inKindFrom,
       round_name: body.round_name ?? null,
       transaction_date: body.transaction_date ?? null,
       notes: body.notes ?? null,
@@ -209,6 +223,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
       cost_basis_exited: body.cost_basis_exited ?? null,
       proceeds_received: body.proceeds_received ?? null,
       proceeds_escrow: body.proceeds_escrow ?? 0,
+      consideration_in_kind: body.consideration_in_kind ?? 0,
       proceeds_written_off: body.proceeds_written_off ?? 0,
       proceeds_per_share: body.proceeds_per_share ?? null,
       unrealized_value_change: body.unrealized_value_change ?? null,
