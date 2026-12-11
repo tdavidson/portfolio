@@ -330,6 +330,8 @@ export const ROUTE_DOMAINS: Record<string, RouteAccess> = {
   'api/lp-letters/[id]/pull-google-doc': { domain: 'lp_relations', feature: 'lp_letters' },
   'api/lp-letters/[id]/pull-word': { domain: 'lp_relations', feature: 'lp_letters' },
   'api/lp-letters/[id]/review': { domain: 'lp_relations', feature: 'lp_letters' },
+  // Verifying a letter logs the run and changes no letter: read level for the POST too.
+  'api/lp-letters/[id]/verify': { domain: 'lp_relations', feature: 'lp_letters', level: 'read' },
   'api/lp-letters/[id]/sections/[sectionId]': { domain: 'lp_relations', feature: 'lp_letters' },
   'api/lp-letters/[id]/share': { domain: 'lp_relations', feature: 'lp_letters' },
   'api/lp-letters/[id]/sources': { domain: 'lp_relations', feature: 'lp_letters' },

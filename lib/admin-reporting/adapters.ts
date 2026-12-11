@@ -16,7 +16,7 @@ import type { McpServerConfig } from '@/lib/ai/types'
 import { getMcpServerForUser } from '@/lib/mcp-client/connections'
 import { getMcpServer, type McpServerDefinition } from '@/lib/mcp-client/servers'
 import type { FetchLike } from '@/lib/mcp-client/oauth'
-import { cartaAdapter } from './carta'
+import { cartaAdapter, type AdminReference } from './carta'
 
 export type AdminPullResult =
   | { ok: true; input: unknown; raw: unknown }
@@ -30,6 +30,13 @@ export interface AdminPullAdapter {
   /** What's wrong with a fund reference, or null when it will do. */
   checkFundRef: (ref: string) => string | null
   pull: (conn: McpServerConfig, fundRef: string, asOf: string, opts?: { fetchImpl?: FetchLike }) => Promise<AdminPullResult>
+  /**
+   * The administrator's own cash and schedule of investments at the date, for the letter
+   * reconciliation's administrator check. Optional: an adapter without it leaves those to the
+   * assistant, which reads them with the server's own tools.
+   */
+  pullReference?: (conn: McpServerConfig, fundRef: string, asOf: string, opts?: { fetchImpl?: FetchLike }) =>
+    Promise<{ ok: true; reference: AdminReference } | { ok: false; error: string }>
 }
 
 /** The built-in pulls, by the `adapter` a configured server names. */
@@ -76,4 +83,25 @@ export async function pullFromAdmin(
   const pulled = await adapter.pull(conn, fundRef as string, asOf, opts)
   if (!pulled.ok) return pulled
   return { ok: true, input: { ...(pulled.input as object), source: server.name }, raw: pulled.raw }
+}
+
+/**
+ * The administrator's cash and schedule of investments at one date, with this member's own
+ * connection, for a vehicle whose administrator has a built-in pull that reads them. Writes nothing.
+ */
+export async function pullReferenceFromAdmin(
+  admin: SupabaseClient, userId: string, provider: string | null, fundRef: string | null, asOf: string,
+  opts: { fetchImpl?: FetchLike } = {},
+): Promise<{ ok: true; reference: AdminReference } | { ok: false; error: string }> {
+  const server = fundAdminServer(provider)
+  if (!server) return { ok: false, error: "This vehicle's administrator has no MCP server here." }
+  const adapter = adapterFor(server)
+  if (!adapter?.pullReference) return { ok: false, error: `The app has no built-in pull of ${server.name}'s cash and investments. Read them with ${server.name}'s connector and pass them as administrator.` }
+  const refProblem = adapter.checkFundRef(fundRef ?? '')
+  if (refProblem) return { ok: false, error: refProblem }
+  const conn = await getMcpServerForUser(admin, userId, server.id, opts)
+  if (!conn) return { ok: false, error: `Connect your ${server.name} account in Settings → Connectors first.` }
+  const pulled = await adapter.pullReference(conn, fundRef as string, asOf, opts)
+  if (!pulled.ok) return pulled
+  return { ok: true, reference: { ...pulled.reference, source: `${server.name}: ${pulled.reference.source}` } }
 }

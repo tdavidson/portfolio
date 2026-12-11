@@ -114,7 +114,7 @@ export async function resolveAgentAuth(
    * fund. Defaults to the request's `Mcp-Session-Id` header; the MCP route passes a freshly issued
    * one for `initialize`.
    */
-  opts: { sessionId?: string | null } = {},
+  opts: { sessionId?: string | null; namedFund?: unknown } = {},
 ): Promise<ResolvedKey | null> {
   const token = bearerToken(req)
   if (!token) return null
@@ -152,7 +152,7 @@ export async function resolveAgentAuth(
     // fund's listed member, with that membership's role re-read live like any other.
     const { loadPool } = await import('@/lib/agent/master-admin')
     const sessionId = opts.sessionId !== undefined ? opts.sessionId : req.headers.get('mcp-session-id')
-    const pool = await loadPool(admin, { userId: resolved.userId, fundId: resolved.fundId, clientId: resolved.clientId, sessionId })
+    const pool = await loadPool(admin, { userId: resolved.userId, fundId: resolved.fundId, clientId: resolved.clientId, sessionId }, opts.namedFund)
     if (!pool) return home
     if (pool.activeFundId === resolved.fundId) return { ...home, pool }
 
@@ -163,7 +163,7 @@ export async function resolveAgentAuth(
       .eq('fund_id', target.fundId)
       .eq('user_id', target.userId)
       .maybeSingle()
-    if (!targetMembership) return { ...home, pool: { ...pool, activeFundId: resolved.fundId } }
+    if (!targetMembership) return { ...home, pool: { ...pool, activeFundId: resolved.fundId, resumedFrom: undefined } }
     return {
       ...home,
       fundId: target.fundId,

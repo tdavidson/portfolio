@@ -180,3 +180,12 @@ describe('applyExplanations', () => {
     expect(moved.cause).toMatch(/changed since/)
   })
 })
+
+describe('matching an administrator holding to ours', () => {
+  it('ignores case, punctuation and a trailing legal form', async () => {
+    const { sameHolding } = await import('./run')
+    expect(sameHolding('Acme, Inc.', 'ACME')).toBe(true)
+    expect(sameHolding('Northwind LLC', 'Northwind')).toBe(true)
+    expect(sameHolding('Acme Labs', 'Acme')).toBe(false)
+  })
+})

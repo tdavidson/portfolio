@@ -54,7 +54,8 @@ const ADMINISTRATOR = {
   additionalProperties: false,
   description:
     "The fund administrator's figures at the quarter end, read from its connector (for Carta: the fund admin tables). " +
-    'Leave out for a vehicle with no administrator. as_of must be the quarter end.',
+    "Leave out for a vehicle with no administrator, and for one whose administrator the app pulls itself (Carta, when the " +
+    "vehicle reports Carta's figures and you are connected): the run then reads cash and investments from it. as_of must be the quarter end.",
   properties: {
     source: { type: 'string', description: 'Who and how, e.g. "Carta fund admin, balance sheet as of 2026-09-30". Kept with the run.' },
     as_of: { type: 'string' },
@@ -88,6 +89,7 @@ export const LETTER_RECONCILIATION_TOOL_MANIFEST: AgentToolMeta[] = [
         quarter_end: QUARTER_END,
         outside_ledgers: { type: 'array', items: OUTSIDE_LEDGER, description: 'One per outside ledger the vehicle keeps.' },
         administrator: ADMINISTRATOR,
+        pull_administrator: { type: 'boolean', description: "Default true: with no administrator given, pull its cash and investments where the app can (Carta). false skips the pull." },
       },
     },
   },

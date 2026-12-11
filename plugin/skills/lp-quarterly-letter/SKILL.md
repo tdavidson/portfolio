@@ -2,7 +2,7 @@
 name: lp-quarterly-letter
 description: Draft a fund's quarterly or year-end investor letter in the fund's own structure and voice, using Hemrock Portfolio data over MCP, and save it as an unshared draft for review.
 metadata:
-  version: "2.6.0"
+  version: "2.7.0"
 ---
 
 # Quarterly investor letter
@@ -35,7 +35,7 @@ The fixed facts of a fund, which change rarely and are copied, not written: its 
 5. **Read full updates** with `get_updates` where a company's summary is not enough, for that company only.
 6. **Size each company section** (see "Sizing each company section").
 7. **Write the letter** in the fund's structure and voice.
-8. **Review it** against the checklist below and fix every failure. Hemrock reviews it again when you save it; each flag names the section it is in.
+8. **Review it** against the checklist below and fix every failure. Hemrock reviews it again when you save it; each flag names the section it is in. Saving also returns `verification`: every number matched to the quarter's figures, every table's totals added up, and the narrative checks. Fix each failure. When it returns sentences for a reader to judge (claims and market figures), judge each one against the brief and record your reading with `lp_letter_verify`. After the partners edit the document, verify their text the same way (`lp_letter_verify` with `text`).
 9. **Save it as a draft in Hemrock.** A new letter: `lp_draft_letter` with `text`. An existing draft: show the person the text, then `lp_write_letter`, one section at a time by its `section_id` from `lp_letter`, or the whole letter as `full_draft`. Pass `activeFund` exactly as `list_funds` or `use_fund` reported it.
 10. **Make the document** the partners will edit (see "Output document").
 11. **Report back**: the document, every review flag Hemrock returned, the missing information, the judgment calls you made and every placeholder still open. Never set `mark_final` and never share a letter: a person does both in Hemrock.

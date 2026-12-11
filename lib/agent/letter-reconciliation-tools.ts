@@ -54,6 +54,7 @@ export const LETTER_RECONCILIATION_HANDLERS: Record<string, AgentToolHandler> = 
       quarterEnd,
       outsideLedgers: Array.isArray(input?.outside_ledgers) ? input.outside_ledgers as any : undefined,
       administrator: (input?.administrator as any) ?? null,
+      pullAdministrator: input?.pull_administrator !== false,
     }))
     const settings = await loadLetterCheckSettings(ctx.admin, ctx.fundId, vehicle.id)
     return {

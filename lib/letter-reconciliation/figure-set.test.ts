@@ -22,7 +22,7 @@ describe('figure set hash', () => {
 
 describe('the final gate', () => {
   const checks = (mode: 'advisory' | 'required', problems: string[]): LetterChecks => ({
-    mode, quarterEnd: '2026-09-30', vehicleId: 'v1', reconciliation: null, figureSet: null, problems,
+    mode, quarterEnd: '2026-09-30', vehicleId: 'v1', reconciliation: null, figureSet: null, verification: null, problems,
   })
 
   it('refuses only a required vehicle with problems', () => {

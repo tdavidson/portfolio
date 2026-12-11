@@ -53,6 +53,12 @@ export interface MasterAdminPool {
   sessionId: string
   funds: PoolFund[]
   activeFundId: string
+  /**
+   * Set when this conversation had no fund of its own yet and was picked up in the fund the
+   * connection last worked in, because the call named that fund: a client that reconnects mid-chat
+   * gets a new session id, and would otherwise be back in the home fund without knowing it.
+   */
+  resumedFrom?: 'reconnect'
 }
 
 function parseEmails(raw: string): string[] {
@@ -91,6 +97,8 @@ export function poolFunds(rows: { user_id: string; email: string; fund_id: strin
 export async function loadPool(
   admin: SupabaseClient,
   owner: { userId: string; fundId: string; clientId: string; sessionId?: string | null },
+  /** The fund the request's call names (its activeFund argument), if any: see resumedFrom. */
+  named?: unknown,
 ): Promise<MasterAdminPool | null> {
   const groups = masterAdminGroups()
   // Linked sign-ins (lib/account-links.ts): the same idea, set up by the person rather than the
@@ -128,9 +136,43 @@ export async function loadPool(
   const active = await storedActiveFund(admin, owner.userId, owner.clientId, sessionId)
   // A new conversation starts in the fund the connection was authorized for, whatever another
   // conversation on the same connection switched to.
-  const activeFundId = active && funds.some(f => f.fundId === active) ? active : owner.fundId
+  if (active && funds.some(f => f.fundId === active)) {
+    return { homeUserId: owner.userId, clientId: owner.clientId, sessionId, funds, activeFundId: active }
+  }
+  const pool: MasterAdminPool = { homeUserId: owner.userId, clientId: owner.clientId, sessionId, funds, activeFundId: owner.fundId }
+  // ...unless it is not new at all. A client that drops and re-sends `initialize` mid-chat gets a
+  // fresh session id, so its stored fund is gone and it lands in the home fund while the model
+  // still believes it is where it was. When the call names a fund, and that fund is the one this
+  // connection last worked in, take it as the same conversation picked up again rather than refuse.
+  const resumed = await resumableFund(admin, pool, named)
+  if (resumed) {
+    await setActiveFund(admin, pool, resumed).catch(() => {})
+    return { ...pool, activeFundId: resumed, resumedFrom: 'reconnect' }
+  }
+  return pool
+}
 
-  return { homeUserId: owner.userId, clientId: owner.clientId, sessionId, funds, activeFundId }
+/**
+ * The fund a fresh conversation may pick up: the fund `named` matches, when it is not the home
+ * fund and is the one most recently chosen on this connection (any session). Null otherwise.
+ */
+async function resumableFund(admin: SupabaseClient, pool: MasterAdminPool, named: unknown): Promise<string | null> {
+  if (named === undefined || named === null || named === '') return null
+  const match = matchFund(pool, named)
+  if (typeof match === 'string' || match.fundId === pool.activeFundId) return null
+  try {
+    const { data } = await (admin as any)
+      .from('agent_active_funds')
+      .select('fund_id')
+      .eq('user_id', pool.homeUserId)
+      .eq('client_id', pool.clientId)
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    return data?.fund_id === match.fundId ? match.fundId : null
+  } catch {
+    return null
+  }
 }
 
 /** An MCP session id we accept as a key: visible ASCII, of a sane length. Anything else is ''. */
@@ -199,15 +241,27 @@ const ACTIVE_FUND_PROPERTY = {
     'Refused if a different fund is active, so nothing lands in the wrong fund.',
 }
 
-/** A tool's listing with the activeFund argument added and required (write tools only). */
-export function withActiveFundArgument(tool: Record<string, unknown>): Record<string, unknown> {
+const ACTIVE_FUND_READ_PROPERTY = {
+  type: 'string',
+  description:
+    'Optional: the fund you expect this read to come from, by name or id. Refused if a different fund is active, ' +
+    'so figures from one fund are never taken for another\'s.',
+}
+
+/**
+ * A tool's listing with the activeFund argument added: required on a write, optional on a read
+ * (a read naming the wrong fund is refused rather than answered from the active one).
+ */
+export function withActiveFundArgument(tool: Record<string, unknown>, scope: 'write' | 'read' = 'write'): Record<string, unknown> {
   const schema = (tool.inputSchema ?? { type: 'object', properties: {} }) as { properties?: Record<string, unknown>; required?: string[] }
   return {
     ...tool,
     inputSchema: {
       ...schema,
-      properties: { ...(schema.properties ?? {}), [ACTIVE_FUND_ARG]: ACTIVE_FUND_PROPERTY },
-      required: [...new Set([...(schema.required ?? []), ACTIVE_FUND_ARG])],
+      properties: { ...(schema.properties ?? {}), [ACTIVE_FUND_ARG]: scope === 'write' ? ACTIVE_FUND_PROPERTY : ACTIVE_FUND_READ_PROPERTY },
+      ...(scope === 'write'
+        ? { required: [...new Set([...(schema.required ?? []), ACTIVE_FUND_ARG])] }
+        : schema.required ? { required: schema.required } : {}),
     },
   }
 }
@@ -219,19 +273,24 @@ export function withActiveFundArgument(tool: Record<string, unknown>): Record<st
 export function checkActiveFundArgument(
   pool: MasterAdminPool,
   args: Record<string, unknown>,
+  scope: 'write' | 'read' = 'write',
 ): { args: Record<string, unknown> } | { refusal: string } {
   const { [ACTIVE_FUND_ARG]: named, ...rest } = args
   const active = activeFund(pool)
+  const what = scope === 'write' ? 'change' : 'read'
+  const nothing = scope === 'write' ? 'Nothing was changed.' : 'Nothing was read.'
   if (named === undefined || named === null || named === '') {
+    // A read may leave it out: it then reads the active fund, and its result says which fund that is.
+    if (scope === 'read') return { args: rest }
     return { refusal: `This connection works in several funds. Say which one this change is for: pass ${ACTIVE_FUND_ARG} (the active fund is ${active.fundName}). Nothing was changed.` }
   }
   const match = matchFund(pool, named)
-  if (typeof match === 'string') return { refusal: `${match} Nothing was changed.` }
+  if (typeof match === 'string') return { refusal: `${match} ${nothing}` }
   if (match.fundId !== active.fundId) {
     return {
       refusal:
-        `${ACTIVE_FUND_ARG} names ${match.fundName}, but the active fund is ${active.fundName}. Nothing was changed. ` +
-        `If the change is for ${match.fundName}, call use_fund first; otherwise retry with ${ACTIVE_FUND_ARG}: "${active.fundName}".`,
+        `${ACTIVE_FUND_ARG} names ${match.fundName}, but the active fund is ${active.fundName}. ${nothing} ` +
+        `If the ${what} is for ${match.fundName}, call use_fund first; otherwise retry with ${ACTIVE_FUND_ARG}: "${active.fundName}".`,
     }
   }
   return { args: rest }

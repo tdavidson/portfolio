@@ -73,7 +73,7 @@ export const PORTFOLIO_TOOL_MANIFEST: AgentToolMeta[] = [
   },
   {
     name: 'portfolio_summary',
-    description: 'Every position (companies, fund holdings and digital assets, as the Portfolio page shows them) with cost, fair value, unrealized gain, MOIC and % of the portfolio, plus fund totals. Each position has `kind` company, fund or crypto; a fund holding also has commitment, called, unfunded and its NAV date, and a digital asset its units and price. This is the schedule of investments as the tracker sees it. For when each was last marked, use mark_status.',
+    description: 'Every position (companies, fund holdings and digital assets, as the Portfolio page shows them) with cost, fair value, unrealized gain, MOIC and % of the portfolio, plus fund totals. Each position has `kind` company, fund or crypto; a fund holding also has commitment, called, unfunded and its NAV date, and, as of `as_of`, the manager\'s NAV at the latest mark on or before it (navAtMark, markDate), the value carried then (carryingValue: that NAV plus cash flows since) and valuationStatus (statement: a statement dated that day is on file; prior: rolled forward from an earlier one; mark_only: no statement document behind the mark). A digital asset has its units and price. This is the schedule of investments as the tracker sees it. For when each was last marked, use mark_status.',
     scope: 'read',
     domain: 'portfolio',
     inputSchema: {

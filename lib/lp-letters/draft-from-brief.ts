@@ -93,11 +93,16 @@ export interface LetterTemplate {
   examples?: string | null
   houseRules?: string | null
   structure?: string | null
+  /** The calculations its letters may make from stated figures (lib/letter-verification/derived.ts). */
+  derivedFigures?: string[] | null
 }
 
 const asTemplate = (t: any): LetterTemplate => ({
   id: t.id, name: t.name, styleGuide: t.style_guide, examples: t.examples ?? null, houseRules: t.house_rules ?? null, structure: t.structure ?? null,
+  derivedFigures: Array.isArray(t.derived_figures) ? t.derived_figures : null,
 })
+
+const TEMPLATE_COLUMNS = 'id, name, style_guide, structure, examples, house_rules, is_default'
 
 /**
  * The letter template whose style guide is the letter's voice: the one asked for (by id or name),
@@ -105,8 +110,10 @@ const asTemplate = (t: any): LetterTemplate => ({
  * matches nothing is an error, so a typo doesn't quietly fall back.
  */
 export async function resolveTemplate(admin: Admin, fundId: string, ref?: string | null): Promise<LetterTemplate> {
-  const { data } = await (admin as any).from('lp_letter_templates')
-    .select('id, name, style_guide, structure, examples, house_rules, is_default').eq('fund_id', fundId)
+  const read = (cols: string) => (admin as any).from('lp_letter_templates').select(cols).eq('fund_id', fundId)
+  let { data, error } = await read(`${TEMPLATE_COLUMNS}, derived_figures`)
+  // Before migration 20261210010000 adds derived_figures: read the template without it.
+  if (error && (error.code === '42703' || /derived_figures/.test(error.message ?? ''))) ({ data } = await read(TEMPLATE_COLUMNS))
   const rows = ((data ?? []) as any[]).filter(t => t.style_guide || t.structure || t.house_rules)
   if (ref?.trim()) {
     const want = ref.trim().toLowerCase()
@@ -150,6 +157,9 @@ export interface BriefOptions {
   sources?: LetterSourceDocument[]
   /** The figure set this letter was written from (lp_letters.figure_set_id); the quarter's latest when absent. */
   figureSetId?: string | null
+  /** The stored letter and its saved text, so the checks can report its latest verification. */
+  letterId?: string | null
+  letterText?: string | null
   /**
    * Live figures only: no figure set, no checks. What a figure set is frozen from (liveBriefFigures);
    * never what a letter is written from.
@@ -196,12 +206,13 @@ export async function loadLetterBrief(
     partnerNotes: opts.partnerNotes, sources: opts.sources, profile, lastLetter,
     grossPerformance: gross ? { irr: gross.total.grossIrr, moic: gross.total.grossMoic } : null,
     reportedFigures,
+    derivedFigures: template.derivedFigures,
   })
   if (opts.live || !p.vehicle) return { brief, preview, investorNames: names, template, voice, profile, otherCompanies }
 
   // The quarter's checks, and its frozen figures while a set stands: the brief's figures are then the
   // set's, so the draft, its review and its verification all use the numbers that were reconciled.
-  const checks = await letterChecks(admin, fundId, { vehicle: p.vehicle, year: p.year, quarter: p.quarter, figureSetId: opts.figureSetId ?? null })
+  const checks = await letterChecks(admin, fundId, { vehicle: p.vehicle, year: p.year, quarter: p.quarter, figureSetId: opts.figureSetId ?? null, letterId: opts.letterId ?? null, text: opts.letterText ?? null })
     .catch(() => undefined)
   let set: Awaited<ReturnType<typeof import('@/lib/letter-reconciliation/figure-set').getFigureSet>> = null
   if (checks?.figureSet) {
@@ -259,6 +270,7 @@ export async function briefForLetter(admin: Admin, fundId: string, letter: any):
     template: letter.template_id ? await resolveTemplate(admin, fundId, letter.template_id).then(t => t.id, () => null) : null, guidance: letter.generation_prompt, partnerNotes: letter.partner_notes ?? null,
     sources: storedSources(letter.source_documents).map(d => ({ name: d.name, text: d.text })),
     figureSetId: letter.figure_set_id ?? null,
+    letterId: letter.id ?? null, letterText: letter.full_draft ?? null,
   })
 }
 

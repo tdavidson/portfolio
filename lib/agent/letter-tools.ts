@@ -11,8 +11,12 @@ import { siteOrigin } from '@/lib/site-links'
 import { createLetter, getLetter, importLetter, letterData, listLetters, shareLetter, updateLetter, updateSection, writeLetterSections } from '@/lib/lp-letters/service'
 import { briefForLetter, loadLetterBrief, proposeProfile, resolveTemplate, saveDraftLetter, writeWithFundAI, type LetterPeriod } from '@/lib/lp-letters/draft-from-brief'
 import { LETTER_SKILL_MD, LETTER_SKILL_VERSION, letterVoice } from '@/lib/lp-letters/skill'
+import { templateEdit } from '@/lib/lp-letters/templates'
+import { DERIVED_FORMULAS, parseDerivedFormulas } from '@/lib/letter-verification/derived'
 import { fromLetter } from '@/lib/lp-letters/content'
 import { LETTER_WIDE_KINDS, reviewLetter, reviewOptions } from '@/lib/lp-letters/review'
+import { verifyLetter, latestVerification, letterTextHash, type StoredVerification } from '@/lib/letter-verification/store'
+import type { NarrativeCandidate } from '@/lib/letter-verification/verify'
 import { rateLimit } from '@/lib/rate-limit'
 import { loadProfile, saveProfile } from '@/lib/lp-letters/profile-store'
 // The pure document only: the PDF renderer (export-letter.ts) stays out of the MCP routes' bundle.
@@ -62,6 +66,30 @@ const summary = (l: any) => ({
 })
 
 /** Said with a Word or PDF letter link: the file is the person's to open, and the text form is what a text store keeps. */
+/** A verification as the assistant reads it. */
+export function presentVerification(v: StoredVerification & { narrativeReview?: NarrativeCandidate[] }) {
+  return {
+    status: v.status,
+    checked: v.source === 'document' ? 'the document text you passed' : 'the saved letter',
+    runAt: v.runAt,
+    figureSet: v.figureSetId,
+    summary: v.summary,
+    findings: v.findings,
+    narrative: v.narrative,
+    ...(v.narrativeReview ? {
+      narrative_review: v.narrativeReview,
+      narrative_next: 'Judge each sentence in narrative_review against the brief\'s sources (a claim needs a source that says it; a market figure needs one the letter names). ' +
+        'Then call lp_letter_verify again with narrative_findings: [{ sentence, supported, reason }] to record the reading.',
+    } : {}),
+  }
+}
+
+/** Verify a letter just written; a failure to verify (before the migration) leaves the write as it was. */
+async function verifyAfterWrite(ctx: AgentToolContext, userId: string, row: any) {
+  const r = await verifyLetter(ctx.admin, { fundId: ctx.fundId, userId }, row, { narrative: 'collect' }).catch(() => null)
+  return r && r.ok ? presentVerification(r.value) : undefined
+}
+
 const LETTER_LINK_NOTE = linkNote(
   'The link works for an hour, and only for this member. For the letter as text, call lp_letter_export with format "markdown".',
 )
@@ -109,8 +137,26 @@ export const LETTER_HANDLERS: Record<string, AgentToolHandler> = {
         ? { source: 'fund', template: voice.template, note: "The fund's own voice and examples, from its letter template. They replace the general voice and examples." + (voice.structure ? " Its structure (references/structure.md) replaces the skill's general outline." : '') }
         : { source: 'default', template: voice.template, note: "The skill's general voice: this fund has not saved its own." + (voice.structure ? " Its structure (references/structure.md) replaces the skill's general outline." : '') },
       ...(voice.houseRules ? { house_rules: "The fund's house rules (references/house-rules.md) apply to every letter. Follow them over the voice and examples." } : {}),
+      derived_figures: derivedFiguresNote(template.derivedFigures),
       next: 'Follow SKILL.md with these references. Get the facts from lp_letter_brief, and save with lp_draft_letter.',
     }
+  },
+
+  lp_letter_template_save: async (ctx: AgentToolContext, input: any) => {
+    const template = await resolveTemplate(ctx.admin, ctx.fundId, typeof input?.template === 'string' ? input.template : null)
+    if (!template.id) throw new Error('This fund has no letter template saved yet. Create one on the LP Letters page (Voice), then edit it here.')
+    const { template: _t, ...fields } = input ?? {}
+    const edit = unwrap(templateEdit(fields))
+    if (!Object.keys(edit).length) throw new Error('Nothing to change: pass structure, style_guide, examples, house_rules or derived_figures.')
+    const { data, error } = await (ctx.admin as any).from('lp_letter_templates')
+      .update({ ...edit, updated_at: new Date().toISOString() })
+      .eq('id', template.id).eq('fund_id', ctx.fundId)
+      .select('id, name, derived_figures').single()
+    if (error) {
+      if (edit.derived_figures && /derived_figures/.test(error.message ?? '')) throw new Error('derived_figures needs migration 20261209235800_letter_template_derived_figures.sql applied first.')
+      throw new Error(error.message)
+    }
+    return { template: data.name, changed: Object.keys(edit), derived_figures: derivedFiguresNote(data.derived_figures) }
   },
 
   lp_letter_brief: async (ctx: AgentToolContext, input: any) => {
@@ -141,6 +187,7 @@ export const LETTER_HANDLERS: Record<string, AgentToolHandler> = {
       draft: text,
       sections: fromLetter(row).sections.map(s => ({ section_id: s.id, heading: s.heading })),
       review_flags: reviewLetter(fromLetter(row), brief, investorNames, row.internal_notes, reviewOptions(loaded)),
+      verification: await verifyAfterWrite(ctx, userId, row),
       missing_information: brief.missing_information,
       next:
         'This is a new, unshared draft. Show the user the draft and every review flag. Its "Missing information" section is ' +
@@ -206,6 +253,33 @@ export const LETTER_HANDLERS: Record<string, AgentToolHandler> = {
     return { letter: summary(row), next: 'Get the figures with lp_letter_data and write the company sections with lp_write_letter.' }
   },
 
+  lp_letter_verify: async (ctx: AgentToolContext, input: any) => {
+    const row = await letterOf(ctx, input?.letter_id)
+    const text = typeof input?.text === 'string' && input.text.trim() ? input.text : null
+    const findings = Array.isArray(input?.narrative_findings) ? input.narrative_findings : null
+    const r = await verifyLetter(ctx.admin, { fundId: ctx.fundId, userId: ctx.userId ?? null }, row, {
+      text, narrative: 'fund_model', narrativeFindings: findings,
+    })
+    if (!r.ok) throw new Error(r.error)
+    const v = r.value
+    const savedMatches = !text || letterTextHash(text) === letterTextHash(row.full_draft)
+    return {
+      letter: summary(row),
+      ...presentVerification(v),
+      ...(text && !savedMatches ? { note: 'The document differs from the saved letter. Marking final reads a verification of the saved text: save the edited text (lp_write_letter full_draft) and verify again.' } : {}),
+      next: v.status === 'passed'
+        ? (v.narrativeReview ? 'The numbers pass; judge the narrative sentences and record them.' : 'Verified: no failures.')
+        : 'Show the person every failure with where it sits. Fix the text (or the figures, then reconcile again) and verify again.',
+    }
+  },
+
+  lp_letter_verification: async (ctx: AgentToolContext, input: any) => {
+    const row = await letterOf(ctx, input?.letter_id)
+    const v = await latestVerification(ctx.admin, ctx.fundId, row.id)
+    if (!v) return { letter: summary(row), verification: null, next: 'Not verified yet: run lp_letter_verify.' }
+    return { letter: summary(row), ...presentVerification(v), current: v.textHash === letterTextHash(row.full_draft) }
+  },
+
   lp_write_letter: async (ctx: AgentToolContext, input: any) => {
     const userId = requireUser(ctx.userId)
     const id = String(input?.letter_id ?? '')
@@ -253,7 +327,8 @@ export const LETTER_HANDLERS: Record<string, AgentToolHandler> = {
       review_flags = reviewLetter(fromLetter(row), brief, investorNames, row.internal_notes, reviewOptions(loadedForReview))
         .filter(f => fullDraft !== undefined || LETTER_WIDE_KINDS.has(f.kind) || (f.section_id !== null && touched.has(f.section_id)))
     }
-    return { letter: summary(row), sections_written: sections?.length ?? 0, ...(review_flags ? { review_flags } : {}) }
+    const verification = fullDraft !== undefined || sections ? await verifyAfterWrite(ctx, userId, row) : undefined
+    return { letter: summary(row), sections_written: sections?.length ?? 0, ...(review_flags ? { review_flags } : {}), ...(verification ? { verification } : {}) }
   },
 
   lp_share_letter: async (ctx: AgentToolContext, input: any) => {
@@ -303,4 +378,12 @@ export const LETTER_HANDLERS: Record<string, AgentToolHandler> = {
     }))
     return { letter: summary(row), sections: fromLetter(row).sections.map(s => ({ section_id: s.id, heading: s.heading })) }
   },
+}
+
+/** The allowed calculations, as a tool result states them. */
+function derivedFiguresNote(raw: unknown) {
+  const allowed = parseDerivedFormulas(raw)
+  return allowed.length
+    ? { allowed: allowed.map(k => ({ formula: k, means: DERIVED_FORMULAS[k] })), note: 'Only these calculations, from figures the brief states; name both inputs. Verification reports each as a warning to check.' }
+    : { allowed: [], note: 'None: letters state only figures their sources state.' }
 }

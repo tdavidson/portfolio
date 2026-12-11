@@ -33,17 +33,20 @@ export interface LetterChecks {
     /** The letter points to an older set than the quarter's latest. */
     superseded: boolean
   } | null
+  /** The letter's latest verification (lib/letter-verification), when a letter was given. */
+  verification: { id: string; status: 'passed' | 'failed'; failures: number; runAt: string; current: boolean } | null
   /** Each problem in a sentence, most important first. Empty when the checks are clean. */
   problems: string[]
 }
 
 export async function letterChecks(
-  admin: SupabaseClient, fundId: string, letter: { vehicle: string; year: number; quarter: number; figureSetId?: string | null },
+  admin: SupabaseClient, fundId: string, letter: { vehicle: string; year: number; quarter: number; figureSetId?: string | null; letterId?: string | null; text?: string | null },
 ): Promise<LetterChecks> {
   const quarterEnd = quarterEndDate(letter.year, letter.quarter)
   const vehicleId = await vehicleIdByName(admin, fundId, letter.vehicle).catch(() => null)
-  const base: LetterChecks = { mode: 'advisory', quarterEnd, vehicleId: vehicleId ?? null, reconciliation: null, figureSet: null, problems: [] }
-  if (!vehicleId) return { ...base, problems: [`No vehicle named "${letter.vehicle}" to reconcile.`] }
+  const base: LetterChecks = { mode: 'advisory', quarterEnd, vehicleId: vehicleId ?? null, reconciliation: null, figureSet: null, verification: null, problems: [] }
+  // No vehicle to reconcile: nothing to report (an advisory default; there is nothing to require either).
+  if (!vehicleId) return base
   const vehicle = { id: vehicleId, name: letter.vehicle }
   const [settings, run, latestSet, ownSet] = await Promise.all([
     loadLetterCheckSettings(admin, fundId, vehicleId),
@@ -53,6 +56,10 @@ export async function letterChecks(
   ])
   const out: LetterChecks = { ...base, mode: settings.mode }
   const problems: string[] = []
+
+  // A vehicle that doesn't run the checks (advisory, never reconciled for any quarter) gets no flag:
+  // the checks report only for vehicles that use them or require them.
+  if (settings.mode === 'advisory' && !run && !latestSet && !ownSet && !(await everReconciled(admin, fundId, vehicleId))) return out
 
   if (!run) {
     problems.push(`The figures for ${quarterEnd} have not been reconciled. Run the reconciliation (letter_reconciliation) before drafting.`)
@@ -82,8 +89,29 @@ export async function letterChecks(
       problems.unshift(`This draft was written from an older figure set; the quarter's figures were frozen again on ${latestSet!.frozenAt.slice(0, 10)}. Re-check the letter against the new set.`)
     }
   }
+  // The letter's own text: its latest verification, and whether it checked the text saved now.
+  if (letter.letterId) {
+    const { latestVerification, letterTextHash } = await import('@/lib/letter-verification/store')
+    const v = await latestVerification(admin, fundId, letter.letterId).catch(() => null)
+    const current = !!v && v.textHash === letterTextHash(letter.text ?? '')
+    out.verification = v ? { id: v.id, status: v.status, failures: v.summary.failures, runAt: v.runAt, current } : null
+    if (settings.mode === 'required') {
+      if (!v) problems.push('The letter has not been verified. Run lp_letter_verify on it.')
+      else if (!current) problems.push('The letter changed after it was last verified. Run lp_letter_verify again.')
+      else if (v.status === 'failed') problems.push(`Verification failed: ${v.summary.failures} ${v.summary.failures === 1 ? 'failure' : 'failures'} in the letter's text. Fix them and verify again.`)
+    } else if (v && current && v.status === 'failed') {
+      problems.push(`Verification failed: ${v.summary.failures} ${v.summary.failures === 1 ? 'failure' : 'failures'} in the letter's text (lp_letter_verify lists them).`)
+    }
+  }
   out.problems = problems
   return out
+}
+
+async function everReconciled(admin: SupabaseClient, fundId: string, vehicleId: string): Promise<boolean> {
+  const { data, error } = await (admin as any).from('letter_reconciliations').select('id')
+    .eq('fund_id', fundId).eq('vehicle_id', vehicleId).limit(1)
+  // Unreadable (before the migration): treat as never run, so nothing is flagged.
+  return !error && (data?.length ?? 0) > 0
 }
 
 /** The refusal for marking final, or null. Only a vehicle that requires the checks refuses. */

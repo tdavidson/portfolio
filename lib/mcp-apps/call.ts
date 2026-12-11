@@ -33,10 +33,13 @@ export async function callMcpTool(call: McpCall): Promise<McpCallOutcome> {
   // Pooled: a write names the fund it is for, and is refused when another fund is active, so a
   // switch the model missed costs a retry rather than a change in the wrong fund. Checked here, on
   // the one path direct calls and call_tool share; the tool itself never sees the argument.
+  // A read may name its fund too (optional): one naming another fund is refused rather than
+  // answered from the active fund, so one fund's figures are never taken for another's.
   let checked = call
-  if (call.name !== SEARCH_TOOLS && call.name !== CALL_TOOL && getMcpTool(call.name)?.scope === 'write') {
-    const ok = checkActiveFundArgument(call.auth.pool, call.args ?? {})
-    if ('refusal' in ok) return refusal(`Fund: ${activeFund(call.auth.pool).fundName}\n${ok.refusal}`)
+  const tool = call.name !== SEARCH_TOOLS && call.name !== CALL_TOOL ? getMcpTool(call.name) : undefined
+  if (tool) {
+    const ok = checkActiveFundArgument(call.auth.pool, call.args ?? {}, tool.scope === 'write' ? 'write' : 'read')
+    if ('refusal' in ok) return refusal(`${fundLine(call.auth.pool)}\n${ok.refusal}`)
     checked = { ...call, args: ok.args }
   }
   // Every result says which fund it came from, so a model working across funds can't lose
@@ -45,10 +48,18 @@ export async function callMcpTool(call: McpCall): Promise<McpCallOutcome> {
   if ('result' in outcome) {
     const r = outcome.result as { content?: unknown[] }
     if (Array.isArray(r?.content)) {
-      return { result: { ...r, content: [{ type: 'text', text: `Fund: ${activeFund(call.auth.pool).fundName}` }, ...r.content] } }
+      return { result: { ...r, content: [{ type: 'text', text: fundLine(call.auth.pool) }, ...r.content] } }
     }
   }
   return outcome
+}
+
+/** The fund line every pooled result opens with, saying so when a reconnect was picked up. */
+function fundLine(pool: NonNullable<ResolvedKey['pool']>): string {
+  const name = activeFund(pool).fundName
+  return pool.resumedFrom === 'reconnect'
+    ? `Fund: ${name} (the connection reconnected; this conversation was picked up in ${name}, where it last worked)`
+    : `Fund: ${name}`
 }
 
 /**

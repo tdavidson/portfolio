@@ -71,6 +71,31 @@ export const LETTER_TOOL_MANIFEST: AgentToolMeta[] = [
     inputSchema: { type: 'object', properties: { template: PERIOD.properties.template } },
   },
   {
+    name: 'lp_letter_template_save',
+    description:
+      "Edit the fund's letter template (its voice): the structure, voice, examples, house rules, and derived_figures, the " +
+      'calculations its letters may make from figures the brief states (none by default: letters then state only stated ' +
+      'figures). Names the template by name or id; the fund voice template when omitted. Fields left out stay as they are. ' +
+      'From a chat it waits for approval.',
+    scope: 'write',
+    ...base,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        template: PERIOD.properties.template,
+        structure: { type: 'string' },
+        style_guide: { type: 'string', description: 'The voice.' },
+        examples: { type: 'string', description: 'Invented companies and figures only.' },
+        house_rules: { type: 'string' },
+        derived_figures: {
+          type: 'array',
+          description: 'The allowed calculations, replacing the current list ([] allows none).',
+          items: { type: 'string', enum: ['multiple', 'percent_change', 'share', 'sum', 'difference'] },
+        },
+      },
+    },
+  },
+  {
     name: 'lp_letter_brief',
     description:
       'Everything a quarterly LP letter may be written from, for an entity and quarter, as of the quarter end: each company\'s ' +
@@ -194,6 +219,39 @@ export const LETTER_TOOL_MANIFEST: AgentToolMeta[] = [
       },
       required: ['vehicle', 'year', 'quarter'],
     },
+  },
+  {
+    name: 'lp_letter_verify',
+    description:
+      "Verify an LP letter's text before it is final: every number matched to the quarter's frozen figure set (or to the " +
+      "letter's sources), every table's total row added up, the figure set re-read against the live figures, and the narrative " +
+      'checked: investors or other entities\' companies named, holdings valued off a quarter-end statement and not disclosed as ' +
+      'such, claims and market figures without a source. Checks the saved letter, or pass text to check an edited document. Each ' +
+      "run is logged. The fund's model reads the narrative when the fund has one; otherwise the sentences to judge come back as " +
+      'narrative_review: judge them against the brief and call again with narrative_findings to record the reading. In a vehicle ' +
+      'that requires the letter checks, marking final needs a passing verification of the saved text. Drafting and writing run ' +
+      'the number checks on their own and return them as verification.',
+    scope: 'read',
+    ...base,
+    inputSchema: {
+      type: 'object', required: ['letter_id'], additionalProperties: false,
+      properties: {
+        letter_id: LETTER,
+        text: { type: 'string', description: 'An edited document\'s text (a Word file or Google Doc read back), to check instead of the saved letter.' },
+        narrative_findings: {
+          type: 'array',
+          description: 'Your reading of the sentences a previous run returned in narrative_review.',
+          items: { type: 'object', required: ['sentence', 'supported'], properties: { sentence: { type: 'string' }, supported: { type: 'boolean' }, reason: { type: 'string' } } },
+        },
+      },
+    },
+  },
+  {
+    name: 'lp_letter_verification',
+    description: "The letter's latest verification: its findings, and whether it checked the text saved now.",
+    scope: 'read',
+    ...base,
+    inputSchema: { type: 'object', required: ['letter_id'], additionalProperties: false, properties: { letter_id: LETTER } },
   },
   {
     name: 'lp_write_letter',
