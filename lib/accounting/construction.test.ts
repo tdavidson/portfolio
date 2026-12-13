@@ -454,6 +454,18 @@ describe('inline portfolio forecast', () => {
     expect(m.returns.forecastedTotalValue).toBe(1_200_000)
     expect(m.returns.estimatedNetMoic).toBeCloseTo(1_200_000 / 20_000_000, 8)
   })
+
+  it('forecasts nothing more for a written-off company, even with no saved plan', () => {
+    const writtenOff = { ...position, status: 'written-off', currentValue: 0, currentMoic: 0, distributions: 6_000 }
+    const m = constructionModel(ACT({ positions: [writtenOff], currentValue: 0 }), A({ ...RUN_OUT, positionForecasts: [] }), NOW)
+    const p = m.returns.positions[0]
+    expect(p.estimatedReturn).toBeNull()
+    expect(p.isForecasted).toBe(false)
+    expect(p.currentMoic).toBeCloseTo(0.01, 8)
+    expect(p.estimatedMoic).toBeCloseTo(0.01, 8)
+    expect(m.returns.estimatedExistingValue).toBe(0)
+    expect(m.returns.forecastedTotalValue).toBe(6_000)
+  })
 })
 
 // The model this replaces, end to end. If these drift, the page and the GP's spreadsheet

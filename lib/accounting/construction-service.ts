@@ -17,6 +17,7 @@ import { buildSoiPositions, txnsForVehicle, type SoiCompany } from './soi'
 import { resolveVehicle } from './vehicle-resolver'
 import {
   constructionModel,
+  isClosedStatus,
   parseAssumptions,
   type ConstructionActuals,
   type ConstructionAssumptions,
@@ -391,7 +392,7 @@ async function loadConstructionActuals(
       investedFollowOn: position.investedFollowOn,
       investedTotal: position.invested,
       firstInvestmentDate: firstInvestment?.transaction_date ?? null,
-      currentValue: position.status === 'exited' ? 0 : position.fairValue,
+      currentValue: isClosedStatus(position.status) ? 0 : position.fairValue,
       currentMoic: position.moic,
       currentOwnership,
       currentPostMoney,

@@ -21,6 +21,9 @@ import type { CarryStep, ContributionPurpose, DatedContribution, DealHistory, Re
 
 const r = (n: number) => Math.round(n * 100) / 100
 
+/** Exited or written off: the position is finished, so nothing further is forecast for it. */
+export const isClosedStatus = (status: string | null | undefined) => status === 'exited' || status === 'written-off'
+
 /**
  * One deal in the FORWARD-LOOKING portfolio.
  *
@@ -759,8 +762,8 @@ export function constructionModel(
   // yet", not "a portfolio of nothing" — so it yields null rather than a negative deal count.
   const hasTarget = a.targetPortfolioSize > 0
   const hasMix = a.stages.length > 0
-  const exitedCompanyIds = new Set((actuals.positions ?? []).filter(p => p.status === 'exited').map(p => p.companyId))
-  const activePositionForecasts = a.positionForecasts.filter(f => !exitedCompanyIds.has(f.companyId))
+  const closedCompanyIds = new Set((actuals.positions ?? []).filter(p => isClosedStatus(p.status)).map(p => p.companyId))
+  const activePositionForecasts = a.positionForecasts.filter(f => !closedCompanyIds.has(f.companyId))
   const hasPlan = hasMix || activePositionForecasts.some(f => f.plannedFollowOn > 0)
   const plannedNewDeals = hasTarget ? a.targetPortfolioSize - actuals.companyCount : null
   const plannedExistingFollowOn = r(activePositionForecasts.reduce((s, f) => s + f.plannedFollowOn, 0))
@@ -851,7 +854,9 @@ export function constructionModel(
       forecastMoic: 0,
       returnMethod: 'moic' as const,
     }
-    const isExited = actual.status === 'exited'
+    // A written-off position is as finished as an exited one: nothing more comes back, so it gets
+    // no forecast proceeds (and no default exit multiple) and its multiple is what it returned.
+    const isExited = isClosedStatus(actual.status)
     const currentValue = r(isExited ? 0 : actual.currentValue)
     const currentMoic = actual.investedTotal > 0
       ? (isExited ? actual.distributions : currentValue) / actual.investedTotal
