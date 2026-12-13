@@ -149,6 +149,7 @@ Ranked by how often each blocks a chat- or script-driven workflow, not by count.
 | Data request: draft, recipients, send | `requests (GET/POST)`, `requests/send (POST)` | partial | `data_request_send` (preview, test, send), `data_request_status` | Saved drafts (`requests POST`) |
 | Company follow-up emails: settings, schedule, due date, send now | `requests/followups (GET/PATCH)`, `requests/followups/send (POST)` | full | `company_followups`, `set_company_followups`, `send_company_followups` | |
 | Connect Outlook for sending | `auth/microsoft`, `settings/outlook (DELETE)` | known difference | `environment_status` (mailboxes), `update_fund_connections` (provider, client id, tenant, send-as) | Connecting is a Microsoft sign-in in the browser |
+| Save the fund's Slack bot token and signing secret | `settings/slack (PATCH botToken, signingSecret)` | known difference | `slack_settings`, `set_slack_settings` (approvals, refresh), `environment_status` (`SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`) | Secrets go in Settings or the environment, never through a chat |
 | Mark a company's data-request response | `requests/responses (PATCH)` | gap | - | |
 | Compliance profile questionnaire | `compliance/profile (POST)` | gap | `compliance_calendar` | |
 | Set which filings apply; mark one filed, not applicable or dismissed | `compliance/settings (POST/PATCH)` | gap | `compliance_calendar` (read) | |

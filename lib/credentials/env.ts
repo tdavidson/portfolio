@@ -28,6 +28,8 @@ export type EnvCredential =
   | 'microsoft_client_secret'
   | 'zerion'
   | 'coingecko'
+  | 'slack_bot_token'
+  | 'slack_signing_secret'
 
 interface EnvCredentialSpec {
   /** The variables read, first set wins. */
@@ -51,6 +53,8 @@ export const ENV_CREDENTIALS: Record<EnvCredential, EnvCredentialSpec> = {
   microsoft_client_secret: { vars: ['MICROSOFT_CLIENT_SECRET'], label: 'Microsoft client secret (sending through Outlook)', column: 'microsoft_client_secret_encrypted' },
   zerion: { vars: ['ZERION_API_KEY'], label: 'Zerion API key (wallet history for EVM chains and Solana)', column: 'zerion_api_key_encrypted' },
   coingecko: { vars: ['COINGECKO_API_KEY'], label: 'CoinGecko demo API key (fallback token prices)', column: null },
+  slack_bot_token: { vars: ['SLACK_BOT_TOKEN'], label: 'Slack bot token (digests and approvals in Slack)', column: 'slack_bot_token_encrypted' },
+  slack_signing_secret: { vars: ['SLACK_SIGNING_SECRET'], label: 'Slack signing secret (Approve and Reject buttons in Slack)', column: 'slack_signing_secret_encrypted' },
 }
 
 /** The AI providers, keyed as fund_settings.default_ai_provider names them. */

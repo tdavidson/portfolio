@@ -25,6 +25,7 @@ const TOPIC_BLURB: Record<HelpTopic, string> = {
   charts: 'charting figures, and the chart types a view can use',
   exports: 'PDFs and Excel files',
   approvals: 'why a change can wait for approval, and how to approve it',
+  digests: 'daily and weekly digests by email, Slack or on request, and approving from Slack',
   checklists: 'checklists for a close, calls, distributions, statements and letters, and who signs them off',
   wallets: 'wallet accounts and their token ledgers, token mapping, asset groups and composition',
   funds: 'working in more than one fund',
@@ -84,6 +85,7 @@ export function helpTopic(raw: unknown): HelpTopic {
     [/dashboard|home/, 'dashboards'],
     [/chart|graph|plot/, 'charts'],
     [/pdf|excel|export|download|file|report card/, 'exports'],
+    [/digest|slack|summary|what did i miss|catch me up|notif/, 'digests'],
     [/approv|stag|pending/, 'approvals'],
     [/fund/, 'funds'],
     [/lp|investor|capital|call|distribution/, 'lps'],
@@ -135,7 +137,7 @@ export function buildHelp(input: HelpInput): HelpResult {
       lines.push(`Their custom views: ${list(input.savedViews, 'none saved yet')}.`)
       if (input.starters.length) lines.push(`Starter views to begin from: ${input.starters.map(s => s.name).join(', ')}.`)
       lines.push('', 'Tips:', ...bullet(DASHBOARD_TIPS))
-      lines.push('', 'Ask for help on a topic for more: access, views, starters, charts, exports, approvals, checklists, wallets, or any area above.')
+      lines.push('', 'Ask for help on a topic for more: access, views, starters, charts, exports, approvals, digests, checklists, wallets, or any area above.')
       result.saved_views = input.savedViews
       if (input.connection) result.connection = input.connection
       result.saved_dashboards = input.savedDashboards
@@ -256,6 +258,20 @@ export function buildHelp(input: HelpInput): HelpResult {
       ]))
       forAssistant = 'list_pending_actions lists them; approve_action applies one only after the user says yes; reject_action declines; ' +
         'stage_run groups several changes. Never approve on your own judgement.'
+      break
+    }
+    case 'digests': {
+      lines.push('Each person can have a daily digest, a weekly digest, both or neither, and picks what goes in each and how it reaches them: by email, as a Slack direct message, or both. Either one can also be asked for at any time in the conversation.')
+      lines.push(...bullet([
+        'Events to choose from: changes waiting for their approval, new company updates, largest KPI moves, unusual values in Review, team notes, company news, the quarter close, administrator statement review and deadlines. Only the ones their access covers are offered, cut to the entities they can see.',
+        'The daily digest looks back a day; the weekly one a week, on the weekday they choose (Monday by default). A digest with nothing in it is not sent.',
+        'Slack needs the fund\'s Slack app, which an admin sets up in Settings. People are found in Slack by the email on their account.',
+        'When an admin turns on approving from Slack, each waiting change in a Slack digest has Approve and Reject buttons, under the same rules as the app: members decide only what they staged, admin-only changes need an admin, and publishing to LPs is still approved in the app.',
+        'In the app, all of this is under Settings → Digests (and Settings → Slack for admins).',
+      ]))
+      forAssistant = 'digest returns the daily or weekly digest now (or since a date); digest_settings reads their settings and the events they may pick; ' +
+        'set_digest_settings changes them; send_digest_now sends one to them now; link_slack links or unlinks their Slack. Admins: slack_settings reads the ' +
+        'Slack app, set_slack_settings turns Slack approvals on or off. The Slack token and signing secret never go through a chat.'
       break
     }
     case 'checklists': {

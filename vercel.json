@@ -74,7 +74,10 @@
     "app/api/cron/company-news/route.ts": {
       "maxDuration": 300
     },
-    "app/api/cron/weekly-digest/route.ts": {
+    "app/api/cron/digests/route.ts": {
+      "maxDuration": 300
+    },
+    "app/api/slack/interactions/route.ts": {
       "maxDuration": 300
     },
     "app/api/cron/tick/route.ts": {

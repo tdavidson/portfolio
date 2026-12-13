@@ -13,7 +13,7 @@ import { ProfileSection } from './_sections/account/profile-section'
 import { MfaSection } from './_sections/account/mfa-section'
 import { PasswordSection } from './_sections/account/password-section'
 import { NotificationPreferencesSection } from './_sections/account/notification-preferences-section'
-import { WeeklyDigestSection } from './_sections/account/weekly-digest-section'
+import { DigestsSection } from './_sections/account/digests-section'
 import { LayoutSection } from './_sections/account/layout-section'
 import { ConnectedAppsSection } from './_sections/account/connected-apps-section'
 import { LinkedSignInsSection } from './_sections/account/linked-sign-ins-section'
@@ -35,6 +35,7 @@ import { InboundEmailSection } from './_sections/platform/inbound-email-section'
 import { StorageSection } from './_sections/platform/storage-section'
 import { OutboundEmailSection } from './_sections/platform/outbound-email-section'
 import { RemindersSection } from './_sections/platform/reminders-section'
+import { SlackSection } from './_sections/platform/slack-section'
 import { SendersSection } from './_sections/platform/senders-section'
 import { AiSummaryPromptSection, AiSummaryPromptReadOnly } from './_sections/products/portfolio/ai-summary-prompt-section'
 import { ReviewChecksSection } from './_sections/products/portfolio/review-checks-section'
@@ -158,7 +159,7 @@ export default function SettingsPage() {
       <PasswordSection />
       <MfaSection />
       <NotificationPreferencesSection />
-      <WeeklyDigestSection />
+      <DigestsSection />
       <LayoutSection />
       {/* Per-user API/MCP keys, so this lives on the page for all users; the admin on/off
           toggle lives in Organization below. */}
@@ -251,6 +252,7 @@ export default function SettingsPage() {
               onSaved={load}
             />
             <RemindersSection />
+            <SlackSection />
             <StorageSection
               fundId={settings.fundId}
               fileStorageProvider={settings.fileStorageProvider}

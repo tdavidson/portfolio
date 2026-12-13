@@ -20,7 +20,7 @@ export const CRON_WORKERS = [
   'recurring-entries',
   'crypto-wallet-sync',
   'company-news',
-  'weekly-digest',
+  'digests',
   'mailbox-sync',
 ] as const
 
