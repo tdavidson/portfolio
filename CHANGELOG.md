@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Forecast: written-off holdings forecast nothing more
+- **No default exit multiple for a written-off company.** The portfolio forecast already treated an exited holding as finished; a written-off one was still forecast like an active holding, so with no saved assumptions it took the default exit multiple (3x invested) and inflated forecast proceeds, gross MOIC and the gross timeline. Written-off holdings now get no forecast proceeds, no planned follow-on, and their multiple is what they returned (`portfolio_construction`, the Forecast page, plan returns).
+
 ### Daily and weekly digests, by email, Slack or MCP
 - **Two digests, each optional.** Every member can turn on a daily digest, a weekly digest (on the weekday they pick), both or neither, in Settings → Digests, and picks for each one which events go in: changes waiting for their approval, new company updates, largest KPI moves, unusual values in Review, team notes, company news, the quarter close, administrator statement review and deadlines. Events are offered only where the member's access covers them and are cut to their entities. A digest with nothing in it is not sent; **Send me one now** sends one at once.
 - **Email and Slack.** Each digest goes by email (the fund's system provider), as a Slack direct message from the fund's own Slack app, or both. Admins set the app up in Settings → Slack (bot token and signing secret, encrypted like the other provider secrets, or `SLACK_BOT_TOKEN` / `SLACK_SIGNING_SECRET`). Members are linked to Slack by their account email. DOCS.md has the app manifest.
