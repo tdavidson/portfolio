@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { digestHtml, digestSubject, isEmptyDigest, largestMoves, type DigestContent } from './weekly'
+import { isEmptyDigest, largestMoves, type DigestContent } from './weekly'
 
 const names = { company: new Map([['c1', 'Acme'], ['c2', 'Northwind']]), metric: new Map([['m1', 'MRR'], ['m2', 'Cash'], ['m3', 'Headcount']]) }
 const row = (o: Partial<any>) => ({ company_id: 'c1', metric_id: 'm1', period_label: 'Q2 2026', period_year: 2026, period_quarter: 2, period_month: null, value_number: 100, created_at: '2026-07-01T00:00:00Z', ...o })
@@ -29,21 +29,5 @@ describe('weekly digest', () => {
     const empty: DigestContent = { since: '2026-10-01', updates: [], moves: [], reviews: [], notes: [], news: [] }
     expect(isEmptyDigest(empty)).toBe(true)
     expect(isEmptyDigest({ ...empty, notes: [{ company: null, author: 'Jane Doe', text: 'Hi', createdAt: '' }] })).toBe(false)
-  })
-
-  it('escapes member-written text and links back to the app', () => {
-    const d: DigestContent = {
-      since: '2026-10-01',
-      updates: [{ companyId: 'c1', company: 'Acme', subject: 'Q3 <update>', receivedAt: '2026-10-05', figures: ['MRR 150,000'] }],
-      moves: [], reviews: [{ companyId: 'c1', company: 'Acme', metric: 'MRR', reason: 'Ten times the last value' }],
-      notes: [{ company: 'Acme', author: 'Jane Doe', text: '<script>x</script>', createdAt: '' }],
-      news: [{ companyId: 'c1', company: 'Acme', title: 'Acme launches', url: 'https://news.example/a', topic: 'product' }],
-    }
-    const html = digestHtml(d, { fundName: 'Example Fund', siteUrl: 'https://app.example' })
-    expect(html).toContain('Q3 &lt;update&gt;')
-    expect(html).not.toContain('<script>')
-    expect(html).toContain('https://app.example/review')
-    expect(html).toContain('https://news.example/a')
-    expect(digestSubject('Example Fund', d)).toBe('Example Fund: your week (1 update, 1 to review, 1 news)')
   })
 })

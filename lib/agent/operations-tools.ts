@@ -20,8 +20,8 @@ import { complianceCalendar, loadComplianceData } from '@/lib/compliance/calenda
 import { loadQuarterRequestStatus } from '@/lib/requests/quarter-status'
 import { listRecentDeliveries, type DeliveryKind } from '@/lib/lp-deliveries'
 import { collectReminders } from '@/lib/reminders/collect'
+import { reminderSourceVisible } from '@/lib/reminders/access'
 import { loadFundReminderData, loadReminderSettings } from '@/lib/reminders/load'
-import type { ReminderSource } from '@/lib/reminders/types'
 import { PROFILE_COLUMNS, loadProfileRow, parseProfilePatch, profileFromRow } from '@/lib/vehicle-profile'
 import { BUNDLE_FILES, verifyAuditChain, type AuditEventRow } from '@portfolio/fund-engine'
 import { isMissingSchema, loadCloseBundle, verifyStoredBundle } from '@/lib/accounting/close-bundle'
@@ -53,18 +53,6 @@ async function entityId(ctx: AgentToolContext): Promise<string> {
   const id = await vehicleIdByName(ctx.admin, ctx.fundId, ctx.portfolioGroup)
   if (!id) throw new Error(`Unknown entity "${ctx.portfolioGroup}"`)
   return id
-}
-
-/** Which access a reminder source needs, beyond the tool's own `compliance` read. */
-const SOURCE_ACCESS: Record<ReminderSource, (ctx: AgentToolContext) => boolean> = {
-  compliance: ctx => hasAccess(ctx.access, 'compliance', 'read'),
-  asks_send: ctx => hasAccess(ctx.access, 'portfolio', 'read', 'asks'),
-  asks_followup: ctx => hasAccess(ctx.access, 'portfolio', 'read', 'asks'),
-  calls_due: ctx => hasAccess(ctx.access, 'lp_capital', 'read'),
-  fees_due: ctx => hasAccess(ctx.access, 'accounting', 'read'),
-  recurring_due: ctx => hasAccess(ctx.access, 'accounting', 'read'),
-  admin_review: ctx => hasAccess(ctx.access, 'lp_capital', 'read', 'lp_tracking'),
-  onboarding: ctx => hasAccess(ctx.access, 'lp_relations', 'read', 'lp_portal'),
 }
 
 export const OPERATIONS_HANDLERS: Record<string, AgentToolHandler> = {
@@ -298,7 +286,7 @@ export const OPERATIONS_HANDLERS: Record<string, AgentToolHandler> = {
     const today = todayIso()
     const settings = await loadReminderSettings(ctx.admin, ctx.fundId)
     const data = await loadFundReminderData(ctx.admin, ctx.fundId, today, settings.asksSendOffsetDays)
-    const items = collectReminders(data, today).filter(i => SOURCE_ACCESS[i.source](ctx))
+    const items = collectReminders(data, today).filter(i => reminderSourceVisible(ctx.access, i.source))
     return {
       today,
       items: items.map(i => ({ source: i.source, title: i.title, detail: i.detail ?? null, dueDate: i.dueDate, state: i.state, link: i.href })),

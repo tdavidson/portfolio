@@ -2,7 +2,7 @@
 // stays free of the catalogs behind them.
 
 export const HELP_TOPICS = [
-  'overview', 'access', 'views', 'starters', 'dashboards', 'charts', 'exports', 'approvals', 'checklists', 'wallets', 'funds',
+  'overview', 'access', 'views', 'starters', 'dashboards', 'charts', 'exports', 'approvals', 'digests', 'checklists', 'wallets', 'funds',
   'portfolio', 'books', 'lps', 'forecast', 'deals', 'diligence',
 ] as const
 export type HelpTopic = (typeof HELP_TOPICS)[number]

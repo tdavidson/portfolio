@@ -32,13 +32,17 @@ describe('cron tick dispatch', () => {
     expect(await dueWorkers(admin, { now: TUESDAY })).toEqual(['company-updates-ocr', 'document-hashes', 'ops-reminders', 'company-followups', 'company-news'])
   })
 
-  it('sends the digest on Mondays only', async () => {
+  it('sends the deals digest on Mondays only', async () => {
     const admin = fakeAdmin({ fund_settings: true })
     expect(await dueWorkers(admin, { now: MONDAY })).toContain('deals-digest')
     expect(await dueWorkers(admin, { now: TUESDAY })).not.toContain('deals-digest')
-    const opted = fakeAdmin({ note_notification_preferences: true })
-    expect(await dueWorkers(opted, { now: MONDAY })).toEqual(['weekly-digest'])
-    expect(await dueWorkers(opted, { now: TUESDAY })).toEqual([])
+  })
+
+  it('starts members\' digests any day someone has one on (the worker picks the ones due)', async () => {
+    const opted = fakeAdmin({ member_digests: true })
+    expect(await dueWorkers(opted, { now: MONDAY })).toEqual(['digests'])
+    expect(await dueWorkers(opted, { now: TUESDAY })).toEqual(['digests'])
+    expect(await dueWorkers(fakeAdmin({}), { now: MONDAY })).not.toContain('digests')
   })
 
   it('the queues scope never runs a once-a-day job', async () => {

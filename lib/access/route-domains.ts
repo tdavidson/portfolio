@@ -590,6 +590,7 @@ export const ROUTE_DOMAINS: Record<string, RouteAccess> = {
   'api/auth/microsoft': { domain: 'admin' },
   'api/auth/microsoft/callback': { domain: 'admin' },
   'api/settings/outlook': { domain: 'admin' },
+  'api/settings/slack': { domain: 'admin' },
   'api/settings/senders': { domain: 'admin' },
   'api/settings/senders/[id]': { domain: 'admin' },
   // The control panel for who can see what: reading it maps the fund's data.
@@ -628,6 +629,10 @@ export const ROUTE_DOMAINS: Record<string, RouteAccess> = {
   // Personal preferences, not fund data.
   'api/settings/theme': { domain: 'portfolio', level: 'any' },
   'api/settings/notifications': { domain: 'portfolio', level: 'any' },
+  // The caller's own daily and weekly digests (lib/digest): each event is cut to their access inside.
+  'api/settings/digests': { domain: 'portfolio', level: 'any' },
+  'api/settings/digests/slack': { domain: 'portfolio', level: 'any' },
+  'api/settings/digests/test': { domain: 'portfolio', level: 'any' },
   'api/settings/nav-layout': { domain: 'portfolio', level: 'any' },
   // The member's own OAuth connections (MCP connector, v1 API): listing and revoking their own
   // tokens, scoped to their user and fund in the handler.
@@ -768,7 +773,7 @@ export const UNGATED_ROUTES: Record<string, string> = {
   'api/cron/ops-reminders': 'Cron: CRON_SECRET.',
   'api/cron/company-followups': 'Cron: CRON_SECRET.',
   'api/cron/company-news': 'Cron: CRON_SECRET.',
-  'api/cron/weekly-digest': 'Cron: CRON_SECRET.',
+  'api/cron/digests': 'Cron: CRON_SECRET.',
   'api/cron/access-expiry': 'Cron: CRON_SECRET.',
   'api/cron/tick': 'Cron: CRON_SECRET.',
 
@@ -777,6 +782,7 @@ export const UNGATED_ROUTES: Record<string, string> = {
   'api/csp-report': 'Browser-sent CSP violation reports; no credential exists to require. Rate-limited per platform IP, body capped, fields allowlisted before logging.',
   'api/inbound-email': 'Inbound email webhook.',
   'api/inbound-email/resend': 'Inbound email webhook (Resend).',
+  'api/slack/interactions': 'Slack button presses: verified with the fund\'s Slack signing secret, then decided as the linked member through the pending-action service (lib/slack/interactions.ts).',
   'api/public/submit/[token]': 'Public deal-submission form; path token.',
 
   // A separate identity model: LP portal accounts, scoped per investor entity by resolveLpAccess.

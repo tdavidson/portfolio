@@ -484,6 +484,43 @@ With Gmail or Outlook selected, emails always go out from the connected mailbox 
 
 Company security policies (Conditional Access, such as requiring a managed device) apply at sign-in. If the sign-in is blocked, ask IT to allow the app registration or sign in from a compliant device; sending afterwards uses the stored token and is not affected.
 
+### Optional: Slack
+
+Slack lets members get their daily and weekly digests as direct messages, and, when an admin turns it on, approve or reject staged changes from those messages. Each fund uses its own Slack app, which you create in a few minutes from a manifest.
+
+1. Go to [api.slack.com/apps](https://api.slack.com/apps), choose **Create New App → From a manifest**, pick your workspace and paste this (replace `https://portfolio.example` with your deployment's address):
+
+   ```yaml
+   display_information:
+     name: Portfolio
+     description: Daily and weekly digests, and approvals
+   features:
+     bot_user:
+       display_name: Portfolio
+       always_online: false
+   oauth_config:
+     scopes:
+       bot:
+         - chat:write
+         - im:write
+         - users:read
+         - users:read.email
+   settings:
+     interactivity:
+       is_enabled: true
+       request_url: https://portfolio.example/api/slack/interactions
+     org_deploy_enabled: false
+     socket_mode_enabled: false
+     token_rotation_enabled: false
+   ```
+
+2. **Install to Workspace**, then copy the **Bot User OAuth Token** (starts with `xoxb-`) from OAuth & Permissions and the **Signing Secret** from Basic Information.
+3. In **Settings → Slack**, paste both and save. The page shows the workspace it connected to and the Interactivity URL to check against the app. Alternatively set `SLACK_BOT_TOKEN` and `SLACK_SIGNING_SECRET` in the deployment's environment (one Slack app for every fund on the deployment); a token saved in Settings wins.
+4. Each member turns on Slack for a digest in **Settings → Digests**. The app finds them in Slack by the email on their account, so it must be the same address in Slack. **Link my Slack** does it straight away; otherwise it happens on the first send.
+5. Optional: turn on **Approve from Slack**. It needs the signing secret, so every button press can be checked as really coming from your Slack app. A press is decided as the linked member under the same rules as the Approvals page, and counts only while their Slack email still matches their account email. Publishing notices or statements to LPs is never approved from Slack; those buttons open the app instead. Approving from Slack skips the app's sign-in (and its two-factor check), so leave it off if your fund relies on that for approvals.
+
+Digests go out from the daily scheduled run (13:00 UTC by default), which starts the digest job only when some member has a digest on. Over MCP, admins can read the setup with `slack_settings` and turn approvals on or off with `set_slack_settings`; the token and secret are never taken through a chat.
+
 ### Optional: Wallet accounts
 
 The Wallets page keeps each on-chain address or exchange account as a ledger of token movements

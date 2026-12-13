@@ -376,6 +376,8 @@ export const TABLE_RULES: Record<string, TableRule> = {
   mailbox_connections: { scope: 'service', note: "Members' own connected mailboxes (encrypted refresh tokens); read and written only by the mailbox routes, sync worker and MCP tools with the service-role key." },
   mailbox_messages: { scope: 'service', note: 'Which mailbox messages were taken, by Message-ID, so one is never taken twice; service-role only.' },
   company_followup_sends: { scope: 'service', note: 'Which follow-up emails went to which portfolio company; read and written only by the Asks routes, MCP tools and cron with the service-role key.' },
+  member_digests: { scope: 'service', note: "Members' own daily and weekly digest settings; read and written only by the digest Settings routes, MCP tools and the digests worker with the service-role key." },
+  member_slack_links: { scope: 'service', note: 'Which Slack user each member is (Slack buttons act as that member); read and written only by the digest and Slack routes, MCP tools and the digests worker with the service-role key.' },
   reminder_deliveries: { scope: 'service', note: 'Which reminder thresholds were emailed; the ops-reminders cron is the only reader and writer.' },
   // ---- Deliberately public -------------------------------------------------------------------
   site_content: { scope: 'public', note: 'Legacy: the in-app marketing page that read it moved to hemrock.com (tdavidson/content). Table kept; nothing reads or writes it.' },

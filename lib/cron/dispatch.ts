@@ -4,7 +4,7 @@
 //
 // Queued work (memo jobs, OCR, deal research, backfills) is normally started the moment it is
 // queued (lib/cron/kick.ts). The tick is the safety net for a kick that was lost, plus the jobs
-// that are genuinely periodic (reminders, the weekly digest, access expiry, Affinity sync).
+// that are genuinely periodic (reminders, members' digests, access expiry, Affinity sync).
 
 import type { CronWorker } from './kick'
 
@@ -131,11 +131,12 @@ export const GATES: Gate[] = [
       && exists(admin.from('fund_settings').select('fund_id').eq('deal_intake_enabled', true).limit(1)),
   },
   {
-    // Weekly: Mondays (UTC) only, when some member asked for the portfolio digest.
-    worker: 'weekly-digest',
+    // Members' daily and weekly digests (lib/digest/send.ts): only when some member has one on. The
+    // worker sends only the ones due today (daily, or weekly on the member's weekday). Replaces the
+    // Monday-only weekly-digest worker.
+    worker: 'digests',
     daily: true,
-    due: async (admin, now) => now.getUTCDay() === 1
-      && exists(admin.from('note_notification_preferences').select('user_id').eq('weekly_digest', true).limit(1)),
+    due: admin => exists(admin.from('member_digests').select('id').eq('enabled', true).limit(1)),
   },
 ]
 

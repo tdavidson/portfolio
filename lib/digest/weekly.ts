@@ -1,12 +1,10 @@
-// The weekly digest: a Monday email to each member who opts in (Settings → Notifications), covering
-// the last seven days across the companies that member can see: new company updates with their
-// headline figures, the largest KPI moves, unusual values waiting in Review, the team's notes and
-// company news. A member with nothing to report gets no email. Sent through the fund's system email
-// provider; started by the daily tick on Mondays only when someone has opted in.
+// The portfolio sections of a member's digest (lib/digest/content.ts), across the companies that
+// member can see, since a given time (a day for the daily digest, a week for the weekly one): new
+// company updates with their headline figures, the largest KPI moves, unusual values waiting in
+// Review, the team's notes and company news. Rendering and sending live in render.ts and send.ts.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { getOutboundConfig, sendOutboundEmail } from '@/lib/email'
-import { hasAccess, loadAccessContext } from '@/lib/access/effective'
+import { hasAccess, loadAccessContext, type AccessContext } from '@/lib/access/effective'
 import { entityScopeFor } from '@/lib/access/entity-scope'
 import { noteVisible } from '@/lib/notes/entity'
 
@@ -79,43 +77,7 @@ export function largestMoves(
   return moves.sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct)).slice(0, limit)
 }
 
-function esc(s: unknown): string {
-  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
-}
-
 const num = (n: number) => Math.abs(n) >= 1000 ? n.toLocaleString('en-US', { maximumFractionDigits: 0 }) : n.toLocaleString('en-US', { maximumFractionDigits: 2 })
-const pct = (p: number) => `${p > 0 ? '+' : p < 0 ? '−' : ''}${Math.abs(p).toFixed(0)}%`
-
-export function digestSubject(fundName: string, d: DigestContent): string {
-  const parts = [
-    d.updates.length ? `${d.updates.length} update${d.updates.length === 1 ? '' : 's'}` : null,
-    d.reviews.length ? `${d.reviews.length} to review` : null,
-    d.news.length ? `${d.news.length} news` : null,
-  ].filter(Boolean)
-  return `${fundName}: your week${parts.length ? ` (${parts.join(', ')})` : ''}`
-}
-
-export function digestHtml(d: DigestContent, meta: { fundName: string; siteUrl: string }): string {
-  const link = (path: string, text: string) => meta.siteUrl ? `<a href="${esc(meta.siteUrl + path)}" style="color:#2563eb;">${esc(text)}</a>` : esc(text)
-  const section = (title: string, body: string) => `<h2 style="font-size:15px;margin:20px 0 6px;">${esc(title)}</h2>${body}`
-  const list = (items: string[]) => `<ul style="margin:0;padding-left:18px;">${items.map(i => `<li style="margin:0 0 4px;">${i}</li>`).join('')}</ul>`
-  const out: string[] = []
-  if (d.updates.length) out.push(section('New company updates', list(d.updates.map(u =>
-    `${link(`/companies/${u.companyId}`, u.company)}${u.subject ? `: ${esc(u.subject)}` : ''}${u.figures.length ? `<br><span style="color:#555;">${u.figures.map(esc).join(' · ')}</span>` : ''}`))))
-  if (d.moves.length) out.push(section('Largest KPI moves', list(d.moves.map(m =>
-    `${link(`/companies/${m.companyId}`, m.company)}, ${esc(m.metric)}: ${num(m.from)} → ${num(m.to)} (<strong>${pct(m.changePct)}</strong>, ${esc(m.previousPeriod)} to ${esc(m.period)})`))))
-  if (d.reviews.length) out.push(section('Unusual values waiting in Review', list(d.reviews.map(r =>
-    `${esc(r.company)}${r.metric ? `, ${esc(r.metric)}` : ''}${r.reason ? `: ${esc(r.reason)}` : ''}`)) + `<p style="margin:6px 0 0;">${link('/review', 'Open Review')}</p>`))
-  if (d.notes.length) out.push(section('Notes from the team', list(d.notes.map(n =>
-    `<strong>${esc(n.author)}</strong>${n.company ? ` on ${esc(n.company)}` : ''}: ${esc(n.text.length > 240 ? `${n.text.slice(0, 240)}…` : n.text)}`))))
-  if (d.news.length) out.push(section('Company news', list(d.news.map(n =>
-    `${esc(n.company)}: <a href="${esc(n.url)}" style="color:#2563eb;">${esc(n.title)}</a>`))))
-  return `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;max-width:640px;font-size:14px;line-height:1.45;color:#111;">
-  <p style="margin:0 0 4px;font-size:16px;"><strong>${esc(meta.fundName)}</strong>: the week since ${esc(d.since)}</p>
-  ${out.join('\n')}
-  <p style="margin:24px 0 0;color:#888;font-size:12px;">You asked for this weekly digest. ${link('/settings', 'Turn it off in Settings')}.</p>
-</div>`
-}
 
 // ---------------------------------------------------------------------------------------------
 // Loading
@@ -124,12 +86,17 @@ export function digestHtml(d: DigestContent, meta: { fundName: string; siteUrl: 
 const NIL = '00000000-0000-0000-0000-000000000000'
 
 /** One member's digest content, limited to what their access and entities let them see. */
-export async function loadDigest(admin: Admin, member: { fundId: string; userId: string; role: string }, now = new Date()): Promise<DigestContent | null> {
+export async function loadDigest(
+  admin: Admin,
+  member: { fundId: string; userId: string; role: string },
+  now = new Date(),
+  opts: { since?: string; access?: AccessContext } = {},
+): Promise<DigestContent | null> {
   const db = admin as any
-  const access = await loadAccessContext(admin, member.fundId, member.userId, member.role)
+  const access = opts.access ?? await loadAccessContext(admin, member.fundId, member.userId, member.role)
   if (!hasAccess(access, 'portfolio', 'read')) return null
   const scope = await entityScopeFor(admin, access)
-  const since = new Date(now.getTime() - 7 * 86_400_000).toISOString()
+  const since = opts.since ?? new Date(now.getTime() - 7 * 86_400_000).toISOString()
 
   let cq = db.from('companies').select('id, name').eq('fund_id', member.fundId).eq('holding_type', 'company').eq('status', 'active')
   if (scope.companyIds) cq = cq.in('id', scope.companyIds.length ? scope.companyIds : [NIL])
@@ -201,61 +168,4 @@ export async function loadDigest(admin: Admin, member: { fundId: string; userId:
   } catch { /* news not set up */ }
 
   return content
-}
-
-// ---------------------------------------------------------------------------------------------
-// Sending
-// ---------------------------------------------------------------------------------------------
-
-export interface DigestRunResult { sent: number; skipped: number; failed: number }
-
-/** Every opted-in member not yet sent today's digest. */
-export async function sendWeeklyDigests(admin: Admin, opts: { now?: Date; deadline?: number } = {}): Promise<DigestRunResult> {
-  const db = admin as any
-  const now = opts.now ?? new Date()
-  const today = now.toISOString().slice(0, 10)
-  const out: DigestRunResult = { sent: 0, skipped: 0, failed: 0 }
-  const { data: prefs } = await db.from('note_notification_preferences').select('user_id, fund_id, last_digest_sent_on').eq('weekly_digest', true)
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXT_PUBLIC_BASE_URL || '').replace(/\/$/, '')
-  const fundCache = new Map<string, { config: any; fundName: string; from?: string } | null>()
-
-  for (const p of (prefs as any[]) ?? []) {
-    if (opts.deadline && Date.now() > opts.deadline) break
-    if (p.last_digest_sent_on && p.last_digest_sent_on >= today) { out.skipped++; continue }
-    try {
-      const { data: m } = await db.from('fund_members').select('role').eq('fund_id', p.fund_id).eq('user_id', p.user_id).maybeSingle()
-      if (!m) { out.skipped++; continue }
-      if (!fundCache.has(p.fund_id)) {
-        const config = await getOutboundConfig(admin, p.fund_id, 'system')
-        const [{ data: fund }, { data: fs }] = await Promise.all([
-          db.from('funds').select('name').eq('id', p.fund_id).maybeSingle(),
-          db.from('fund_settings').select('system_email_from_name, system_email_from_address').eq('fund_id', p.fund_id).maybeSingle(),
-        ])
-        const fundName = fs?.system_email_from_name || fund?.name || 'Portfolio'
-        fundCache.set(p.fund_id, config ? { config, fundName, from: fs?.system_email_from_address ? `${fundName} <${fs.system_email_from_address}>` : undefined } : null)
-      }
-      const fund = fundCache.get(p.fund_id)
-      if (!fund) { out.skipped++; continue }
-      const content = await loadDigest(admin, { fundId: p.fund_id, userId: p.user_id, role: m.role }, now)
-      if (!content || isEmptyDigest(content)) {
-        await db.from('note_notification_preferences').update({ last_digest_sent_on: today }).eq('user_id', p.user_id).eq('fund_id', p.fund_id)
-        out.skipped++
-        continue
-      }
-      const { data: { user } } = await admin.auth.admin.getUserById(p.user_id)
-      if (!user?.email) { out.skipped++; continue }
-      await sendOutboundEmail(fund.config, {
-        to: user.email,
-        from: fund.from,
-        subject: digestSubject(fund.fundName, content),
-        html: digestHtml(content, { fundName: fund.fundName, siteUrl }),
-      })
-      await db.from('note_notification_preferences').update({ last_digest_sent_on: today }).eq('user_id', p.user_id).eq('fund_id', p.fund_id)
-      out.sent++
-    } catch (e) {
-      console.error('[weekly-digest]', e instanceof Error ? e.message : e)
-      out.failed++
-    }
-  }
-  return out
 }
