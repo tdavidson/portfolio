@@ -24,6 +24,7 @@ import { MemoEditor } from './drafts/[draftId]/memo-editor'
 import { MemoConfigPanel } from '@/components/diligence/memo-config-panel'
 import { EntityPicker } from '@/components/entity-picker'
 import { RoundBar, RoundSwitch, RoundTag, useRounds, type RoundSummary } from '@/components/diligence/rounds'
+import { StartNowButton, isStuckInQueue } from '@/components/diligence/start-now'
 
 interface Deal {
   id: string
@@ -708,7 +709,7 @@ function ChecklistTab({ deal, documentCount, isAdmin, onJumpToDoc }: {
           <Loader2 className="h-4 w-4 animate-spin text-info mt-0.5 shrink-0" />
           <div className="flex-1 min-w-0">
             <div className="text-info font-medium">
-              {assessmentJob.status === 'pending' ? 'Queued, worker picks up within ~1 minute' : 'AI assessment in progress'}
+              {assessmentJob.status === 'pending' ? (isStuckInQueue(assessmentJob) ? 'Still queued: it should have started by now' : 'Queued, starting…') : 'AI assessment in progress'}
             </div>
             <div className="text-xs text-info mt-0.5 flex flex-wrap gap-x-3">
               {assessmentJob.progress && <span className="truncate">{assessmentJob.progress}</span>}
@@ -2198,7 +2199,7 @@ function IngestionPanel({ dealId, documents }: { dealId: string; documents: Dili
         </p>
       )}
 
-      <JobStatusLine job={job ?? null} kind={['ingest', 'ingest_synthesis', 'checklist_assessment']} error={error} />
+      <JobStatusLine job={job ?? null} kind={['ingest', 'ingest_synthesis', 'checklist_assessment']} error={error} dealId={dealId} />
     </Section>
   )
 }
@@ -2818,7 +2819,7 @@ function QALibraryPanel({ dealId, qaAnswers, onAdded }: { dealId: string; qaAnsw
   )
 }
 
-function JobStatusLine({ job, kind, error }: { job: AgentStatus['latest_job']; kind: string | string[]; error: string | null }) {
+function JobStatusLine({ job, kind, error, dealId }: { job: AgentStatus['latest_job']; kind: string | string[]; error: string | null; dealId?: string }) {
   // Tick every second so the elapsed-time label updates live.
   const [, forceTick] = useState(0)
   useEffect(() => {
@@ -2850,7 +2851,12 @@ function JobStatusLine({ job, kind, error }: { job: AgentStatus['latest_job']; k
     return (
       <div className="mt-3 rounded-md border bg-muted/30 p-2 text-xs flex items-center gap-2">
         <Loader2 className="h-3 w-3 animate-spin" />
-        <span className="flex-1">{job.status === 'pending' ? 'Queued, worker picks up within ~1 minute.' : (pretty(job.progress_message) || 'Running…')}</span>
+        <span className="flex-1">
+          {job.status === 'pending'
+            ? (isStuckInQueue(job) ? 'Still queued: it should have started by now.' : 'Queued, starting…')
+            : (pretty(job.progress_message) || 'Running…')}
+        </span>
+        {dealId && isStuckInQueue(job) && <StartNowButton dealId={dealId} />}
         {elapsedLabel && <span className="text-muted-foreground tabular-nums">{elapsedLabel}</span>}
       </div>
     )

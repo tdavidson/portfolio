@@ -4,6 +4,10 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { enqueueAnalysis } from '@/lib/memo-agent/enqueue'
 import { outcomeResponse } from '@/lib/service-outcome'
 
+// The memo-agent worker runs in this function after the response (lib/memo-agent/start.ts), so
+// it needs the same budget as the worker route.
+export const maxDuration = 300
+
 /**
  * Enqueue a data-room analysis. Re-analyze is incremental: it only ingests
  * documents that haven't been parsed yet (new + previously-failed) and, when

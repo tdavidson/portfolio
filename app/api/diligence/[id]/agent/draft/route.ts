@@ -4,6 +4,10 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { enqueueDraftStage } from '@/lib/memo-agent/enqueue'
 import { outcomeResponse } from '@/lib/service-outcome'
 
+// The memo-agent worker runs in this function after the response (lib/memo-agent/start.ts), so
+// it needs the same budget as the worker route.
+export const maxDuration = 300
+
 export async function POST(_req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   const supabase = await createClient()

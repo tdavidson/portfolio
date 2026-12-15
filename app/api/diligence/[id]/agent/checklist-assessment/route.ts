@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { kickWorker } from '@/lib/memo-agent/kick'
+import { startMemoWorker } from '@/lib/memo-agent/start'
+
+// The memo-agent worker runs in this function after the response (lib/memo-agent/start.ts), so
+// it needs the same budget as the worker route.
+export const maxDuration = 300
 
 /**
  * Enqueue a manual checklist-assessment job. The auto-trigger from
@@ -71,7 +75,7 @@ export async function POST(_req: NextRequest, props: { params: Promise<{ id: str
     .single()
 
   if (error || !created) return NextResponse.json({ error: error?.message ?? 'enqueue failed' }, { status: 500 })
-  await kickWorker() // start the worker now instead of waiting for the cron
+  await startMemoWorker('checklist-assessment', fundId) // runs the worker right after this response
 
   return NextResponse.json({
     job_id: (created as any).id,

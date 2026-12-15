@@ -1,11 +1,11 @@
 // Starting a memo-agent stage on a deal: analyzing the data room, researching, drafting the memo,
-// scoring. Each is a job the worker picks up (lib/memo-agent/kick.ts starts it now rather than at
-// the next cron). Shared by the web routes (app/api/diligence/[id]/agent/*) and `run_diligence_agent`
+// scoring. Each is a job the worker picks up (lib/memo-agent/start.ts runs it right after the
+// response, in the same function). Shared by the web routes (app/api/diligence/[id]/agent/*) and `run_diligence_agent`
 // from chat, so both refuse the same things: a second job while one runs, a stage whose input does
 // not exist yet, and a run over the fund's cost caps.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { kickWorker } from './kick'
+import { startMemoWorker } from './start'
 import { enforceCapsForStage } from './cost'
 import { ASSISTANT_RUNNER } from './assistant-runner'
 import { fundHasAIKey } from '@/lib/ai/keyless'
@@ -40,7 +40,7 @@ async function activeJob(admin: SupabaseClient, fundId: string, dealId: string):
 async function enqueue(admin: SupabaseClient, row: Record<string, unknown>): Promise<Outcome<{ id: string; status: string }>> {
   const { data, error } = await (admin as any).from('memo_agent_jobs').insert(row).select('id, kind, status').single()
   if (error || !data) return fail(500, error?.message ?? 'enqueue failed')
-  await kickWorker()
+  await startMemoWorker('enqueue', row.fund_id as string)
   return done({ id: data.id as string, status: data.status as string })
 }
 
