@@ -12,6 +12,7 @@
 // spending on the memo agent or editing the memo is always a decision someone confirmed.
 
 import { fundHasAIKey, noKeyMessage } from '@/lib/ai/keyless'
+import { onAssistant, runsOnAssistant } from '@/lib/ai/assistant-run'
 import { extractText } from '@/lib/memo-agent/extract-text'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { AgentToolContext, AgentToolHandler } from '@/lib/accounting/agent-tools'
@@ -215,6 +216,13 @@ export const DILIGENCE_HANDLERS: Record<string, AgentToolHandler> = {
     const deal = await resolveDeal(admin, fundId, String(input?.deal ?? ''), access)
     const question = String(input?.question ?? '').trim()
     if (!question) throw new Error('A question is required')
+    if (runsOnAssistant(input)) {
+      return onAssistant(
+        'Answer it yourself from the data room: diligence_evidence for the claims the analysis extracted, diligence_list_documents ' +
+        'and diligence_document_text to read a document. Cite each document you use, and say so when the data room does not cover it.',
+        { deal: deal.name, question },
+      )
+    }
     if (!(await fundHasAIKey(admin, fundId))) throw new Error(noKeyMessage('diligence_qa', 'answer from the data room'))
 
     const result = await answerDealQuestion({

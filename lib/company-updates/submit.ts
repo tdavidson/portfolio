@@ -25,6 +25,8 @@ import { jobHandle, jobRecordId, type JobHandle } from '@/lib/agent/jobs'
 import { resetForReprocess, runReprocess } from '@/lib/pipeline/reprocess'
 import { readStagedUploads, removeStaged } from '@/lib/uploads/signed-upload'
 import { after } from 'next/server'
+import { AWAITING_ASSISTANT } from '@/lib/ai/keyless'
+import { runsOnAssistant } from '@/lib/ai/assistant-run'
 
 /** How long the call waits for the pipeline before handing back a job (the route allows 120 s). */
 export const PIPELINE_BUDGET_MS = 45_000
@@ -60,6 +62,8 @@ export interface SubmitUpdateInput {
   files?: unknown
   /** Files PUT to company_update_upload_url URLs: [{ storage_path, filename, content_type }]. */
   uploaded_files?: unknown
+  /** "assistant": save it unread for the caller to record, even when the fund has a key (lib/ai/assistant-run.ts). */
+  runner?: unknown
 }
 
 export interface SubmitUpdateResult {
@@ -186,6 +190,18 @@ export async function submitCompanyUpdate(deps: Deps, input: SubmitUpdateInput):
   const messageId = `<chat-${crypto.randomUUID()}@hemrock.local>`
   const base = { From: fromAddress, To: 'chat@hemrock.local', Subject: subject, TextBody: text, HtmlBody: '', MessageID: messageId }
   await db.from('inbound_emails').update({ raw_payload: { ...base, Attachments: stored } }).eq('id', emailId)
+
+  // Asked to run on the assistant: saved unread, exactly as a fund with no key saves it, so it
+  // waits in inbox_waiting and the caller records the figures. Nothing is spent on the key.
+  if (runsOnAssistant(input)) {
+    await db.from('inbound_emails').update({ processing_status: 'pending', processing_error: AWAITING_ASSISTANT }).eq('id', emailId)
+    const result = await outcome(admin, emailId)
+    warnings.push(
+      'Saved unread for you to record, as asked. Record each figure with record_metric_value (company_metrics lists the ' +
+      'company\'s metrics), then call inbox_done with this emailId and the company.',
+    )
+    return { ...result, warnings, url: `${(deps.origin ?? '').replace(/\/$/, '')}/emails/${emailId}`, job: jobHandle('company_update', emailId, result.status) }
+  }
 
   const run = runPipeline(admin as any, emailId, fundId, { ...base, Attachments: forPipeline } as PostmarkPayload, userId ? { userId } : null, { forcedRoute: 'reporting' })
     .then(() => true)

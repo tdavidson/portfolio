@@ -6,6 +6,7 @@
 // tests/memo-parity.test.ts), so a memo can be written in either place to the same structure, voice,
 // design and review. Fund-scoped like the other diligence tools.
 
+import { RUNNER_INPUT } from '@/lib/ai/assistant-run'
 import type { AgentToolMeta } from '@/lib/accounting/agent-tools-manifest'
 
 const DEAL = { type: 'string', description: 'Diligence deal id, or the deal name (matched case-insensitively, aliases included).' }
@@ -149,7 +150,10 @@ export const MEMO_TOOL_MANIFEST: AgentToolMeta[] = [
     ...base,
     inputSchema: {
       type: 'object',
-      properties: { sample_memos: { type: 'array', items: { type: 'string' }, description: 'Optional: sample memo ids to learn from (default all).' } },
+      properties: {
+        runner: RUNNER_INPUT,
+        sample_memos: { type: 'array', items: { type: 'string' }, description: 'Optional: sample memo ids to learn from (default all).' },
+      },
     },
   },
   {

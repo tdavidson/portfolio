@@ -9,6 +9,7 @@
 // fund's own generator works from, and lp_write_letter takes its company sections and rebuilds the
 // table and the full draft around them, as generation does.
 
+import { RUNNER_INPUT } from '@/lib/ai/assistant-run'
 import type { AgentToolMeta } from '@/lib/accounting/agent-tools-manifest'
 
 const LETTER = { type: 'string', description: 'The letter id, from lp_letters.' }
@@ -120,6 +121,7 @@ export const LETTER_TOOL_MANIFEST: AgentToolMeta[] = [
     inputSchema: {
       ...PERIOD,
       properties: {
+        runner: RUNNER_INPUT,
         ...PERIOD.properties,
         text: { type: 'string', description: 'The letter you wrote from lp_letter_brief. Omit to have the fund\'s AI write it.' },
       },
@@ -236,6 +238,7 @@ export const LETTER_TOOL_MANIFEST: AgentToolMeta[] = [
     inputSchema: {
       type: 'object', required: ['letter_id'], additionalProperties: false,
       properties: {
+        runner: RUNNER_INPUT,
         letter_id: LETTER,
         text: { type: 'string', description: 'An edited document\'s text (a Word file or Google Doc read back), to check instead of the saved letter.' },
         narrative_findings: {

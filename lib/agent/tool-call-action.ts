@@ -31,6 +31,7 @@ import { resolveVehicleWithAccess } from '@/lib/accounting/http-vehicle'
 import { vehicleIdByName } from '@/lib/accounting/vehicle-id'
 import type { ActionDeps, PreviewResult } from '@/lib/pending-actions/types'
 import { serverAIRefusal } from '@/lib/ai/server-ai'
+import { runsOnAssistant } from '@/lib/ai/assistant-run'
 import { previewUpdateCompany } from '@/lib/pending-actions/company-edit'
 import { contentTypeFor } from '@/lib/uploads/signed-upload'
 import { companyDocumentDuplicate, duplicateNote } from './upload-tools'
@@ -142,7 +143,8 @@ export async function stageToolCall(deps: ActionDeps, toolName: string, input: R
   const { tool } = requireTool({ tool: toolName, input })
   const vehicle = await resolveEntity(deps, tool, input)
   // A call the server's model has to make could never run on a fund with no key: say so now.
-  const noKey = await serverAIRefusal(deps.admin, deps.fundId, tool.name)
+  // (Not when the call asks to run on the assistant: then it never needs the key.)
+  const noKey = runsOnAssistant(input) ? null : await serverAIRefusal(deps.admin, deps.fundId, tool.name)
   if (noKey) throw new Error(noKey)
   let pinned = vehicle ? { ...input, vehicle } : input
   // A destructive change acts on the record its preview names: the ids it resolved to are pinned.

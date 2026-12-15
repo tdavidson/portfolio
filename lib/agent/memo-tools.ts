@@ -3,6 +3,7 @@
 // a chat is the same as one done in the app. Writes from a connected chat are staged for approval,
 // except saving a memo or research into the deal's open draft (lib/agent/dispatch.ts DRAFT_ONLY).
 
+import { onAssistant, runsOnAssistant } from '@/lib/ai/assistant-run'
 import { linkNote } from '@/lib/agent/report-links'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { AgentToolContext, AgentToolHandler } from '@/lib/accounting/agent-tools'
@@ -112,6 +113,12 @@ export const MEMO_HANDLERS: Record<string, AgentToolHandler> = {
   },
 
   diligence_memo_voice_learn: async ({ admin, fundId, userId }: AgentToolContext, input: any) => {
+    if (runsOnAssistant(input)) {
+      return onAssistant(
+        'Call diligence_memo_voice with include_sample_memos true, learn the voice, house rules and examples from the sample ' +
+        'memos yourself (invented names and figures in examples, no facts copied), show the person, then save with diligence_memo_voice_save.',
+      )
+    }
     const ids = Array.isArray(input?.sample_memos) ? input.sample_memos.filter((x: unknown) => typeof x === 'string') : undefined
     const learned = unwrap(await learnMemoVoice(admin, { fundId, userId }, ids))
     return { ...learned, next: 'Show the person this draft. Replace any reused names or figures, then save it with diligence_memo_voice_save.' }

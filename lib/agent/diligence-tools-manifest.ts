@@ -14,6 +14,7 @@
 // The writes do what the Diligence page does (lib/diligence/service.ts, lib/memo-agent/enqueue.ts).
 // From a connected chat each is staged, and applied when the person approves it in the chat.
 
+import { RUNNER_INPUT } from '@/lib/ai/assistant-run'
 import type { AgentToolMeta } from '@/lib/accounting/agent-tools-manifest'
 import { UPLOADED_FILES_SCHEMA } from './upload-tools-manifest'
 
@@ -55,6 +56,7 @@ export const DILIGENCE_TOOL_MANIFEST: AgentToolMeta[] = [
     inputSchema: {
       type: 'object',
       properties: {
+        runner: RUNNER_INPUT,
         deal: DEAL,
         question: { type: 'string', description: 'The question, in plain English.' },
       },

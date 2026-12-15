@@ -8,6 +8,7 @@
 // `domain` flag, and it's why the dispatcher only injects a `vehicle` argument into
 // ledger tools.
 
+import { RUNNER_INPUT } from '@/lib/ai/assistant-run'
 import type { AgentToolMeta } from '@/lib/accounting/agent-tools-manifest'
 import { UPLOADED_FILES_SCHEMA } from './upload-tools-manifest'
 import { KEYLESS_TOOL_MANIFEST } from './keyless-tools-manifest'
@@ -355,6 +356,7 @@ export const PORTFOLIO_TOOL_MANIFEST: AgentToolMeta[] = [
     inputSchema: {
       type: 'object',
       properties: {
+        runner: RUNNER_INPUT,
         company: { ...COMPANY, description: 'Company id or name. Omit to let the app identify it from the content.' },
         subject: { type: 'string', description: 'A title, e.g. "Acme Q3 2026 investor update".' },
         text: { type: 'string', description: 'The update\'s text (up to 100,000 characters).' },
