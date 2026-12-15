@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Play } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
@@ -9,7 +9,8 @@ export { isStuckInQueue, STUCK_AFTER_MS } from '@/lib/memo-agent/stuck'
 /**
  * "Start now" for a deal whose job is still queued. Jobs normally start the moment they are
  * queued; this runs the worker from the person's own request when one didn't. The caller's
- * polling picks up the job once it is running.
+ * polling picks up the job once it is running. It also presses itself once when it appears, so a
+ * job left queued (a follow-up after a run ran out of time) starts while the deal page is open.
  */
 export function StartNowButton({ dealId, onStarted }: { dealId: string; onStarted?: () => void }) {
   const [state, setState] = useState<'idle' | 'starting' | 'started' | 'error'>('idle')
@@ -33,6 +34,15 @@ export function StartNowButton({ dealId, onStarted }: { dealId: string; onStarte
       setMessage('Could not start it.')
     }
   }
+
+  const autoStarted = useRef(false)
+  useEffect(() => {
+    if (autoStarted.current) return
+    autoStarted.current = true
+    void start()
+    // Once per mount: a refused start shows its reason and leaves the button to press.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   return (
     <span className="inline-flex items-center gap-2">
