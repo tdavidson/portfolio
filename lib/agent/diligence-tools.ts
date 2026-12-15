@@ -28,6 +28,7 @@ import {
   registerUploadedDiligenceDocument, updateDiligenceDeal, uploadDiligenceDocument, writeMemoParagraph,
 } from '@/lib/diligence/service'
 import { enqueueMemoStage, MEMO_AGENT_STAGES, type MemoAgentStage } from '@/lib/memo-agent/enqueue'
+import { startIfStuck } from '@/lib/memo-agent/start-stuck'
 import { advanceAssistantJobs, assistantCallAttachment, hasAssistantWork, readAssistantCall, submitAssistantAnswers, waitingJobId } from '@/lib/memo-agent/assistant-jobs'
 import { ASSISTANT_RUNNER } from '@/lib/memo-agent/assistant-runner'
 import type { McpContentResult } from '@/lib/mcp-apps/server'
@@ -642,6 +643,13 @@ export const DILIGENCE_HANDLERS: Record<string, AgentToolHandler> = {
 
   diligence_job_status: async ({ admin, fundId, access }: AgentToolContext, input: any) => {
     const cols = 'id, deal_id, kind, status, progress_message, error, enqueued_at, started_at, finished_at, external_job_id'
+    // A job left queued (say a follow-up after a run ran out of time) starts when someone checks on it.
+    const kickIfStuck = async (dealId: string, jobs: any[]) => {
+      if (!jobs.some(j => j.status === 'pending')) return {}
+      // Outside a request (no response to run after) there is nothing to start it from.
+      const out = await startIfStuck(admin, fundId, dealId, 'job-status').catch(() => null)
+      return out?.started ? { started_now: 'A job was still queued, so it has been started now.' } : {}
+    }
     const view = (j: any) => ({
       ...jobHandle('diligence', j.id, j.status, { awaitingAssistant: j.status === 'running' && j.external_job_id === ASSISTANT_RUNNER }), stage: j.kind, raw_status: j.status, progress: j.progress_message ?? null, error: j.error ?? null,
       enqueued_at: j.enqueued_at, started_at: j.started_at ?? null, finished_at: j.finished_at ?? null,
@@ -656,12 +664,13 @@ export const DILIGENCE_HANDLERS: Record<string, AgentToolHandler> = {
       // The deal's own scope: a job on another entity's deal is not found, like the deal.
       const deal = job ? await resolveDeal(admin, fundId, job.deal_id, access).catch(() => null) : null
       if (!job || !deal) throw new Error('No diligence job with that id.')
-      return { deal: deal.name, job: view(job) }
+      return { deal: deal.name, job: view(job), ...(await kickIfStuck(deal.id, [job])) }
     }
     const deal = await resolveDeal(admin, fundId, str(input?.deal), access)
     const { data } = await (admin as any).from('memo_agent_jobs').select(cols).eq('deal_id', deal.id).eq('fund_id', fundId)
       .order('enqueued_at', { ascending: false }).limit(5)
-    return { deal: deal.name, jobs: ((data ?? []) as any[]).map(view) }
+    const jobs = (data ?? []) as any[]
+    return { deal: deal.name, jobs: jobs.map(view), ...(await kickIfStuck(deal.id, jobs)) }
   },
 
   diligence_write_memo: async ({ admin, fundId, access }: AgentToolContext, input: any) => {
