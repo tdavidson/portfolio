@@ -17,9 +17,13 @@ import { kickWorker } from './kick'
 /** Stop claiming new jobs after this long; the job in hand finishes within maxDuration. */
 export const IN_PROCESS_DRAIN_BUDGET_MS = 60_000
 
-export async function startMemoWorker(source: string): Promise<void> {
+/**
+ * A run started from a member's request takes only that member's fund's jobs (`fundId`), so a
+ * click in one fund never processes another fund's work.
+ */
+export async function startMemoWorker(source: string, fundId: string): Promise<void> {
   try {
-    after(() => runInProcess(source))
+    after(() => runInProcess(source, fundId))
     console.log(`[memo-agent] (${source}) worker will run after the response`)
   } catch {
     // Outside a request there is no response to outlive: use the kick.
@@ -28,9 +32,9 @@ export async function startMemoWorker(source: string): Promise<void> {
 }
 
 /** Never throws: it runs after the response, where nothing would catch it. */
-export async function runInProcess(source: string): Promise<void> {
+export async function runInProcess(source: string, fundId: string): Promise<void> {
   try {
-    const result = await drainMemoQueue(createAdminClient(), { budgetMs: IN_PROCESS_DRAIN_BUDGET_MS, source })
+    const result = await drainMemoQueue(createAdminClient(), { budgetMs: IN_PROCESS_DRAIN_BUDGET_MS, source, fundId })
     console.log(`[memo-agent] (${source}) drained ${result.processed} job(s)${result.morePending ? ', more pending' : ''}`)
     // More left than one run takes: hand the rest to a fresh worker run. If that kick is lost, the
     // daily tick and the deal page's "Start now" still reach it.

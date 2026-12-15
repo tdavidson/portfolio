@@ -4,13 +4,7 @@ import { useState } from 'react'
 import { Play } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
-/** A job still queued after this long missed its start: offer to start it by hand. */
-export const STUCK_AFTER_MS = 60_000
-
-export function isStuckInQueue(job: { status: string; started_at: string | null; enqueued_at: string | null } | null | undefined, now = Date.now()): boolean {
-  if (!job || job.status !== 'pending' || job.started_at || !job.enqueued_at) return false
-  return now - new Date(job.enqueued_at).getTime() > STUCK_AFTER_MS
-}
+export { isStuckInQueue, STUCK_AFTER_MS } from '@/lib/memo-agent/stuck'
 
 /**
  * "Start now" for a deal whose job is still queued. Jobs normally start the moment they are

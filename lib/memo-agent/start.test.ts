@@ -19,14 +19,14 @@ describe('startMemoWorker', () => {
 
   it('schedules an in-process drain after the response, with no kick', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
-    await startMemoWorker('enqueue')
+    await startMemoWorker('enqueue', 'fund-a')
     expect(after).toHaveBeenCalledTimes(1)
     expect(kickWorker).not.toHaveBeenCalled()
   })
 
   it('falls back to the kick outside a request', async () => {
     after.mockImplementationOnce(() => { throw new Error('`after` was called outside a request scope') })
-    await startMemoWorker('script')
+    await startMemoWorker('script', 'fund-a')
     expect(kickWorker).toHaveBeenCalledTimes(1)
   })
 })
@@ -37,18 +37,19 @@ describe('runInProcess', () => {
   it('kicks a fresh run only when jobs are left over', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
     drainMemoQueue.mockResolvedValueOnce({ processed: 2, morePending: false })
-    await runInProcess('enqueue')
+    await runInProcess('enqueue', 'fund-a')
     expect(kickWorker).not.toHaveBeenCalled()
+    expect(drainMemoQueue).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ fundId: 'fund-a' }))
 
     drainMemoQueue.mockResolvedValueOnce({ processed: 1, morePending: true })
-    await runInProcess('enqueue')
+    await runInProcess('enqueue', 'fund-a')
     expect(kickWorker).toHaveBeenCalledTimes(1)
   })
 
   it('never throws, since nothing catches it after the response', async () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {})
     drainMemoQueue.mockRejectedValueOnce(new Error('db down'))
-    await expect(runInProcess('enqueue')).resolves.toBeUndefined()
+    await expect(runInProcess('enqueue', 'fund-a')).resolves.toBeUndefined()
     expect(err).toHaveBeenCalled()
   })
 })

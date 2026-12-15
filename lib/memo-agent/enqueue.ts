@@ -40,7 +40,7 @@ async function activeJob(admin: SupabaseClient, fundId: string, dealId: string):
 async function enqueue(admin: SupabaseClient, row: Record<string, unknown>): Promise<Outcome<{ id: string; status: string }>> {
   const { data, error } = await (admin as any).from('memo_agent_jobs').insert(row).select('id, kind, status').single()
   if (error || !data) return fail(500, error?.message ?? 'enqueue failed')
-  await startMemoWorker('enqueue')
+  await startMemoWorker('enqueue', row.fund_id as string)
   return done({ id: data.id as string, status: data.status as string })
 }
 

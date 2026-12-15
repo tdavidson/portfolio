@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isStuckInQueue, STUCK_AFTER_MS } from '@/components/diligence/start-now'
+import { isStuckInQueue, STUCK_AFTER_MS } from '@/lib/memo-agent/stuck'
 
 const now = Date.parse('2026-01-01T12:00:00Z')
 const ago = (ms: number) => new Date(now - ms).toISOString()

@@ -76,7 +76,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
   if (error || !created) {
     return NextResponse.json({ error: error?.message ?? 'enqueue failed' }, { status: 500 })
   }
-  await startMemoWorker('transcribe') // runs the worker right after this response
+  await startMemoWorker('transcribe', fundId) // runs the worker right after this response
 
   return NextResponse.json({
     job_id: (created as any).id,
