@@ -18,6 +18,8 @@ import {
   type AssistantAnswer, type AssistantCall,
 } from './assistant-runner'
 import { AWAITING_ASSISTANT_JOB, MODEL_JOB_KINDS, runJobHandler, type MemoJob } from './jobs/dispatch'
+import { fundHasAIKey } from '@/lib/ai/keyless'
+import { RUNNER_ASSISTANT } from './run-on-assistant'
 
 const JOB_COLUMNS = 'id, fund_id, deal_id, draft_id, kind, payload, enqueued_by, status, external_job_id'
 /** Stop starting jobs after this long, so one tool call stays inside the function's time limit. */
@@ -79,9 +81,11 @@ async function nextJob(admin: SupabaseClient, fundId: string, dealId: string): P
   const held = await mine()
   if (held) return held
 
-  const { data: queued } = await db.from('memo_agent_jobs').select('id')
+  // With a server key, the server runs queued jobs; the assistant takes only those asked of it.
+  let pending = db.from('memo_agent_jobs').select('id')
     .eq('fund_id', fundId).eq('deal_id', dealId).eq('status', 'pending').in('kind', [...MODEL_JOB_KINDS])
-    .order('enqueued_at', { ascending: true }).limit(1).maybeSingle()
+  if (await fundHasAIKey(admin, fundId)) pending = pending.eq('payload->>runner', RUNNER_ASSISTANT)
+  const { data: queued } = await pending.order('enqueued_at', { ascending: true }).limit(1).maybeSingle()
   if (!queued) return null
   const { data: claimed } = await db.from('memo_agent_jobs')
     .update({ status: 'running', external_job_id: ASSISTANT_RUNNER, started_at: new Date().toISOString(), progress_message: AWAITING_ASSISTANT_JOB })
@@ -274,4 +278,19 @@ export async function submitAssistantAnswers(
     }
   }
   return { accepted: Object.keys(stored).length, ...(await advanceAssistantJobs(admin, fundId, job.deal_id)) }
+}
+
+/**
+ * Whether the deal has memo-agent work for the person's assistant: a job it is running, or one
+ * queued for it. With a server key only runs asked of the assistant count.
+ */
+export async function hasAssistantWork(admin: SupabaseClient, fundId: string, dealId: string): Promise<boolean> {
+  const db = admin as any
+  const { count: running } = await db.from('memo_agent_jobs').select('id', { count: 'exact', head: true })
+    .eq('fund_id', fundId).eq('deal_id', dealId).eq('status', 'running').eq('external_job_id', ASSISTANT_RUNNER)
+  if (running) return true
+  const { count: queued } = await db.from('memo_agent_jobs').select('id', { count: 'exact', head: true })
+    .eq('fund_id', fundId).eq('deal_id', dealId).eq('status', 'pending').in('kind', [...MODEL_JOB_KINDS])
+    .eq('payload->>runner', RUNNER_ASSISTANT)
+  return !!queued
 }

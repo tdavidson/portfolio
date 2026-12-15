@@ -28,7 +28,7 @@ import {
   registerUploadedDiligenceDocument, updateDiligenceDeal, uploadDiligenceDocument, writeMemoParagraph,
 } from '@/lib/diligence/service'
 import { enqueueMemoStage, MEMO_AGENT_STAGES, type MemoAgentStage } from '@/lib/memo-agent/enqueue'
-import { advanceAssistantJobs, assistantCallAttachment, readAssistantCall, submitAssistantAnswers, waitingJobId } from '@/lib/memo-agent/assistant-jobs'
+import { advanceAssistantJobs, assistantCallAttachment, hasAssistantWork, readAssistantCall, submitAssistantAnswers, waitingJobId } from '@/lib/memo-agent/assistant-jobs'
 import { ASSISTANT_RUNNER } from '@/lib/memo-agent/assistant-runner'
 import type { McpContentResult } from '@/lib/mcp-apps/server'
 import { MAX_PAGE_IMAGE_BYTES, renderPdfPage } from '@/lib/pdf-page-image'
@@ -39,6 +39,12 @@ import { requireUser } from './deals-tools'
 import { closeRound, listRounds, loadRounds, resolveRound, roundDetail, roundDraft, startNextRound, updateRound } from '@/lib/diligence/rounds-service'
 import { notableChanges, requestListText } from '@/lib/diligence/rounds'
 import { fundMemberId, visibleVehicleId } from './refs'
+
+/** The diligence_run_agent stage that re-runs a failed job of this kind. */
+const MEMO_AGENT_STAGE_OF: Record<string, MemoAgentStage> = {
+  ingest: 'analyze', ingest_synthesis: 'analyze', checklist_assessment: 'analyze',
+  research: 'research', draft: 'draft', draft_review: 'draft', score: 'score',
+}
 
 /**
  * Resolve a deal by id, name, or alias. Agents are handed names, not UUIDs — failing on a
@@ -579,15 +585,18 @@ export const DILIGENCE_HANDLERS: Record<string, AgentToolHandler> = {
     const deal = await resolveDeal(admin, fundId, str(input?.deal), access)
     const stage = str(input?.stage) as MemoAgentStage
     if (!MEMO_AGENT_STAGES.includes(stage)) throw new Error(`stage must be one of ${MEMO_AGENT_STAGES.join(', ')}.`)
-    const out = unwrap(await enqueueMemoStage(admin, { fundId, userId: requireUser(userId) }, deal.id, stage, { full: input?.full === true }))
-    const awaitingAssistant = !!out.job_id && !(await fundHasAIKey(admin, fundId))
+    const keyed = await fundHasAIKey(admin, fundId)
+    // With a key, the server runs it unless the person asked for their own assistant's model.
+    const runner = input?.runner === 'assistant' && keyed ? 'assistant' as const : undefined
+    const out = unwrap(await enqueueMemoStage(admin, { fundId, userId: requireUser(userId) }, deal.id, stage, { full: input?.full === true, runner }))
+    const awaitingAssistant = !!out.job_id && (runner === 'assistant' || !keyed)
     return { deal: deal.name, stage, ...out, job: jobHandle('diligence', String(out.job_id), out.status as string, { awaitingAssistant }) }
   },
 
   diligence_stage_next: async ({ admin, fundId, access }: AgentToolContext, input: any) => {
     const deal = await resolveDeal(admin, fundId, str(input?.deal), access)
-    if (await fundHasAIKey(admin, fundId)) {
-      return { deal: deal.name, state: 'server', next: 'This fund has a server AI key, so its memo-agent stages run on their own. Follow them with diligence_job_status.' }
+    if ((await fundHasAIKey(admin, fundId)) && !(await hasAssistantWork(admin, fundId, deal.id))) {
+      return { deal: deal.name, state: 'server', next: 'This fund has a server AI key, so its memo-agent stages run on their own. Follow them with diligence_job_status. To run one on your own model instead, start it with diligence_run_agent and runner "assistant".' }
     }
     return { deal: deal.name, ...(await advanceAssistantJobs(admin, fundId, deal.id)) }
   },
@@ -636,6 +645,10 @@ export const DILIGENCE_HANDLERS: Record<string, AgentToolHandler> = {
     const view = (j: any) => ({
       ...jobHandle('diligence', j.id, j.status, { awaitingAssistant: j.status === 'running' && j.external_job_id === ASSISTANT_RUNNER }), stage: j.kind, raw_status: j.status, progress: j.progress_message ?? null, error: j.error ?? null,
       enqueued_at: j.enqueued_at, started_at: j.started_at ?? null, finished_at: j.finished_at ?? null,
+      // A server run that failed (a timeout, a cut-off answer) can be re-run on the person's own model.
+      ...(j.status === 'failed' && j.external_job_id !== ASSISTANT_RUNNER && MEMO_AGENT_STAGE_OF[j.kind]
+        ? { retry_on_assistant: `Offer to re-run it on your own model: diligence_run_agent with stage "${MEMO_AGENT_STAGE_OF[j.kind]}" and runner "assistant", then diligence_stage_next.` }
+        : {}),
     })
     if (input?.job_id) {
       const id = jobRecordId('diligence', input.job_id)

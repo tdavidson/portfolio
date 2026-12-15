@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { runIngestSynthesis } from '@/lib/memo-agent/stages/ingest'
+import { followUpPayload } from '../run-on-assistant'
 
 type Admin = ReturnType<typeof createAdminClient>
 
@@ -61,7 +62,7 @@ export async function runIngestSynthesisJob(admin: Admin, job: IngestSynthesisJo
         deal_id: job.deal_id,
         draft_id: result.draft_id,
         kind: 'checklist_assessment',
-        payload: full ? { all: true } : {},
+        payload: followUpPayload(job, full ? { all: true } : {}),
       } as any)
       .select('id')
       .single()

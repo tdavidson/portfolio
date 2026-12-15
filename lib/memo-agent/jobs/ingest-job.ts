@@ -1,6 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { runIngestDocs } from '@/lib/memo-agent/stages/ingest'
 import { listIngestableDocumentIds } from '@/lib/memo-agent/ingestion/sources'
+import { followUpPayload } from '../run-on-assistant'
 
 type Admin = ReturnType<typeof createAdminClient>
 
@@ -90,7 +91,7 @@ export async function runIngestJob(admin: Admin, job: IngestJob): Promise<unknow
         deal_id: job.deal_id,
         draft_id: result.draft_id,
         kind: 'ingest',
-        payload: { document_ids: remaining, continuation: true, ...(full ? { full: true } : {}) },
+        payload: followUpPayload(job, { document_ids: remaining, continuation: true, ...(full ? { full: true } : {}) }),
         enqueued_by: job.enqueued_by ?? null,
       } as any)
       .select('id')
@@ -128,7 +129,7 @@ export async function runIngestJob(admin: Admin, job: IngestJob): Promise<unknow
         deal_id: job.deal_id,
         draft_id: result.draft_id,
         kind: 'ingest_synthesis',
-        payload: full ? { full: true } : {},
+        payload: followUpPayload(job, full ? { full: true } : {}),
         enqueued_by: job.enqueued_by ?? null,
       } as any)
       .select('id')
