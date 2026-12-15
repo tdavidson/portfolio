@@ -569,7 +569,7 @@ async function loadDraft(
 // Response parsing
 // ---------------------------------------------------------------------------
 
-/** Per-document answer limit. Thinking counts against it on models that think. */
+/** Starting per-document answer limit; the stage provider grows it for long documents and retries a cut-off answer with more. Thinking counts against it. */
 export const INGEST_MAX_TOKENS = 20000
 /** Effort for extraction calls; ignored by models without an effort setting. */
 export const EXTRACTION_EFFORT = 'low' as const
