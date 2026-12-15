@@ -531,6 +531,7 @@ export const ROUTE_DOMAINS: Record<string, RouteAccess> = {
   'api/diligence/[id]/agent/render': { domain: 'diligence' },
   'api/diligence/[id]/agent/research': { domain: 'diligence' },
   'api/diligence/[id]/agent/score': { domain: 'diligence' },
+  'api/diligence/[id]/agent/start': { domain: 'diligence' },
   'api/diligence/[id]/agent/status': { domain: 'diligence' },
   'api/diligence/[id]/rounds': { domain: 'diligence' },
   'api/diligence/[id]/rounds/[roundId]': { domain: 'diligence' },

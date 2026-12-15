@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Loader2, Check, AlertTriangle, Lock, Play } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ChecklistBar, DataRoomBar, StageBar } from './progress-bars'
+import { StartNowButton, isStuckInQueue } from './start-now'
 import type { StageInfo, StageKey, ChecklistStatus, DocBucket } from '@/lib/diligence/progress'
 
 export interface DiligenceProgress {
@@ -151,12 +152,12 @@ export function StageHeader({
 
       {error && <p className="text-sm text-destructive">{error}</p>}
 
-      {job && job.kind && stage.state !== 'blocked' && <JobLine job={job} stage={stage} />}
+      {job && job.kind && stage.state !== 'blocked' && <JobLine job={job} stage={stage} dealId={dealId} onStarted={refresh} />}
     </div>
   )
 }
 
-function JobLine({ job, stage }: { job: Job; stage: StageInfo }) {
+function JobLine({ job, stage, dealId, onStarted }: { job: Job; stage: StageInfo; dealId: string; onStarted: () => void }) {
   const [, tick] = useState(0)
   const live = job.status === 'pending' || job.status === 'running'
   useEffect(() => {
@@ -174,8 +175,11 @@ function JobLine({ job, stage }: { job: Job; stage: StageInfo }) {
       <div className="rounded-md border bg-muted/30 p-2 text-xs flex items-center gap-2">
         <Loader2 className="h-3 w-3 animate-spin shrink-0" />
         <span className="flex-1">
-          {job.status === 'pending' ? 'Queued — the worker picks up within about a minute.' : (job.progress_message ?? 'Running…')}
+          {job.status === 'pending'
+            ? (isStuckInQueue(job) ? 'Still queued: it should have started by now.' : 'Queued, starting…')
+            : (job.progress_message ?? 'Running…')}
         </span>
+        {isStuckInQueue(job) && <StartNowButton dealId={dealId} onStarted={onStarted} />}
         <span className="tabular-nums text-muted-foreground">{elapsed} {job.started_at ? 'running' : 'queued'}</span>
       </div>
     )
