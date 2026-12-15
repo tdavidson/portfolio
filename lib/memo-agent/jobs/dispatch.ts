@@ -32,7 +32,7 @@ export const MODEL_JOB_KINDS: ReadonlySet<string> = new Set([
 ])
 
 /** What a job waiting for the person's assistant says, on the deal page and to diligence_job_status. */
-export const AWAITING_ASSISTANT_JOB = 'Waiting for your assistant: this fund has no server AI key. Ask your assistant to run the memo agent (diligence_stage_next).'
+export const AWAITING_ASSISTANT_JOB = 'Waiting for your assistant: this run uses your own assistant, not a server AI key. Ask your assistant to carry on with the memo agent (diligence_stage_next).'
 
 /** Run the job's handler. Throws on failure, and for a kind no worker runs. */
 export async function runJobHandler(admin: Admin, job: MemoJob): Promise<unknown> {

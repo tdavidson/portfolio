@@ -8,6 +8,7 @@ import { isAwaitingCallback } from '@/lib/memo-agent/jobs/transcribe-job'
 import { AWAITING_ASSISTANT_JOB, MODEL_JOB_KINDS, runJobHandler, type MemoJob } from '@/lib/memo-agent/jobs/dispatch'
 import { ASSISTANT_RUNNER } from '@/lib/memo-agent/assistant-runner'
 import { fundHasAIKey } from '@/lib/ai/keyless'
+import { requestedAssistant } from '@/lib/memo-agent/run-on-assistant'
 
 type Admin = ReturnType<typeof createAdminClient>
 
@@ -116,9 +117,10 @@ type Job = MemoJob
 async function processJob(admin: Admin, job: Job, source: string): Promise<void> {
   console.log(`[memo-agent-worker] (${source}) claimed ${job.kind} job ${job.id} (deal ${job.deal_id})`)
   try {
-    // No key: hand the job to the person's assistant instead of failing it. It stays `running`, so
+    // Asked for the person's assistant, or no key: hand the job to the assistant instead of running
+    // or failing it. It stays `running`, so
     // the deal page shows it in flight with this message, and nothing else starts on the deal.
-    if (MODEL_JOB_KINDS.has(job.kind) && !(await fundHasAIKey(admin, job.fund_id))) {
+    if (MODEL_JOB_KINDS.has(job.kind) && (requestedAssistant(job) || !(await fundHasAIKey(admin, job.fund_id)))) {
       await admin
         .from('memo_agent_jobs')
         .update({ external_job_id: ASSISTANT_RUNNER, progress_message: AWAITING_ASSISTANT_JOB } as any)

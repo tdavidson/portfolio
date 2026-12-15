@@ -304,7 +304,9 @@ export const DILIGENCE_TOOL_MANIFEST: AgentToolMeta[] = [
       'Start a stage of the memo agent on a deal: "analyze" reads the data room into evidence and checks the checklist ' +
       '(only what is new, unless full is true), "research" runs outside research, "draft" writes the memo, "score" scores it ' +
       'against the rubric. Each costs model spend, within the fund\'s caps, and runs in the background; follow it with ' +
-      'diligence_deal_detail. With no server AI key it waits for you instead: run it with diligence_stage_next.',
+      'diligence_deal_detail. With no server AI key it waits for you instead: run it with diligence_stage_next. Set runner ' +
+      '"assistant" to run it on your own model even when the fund has a key (no cost to the fund, and a way through when a ' +
+      'server run times out); then carry it with diligence_stage_next.',
     scope: 'write',
     domain: 'diligence',
     inputSchema: {
@@ -313,6 +315,10 @@ export const DILIGENCE_TOOL_MANIFEST: AgentToolMeta[] = [
         deal: DEAL,
         stage: { type: 'string', enum: ['analyze', 'research', 'draft', 'score'] },
         full: { type: 'boolean', description: 'analyze only: re-read every document and re-check every item.' },
+        runner: {
+          type: 'string', enum: ['server', 'assistant'],
+          description: 'Who answers the model calls. "server" (default) uses the fund\'s AI key when it has one; "assistant" uses yours.',
+        },
       },
       required: ['deal', 'stage'],
     },

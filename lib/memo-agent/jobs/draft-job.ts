@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { runDraft } from '@/lib/memo-agent/stages/draft'
+import { followUpPayload } from '../run-on-assistant'
 
 type Admin = ReturnType<typeof createAdminClient>
 
@@ -45,7 +46,7 @@ export async function runDraftJob(admin: Admin, job: DraftJob): Promise<unknown>
         deal_id: job.deal_id,
         draft_id: draftResult.draft_id,
         kind: 'draft_review',
-        payload: {},
+        payload: followUpPayload(job, {}),
         enqueued_by: job.enqueued_by ?? null,
       } as any)
       .select('id')
