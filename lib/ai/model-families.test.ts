@@ -68,6 +68,7 @@ describe('supportsEffort', () => {
     expect(supportsEffort('anthropic', 'claude-sonnet-4-6')).toBe(true)
     expect(supportsEffort('anthropic', 'claude-sonnet-4-5')).toBe(false)
     expect(supportsEffort('anthropic', 'claude-haiku-4-5-20251001')).toBe(false)
+    expect(supportsEffort('anthropic', 'claude-haiku-5-5')).toBe(true)
     expect(supportsEffort('anthropic', 'claude-3-5-sonnet-20241022')).toBe(false)
   })
 
