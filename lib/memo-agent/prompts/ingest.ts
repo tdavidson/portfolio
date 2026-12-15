@@ -110,12 +110,21 @@ export function buildIngestSynthesisContent(params: {
   return [{ type: 'text', text: lines.join('\n') }]
 }
 
+/**
+ * Most claims an ingest answer may hold. Later stages read at most the first 30
+ * (synthesis) or 25 (checklist assessment) per document, and an uncapped list
+ * from a verbose model runs past the output-token limit and gets cut off.
+ */
+export const MAX_CLAIMS_PER_DOCUMENT = 60
+
+const CLAIM_LIMIT_RULE = `Extract at most ${MAX_CLAIMS_PER_DOCUMENT} claims, most material first, and keep each context to one short phrase.`
+
 const INGEST_DOC_INSTRUCTIONS = `STAGE 1 — DATA ROOM INGESTION (per-document call)
 
 For the target document only, produce a structured ingestion record per data_room_ingestion.yaml. Do NOT analyze other documents in this call — they're listed only for naming context.
 
   1. Classify the document per data_room_ingestion.yaml document_types. The detected_type field MUST be the exact \`id\` string from that schema (lowercase, snake_case — e.g. "pitch_deck", "financial_model", "cap_table"). Do not invent new IDs, do not title-case, do not pluralize. Use "unknown" only if none of the schema IDs fit.
-  2. Extract claim_record entries per the schema. Mark every claim as company-stated (this stage does no verification).
+  2. Extract claim_record entries per the schema. Mark every claim as company-stated (this stage does no verification). ${CLAIM_LIMIT_RULE}
   3. Note inadequacies on the issues field if the document is incomplete, illegible, or missing key sections.
 
 Return JSON ONLY, conforming exactly to:
@@ -148,7 +157,7 @@ For the target document only, produce a structured ingestion record. Do NOT anal
 The partner's diligence checklist is what the fund is looking for in this deal. Use it as your search lens: prioritize extracting findings relevant to checklist items, and tag each finding with the id of the matching item where applicable. You may still extract findings that don't map to a checklist item — set checklist_item_id to null for those.
 
   1. Classify the document per data_room_ingestion.yaml document_types. The detected_type field MUST be the exact \`id\` string from that schema (lowercase, snake_case). Use "unknown" only if none of the schema IDs fit.
-  2. Extract claim_record entries. Each claim is company-stated (this stage does no verification). For each, set checklist_item_id to the matching item's id from the checklist above, or null when the finding doesn't address any checklist item. A single finding maps to at most one item — pick the most specific match.
+  2. Extract claim_record entries. Each claim is company-stated (this stage does no verification). For each, set checklist_item_id to the matching item's id from the checklist above, or null when the finding doesn't address any checklist item. A single finding maps to at most one item — pick the most specific match. ${CLAIM_LIMIT_RULE}
   3. Note inadequacies on the issues field if the document is incomplete, illegible, or missing key sections.
 
 Return JSON ONLY:

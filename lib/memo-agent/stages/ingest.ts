@@ -5,7 +5,7 @@ import { buildIngestDocContent, buildIngestSynthesisContent } from '@/lib/memo-a
 import { getStageProvider } from '@/lib/memo-agent/stage-provider'
 import { loadDealDocuments } from '@/lib/memo-agent/ingestion/sources'
 import { parseAll, type ParsedFile } from '@/lib/memo-agent/ingestion/parsers'
-import { extractJsonObject } from '@/lib/memo-agent/parse-ai-json'
+import { extractJsonObject, recoverArrayItems } from '@/lib/memo-agent/parse-ai-json'
 
 type Admin = ReturnType<typeof createAdminClient>
 
@@ -170,7 +170,7 @@ export async function runIngestDocs(params: {
     }
 
     try {
-      const { text, usage } = await provider.createMessage({
+      const { text, usage, truncated } = await provider.createMessage({
         model,
         // Bumped from 8192 — large docs with many claims were truncating
         // mid-JSON, which then failed JSON.parse and dropped the whole doc.
@@ -186,7 +186,7 @@ export async function runIngestDocs(params: {
         feature: 'memo_agent_ingest',
         usage,
       })
-      const doc = parsePerDocResponse(text, file.document_id)
+      const doc = parsePerDocResponse(text, file.document_id, truncated)
       // Drop any checklist_item_id the model hallucinated (id not in this
       // deal's checklist). Keep the finding itself — just untag it.
       for (const c of doc.claims) {
@@ -564,11 +564,51 @@ async function loadDraft(
 // Response parsing
 // ---------------------------------------------------------------------------
 
-function parsePerDocResponse(raw: string, expectedDocId: string): IngestionDocumentOutput {
-  const parsed = extractJsonObject(raw)
+export const TRUNCATED_ISSUE =
+  'The AI answer for this document was cut off at its length limit; findings after the cut are missing.'
+
+/**
+ * Parse one document's ingest answer. When the answer was cut off at the
+ * output-token limit it is not valid JSON, but the header fields and every
+ * claim finished before the cut still are: keep those rather than failing the
+ * whole document.
+ */
+export function parsePerDocResponse(raw: string, expectedDocId: string, truncated = false): IngestionDocumentOutput {
+  let parsed: unknown
+  try {
+    parsed = extractJsonObject(raw)
+  } catch (err) {
+    const salvaged = salvageTruncatedDocument(raw)
+    if (!salvaged) throw err
+    salvaged.document_id = expectedDocId
+    return salvaged
+  }
   const doc = coerceDocument(parsed)
   if (!doc) throw new Error(`Ingest AI response missing required fields: ${JSON.stringify(parsed).slice(0, 300)}`)
   doc.document_id = expectedDocId
+  if (truncated) doc.issues = [...(doc.issues ?? []), TRUNCATED_ISSUE]
+  return doc
+}
+
+/** Read a top-level string field out of possibly unterminated JSON text. */
+function readStringField(raw: string, key: string): string | undefined {
+  const m = new RegExp(`"${key}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"`).exec(raw)
+  if (!m) return undefined
+  try { return JSON.parse(`"${m[1]}"`) as string } catch { return undefined }
+}
+
+function salvageTruncatedDocument(raw: string): IngestionDocumentOutput | null {
+  const detectedType = readStringField(raw, 'detected_type')
+  if (!detectedType) return null
+  const doc = coerceDocument({
+    document_id: '',
+    detected_type: detectedType,
+    type_confidence: readStringField(raw, 'type_confidence'),
+    summary: readStringField(raw, 'summary') ?? '',
+    claims: recoverArrayItems(raw, 'claims'),
+  })
+  if (!doc) return null
+  doc.issues = [TRUNCATED_ISSUE]
   return doc
 }
 
