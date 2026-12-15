@@ -10,6 +10,7 @@
 //   portfolio_import_preview → api/import (POST), under the imports switch: it writes nothing, so
 //                              it runs directly; the assistant applies it with tools that stage
 
+import { RUNNER_INPUT } from '@/lib/ai/assistant-run'
 import type { AgentToolMeta } from '@/lib/accounting/agent-tools-manifest'
 
 export const SERVER_AI_TOOL_MANIFEST: AgentToolMeta[] = [
@@ -25,6 +26,7 @@ export const SERVER_AI_TOOL_MANIFEST: AgentToolMeta[] = [
     inputSchema: {
       type: 'object',
       properties: {
+        runner: RUNNER_INPUT,
         company: { type: 'string', description: 'Company id or name.' },
         provider: { type: 'string', enum: ['anthropic', 'openai'], description: 'Optional: which of the fund\'s providers to use.' },
       },
@@ -45,6 +47,7 @@ export const SERVER_AI_TOOL_MANIFEST: AgentToolMeta[] = [
     inputSchema: {
       type: 'object',
       properties: {
+        runner: RUNNER_INPUT,
         text: { type: 'string', description: 'The rows, as pasted text or CSV (up to 500,000 characters).' },
       },
       required: ['text'],

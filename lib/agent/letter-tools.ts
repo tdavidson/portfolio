@@ -2,6 +2,7 @@
 // call (lib/lp-letters/service.ts), with the caller's visible entities, so a letter of an entity
 // they can't see is not found here either.
 
+import { onAssistant, runsOnAssistant } from '@/lib/ai/assistant-run'
 import type { AgentToolContext, AgentToolHandler } from '@/lib/accounting/agent-tools'
 import { entityScopeFor } from '@/lib/access/entity-scope'
 import { resolveVehicle } from '@/lib/accounting/vehicle-resolver'
@@ -168,6 +169,12 @@ export const LETTER_HANDLERS: Record<string, AgentToolHandler> = {
     const userId = requireUser(ctx.userId)
     const p = await periodOf(ctx, input)
     const given = typeof input?.text === 'string' && input.text.trim() ? String(input.text).trim() : null
+    if (!given && runsOnAssistant(input)) {
+      return onAssistant(
+        'Write the letter yourself: get the facts and the house voice from lp_letter_brief (and lp_letter_skill), write it, then ' +
+        'call lp_draft_letter again with the same period and text set to your draft. It is saved as written by the assistant.',
+      )
+    }
     if (!given && await rateLimit({ key: `lp-letter-gen:${userId}`, limit: 5, windowSeconds: 300 })) {
       throw new Error('Too many letters drafted in the last few minutes. Try again shortly.')
     }
@@ -258,7 +265,7 @@ export const LETTER_HANDLERS: Record<string, AgentToolHandler> = {
     const text = typeof input?.text === 'string' && input.text.trim() ? input.text : null
     const findings = Array.isArray(input?.narrative_findings) ? input.narrative_findings : null
     const r = await verifyLetter(ctx.admin, { fundId: ctx.fundId, userId: ctx.userId ?? null }, row, {
-      text, narrative: 'fund_model', narrativeFindings: findings,
+      text, narrative: runsOnAssistant(input) ? 'collect' : 'fund_model', narrativeFindings: findings,
     })
     if (!r.ok) throw new Error(r.error)
     const v = r.value

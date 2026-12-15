@@ -3,6 +3,7 @@
 // dispatcher resolves the entity and checks the caller may see it, management-company grant
 // included for a manco. Pure metadata; handlers in receipt-tools.ts.
 
+import { RUNNER_INPUT } from '@/lib/ai/assistant-run'
 import type { AgentToolMeta } from '@/lib/accounting/agent-tools-manifest'
 
 const RECEIPT_ID = { type: 'string', description: 'receipt id from list_receipts' }
@@ -38,6 +39,7 @@ export const RECEIPT_TOOL_MANIFEST: AgentToolMeta[] = [
       type: 'object',
       required: ['fileName', 'contentBase64'],
       properties: {
+        runner: RUNNER_INPUT,
         fileName: { type: 'string' },
         contentBase64: { type: 'string' },
         contentType: { type: 'string', description: 'e.g. application/pdf, image/jpeg' },

@@ -257,6 +257,8 @@ export async function runIngestDocs(params: {
           detected_type: doc.detected_type,
           type_confidence: doc.type_confidence,
           parse_status: 'parsed',
+          // A successful read replaces an earlier run's failure note.
+          parse_notes: null,
         } as any)
         .eq('id', doc.document_id)
         .eq('deal_id', dealId)

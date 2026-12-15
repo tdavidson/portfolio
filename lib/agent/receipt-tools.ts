@@ -2,6 +2,7 @@
 // a receipt is in reach when it is filed under that entity, or unfiled and the caller sees every
 // entity (the same rule as lib/accounting/receipt-access.ts).
 
+import { runsOnAssistant } from '@/lib/ai/assistant-run'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { AgentToolContext, AgentToolHandler } from '@/lib/accounting/agent-tools'
 import { vehicleIdByName } from '@/lib/accounting/vehicle-id'
@@ -119,7 +120,8 @@ export const RECEIPT_HANDLERS: Record<string, AgentToolHandler> = {
       fields: { vendorName: input?.vendorName ?? null, receiptDate: input?.receiptDate ?? null, amount: input?.amount ?? null, description: input?.description ?? null },
     })
     if ('error' in row) fail(row)
-    if (row.extraction_status === 'pending') await extractReceipt(ctx.admin, ctx.fundId, row.id, { content, contentType })
+    // On the assistant, the fund's model doesn't read it: the assistant passes what it read as the fields.
+    if (row.extraction_status === 'pending' && !runsOnAssistant(input)) await extractReceipt(ctx.admin, ctx.fundId, row.id, { content, contentType })
     if (input?.journalEntryId) {
       const res = await attachReceipt(ctx.admin, ctx.fundId, row.id, { journalEntryId: String(input.journalEntryId) }, ctx.userId)
       if ('error' in res) fail(res)

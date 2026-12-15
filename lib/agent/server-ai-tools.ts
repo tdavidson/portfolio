@@ -3,7 +3,8 @@
 
 import type { AgentToolContext, AgentToolHandler } from '@/lib/accounting/agent-tools'
 import { visibleCompanyIds } from '@/lib/access/scope'
-import { serverAIRefusal } from '@/lib/ai/server-ai'
+import { serverAIRefusal, SERVER_AI_TOOLS } from '@/lib/ai/server-ai'
+import { onAssistant, runsOnAssistant } from '@/lib/ai/assistant-run'
 import { generateCompanySummary } from '@/lib/companies/summary'
 import { parsePortfolioImport } from '@/lib/portfolio/ai-import'
 import { rateLimit } from '@/lib/rate-limit'
@@ -24,6 +25,7 @@ async function limit(key: string) {
 
 export const SERVER_AI_HANDLERS: Record<string, AgentToolHandler> = {
   company_generate_summary: async (ctx: AgentToolContext, input: any) => {
+    if (runsOnAssistant(input)) return onAssistant(SERVER_AI_TOOLS.company_generate_summary.instead.replace(/^Write it in chat instead: /, ''))
     await refuseWithoutKey(ctx, 'company_generate_summary')
     const company = await resolveCompany(ctx.admin, ctx.fundId, String(input?.company ?? ''), ctx.access)
     await limit(`ai-summary:${requireUser(ctx.userId)}`)
@@ -33,6 +35,7 @@ export const SERVER_AI_HANDLERS: Record<string, AgentToolHandler> = {
   },
 
   portfolio_import_preview: async (ctx: AgentToolContext, input: any) => {
+    if (runsOnAssistant(input)) return onAssistant(SERVER_AI_TOOLS.portfolio_import_preview.instead.replace(/^Do it in chat instead: /, ''))
     await refuseWithoutKey(ctx, 'portfolio_import_preview')
     const userId = requireUser(ctx.userId)
     await limit(`import:${userId}`)
