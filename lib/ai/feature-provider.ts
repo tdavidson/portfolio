@@ -1,6 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createFundAIProvider, createFundAIProviderWithOverride } from '@/lib/ai'
 import { recommendedModel } from '@/lib/ai/recommended'
+import { availableModelIds } from '@/lib/ai/available-models'
 import type { AIProvider } from '@/lib/ai/types'
 
 type Admin = ReturnType<typeof createAdminClient>
@@ -55,5 +56,6 @@ export async function getFeatureProvider(admin: Admin, fundId: string, feature: 
   }
   const def = await createFundAIProvider(admin, fundId)
   // No override — recommended tier for this feature on the fund default provider.
-  return { provider: def.provider, model: recommendedModel(feature, def.providerType, def.model), providerType: def.providerType }
+  const available = await availableModelIds(def.provider, `${fundId}:${def.providerType}`)
+  return { provider: def.provider, model: recommendedModel(feature, def.providerType, def.model, available), providerType: def.providerType }
 }

@@ -42,11 +42,45 @@ describe('modelProblem', () => {
 })
 
 describe('tiers', () => {
-  it('every tier is the fund\'s chosen model: no built-in fast/strong ids', () => {
+  it('with no live list, every tier is the fund\'s chosen model: no built-in fast/strong ids', () => {
     for (const p of ['anthropic', 'openai', 'openrouter']) {
       expect(modelForTier('fast', p, 'chosen')).toBe('chosen')
       expect(modelForTier('strong', p, 'chosen')).toBe('chosen')
     }
     expect(recommendedModel('draft_review', 'anthropic', 'chosen')).toBe('chosen')
+  })
+})
+
+describe('tiers from the live model list', () => {
+  // Invented ids in the providers' shapes; only family and version matter.
+  const anthropic = ['claude-opus-9-1', 'claude-sonnet-9-1', 'claude-sonnet-8', 'claude-haiku-9', 'claude-haiku-8-5']
+
+  it('picks the newest Haiku for fast and the newest Sonnet for balanced under an Opus fund model', () => {
+    expect(modelForTier('fast', 'anthropic', 'claude-opus-9-1', anthropic)).toBe('claude-haiku-9')
+    expect(modelForTier('balanced', 'anthropic', 'claude-opus-9-1', anthropic)).toBe('claude-sonnet-9-1')
+    expect(modelForTier('strong', 'anthropic', 'claude-opus-9-1', anthropic)).toBe('claude-opus-9-1')
+    expect(recommendedModel('ingest', 'anthropic', 'claude-opus-9-1', anthropic)).toBe('claude-haiku-9')
+    expect(recommendedModel('draft_review', 'anthropic', 'claude-opus-9-1', anthropic)).toBe('claude-opus-9-1')
+  })
+
+  it('never moves up from the fund model', () => {
+    expect(modelForTier('balanced', 'anthropic', 'claude-sonnet-8', anthropic)).toBe('claude-sonnet-8')
+    expect(modelForTier('fast', 'anthropic', 'claude-sonnet-8', anthropic)).toBe('claude-haiku-9')
+    expect(modelForTier('fast', 'anthropic', 'claude-haiku-8-5', anthropic)).toBe('claude-haiku-8-5')
+    expect(modelForTier('fast', 'anthropic', 'claude-newfamily-1', anthropic)).toBe('claude-haiku-9')
+  })
+
+  it('keeps the fund model when the family is missing from the list', () => {
+    expect(modelForTier('fast', 'anthropic', 'claude-opus-9-1', ['claude-opus-9-1'])).toBe('claude-opus-9-1')
+  })
+
+  it('skips a model with an announced retirement', () => {
+    expect(modelForTier('fast', 'openai', 'gpt-4.1', ['gpt-4.1', 'gpt-4.1-mini'])).toBe('gpt-4.1')
+    expect(modelForTier('fast', 'openai', 'gpt-9', ['gpt-9', 'gpt-9-mini', 'gpt-8-mini'])).toBe('gpt-9-mini')
+    expect(modelForTier('balanced', 'openai', 'gpt-9', ['gpt-9', 'gpt-9-mini'])).toBe('gpt-9')
+  })
+
+  it('leaves OpenRouter on the fund model', () => {
+    expect(modelForTier('fast', 'openrouter', 'vendor/model-large', ['vendor/model-small'])).toBe('vendor/model-large')
   })
 })
