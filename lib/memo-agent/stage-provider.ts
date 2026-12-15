@@ -1,6 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createFundAIProvider, createFundAIProviderWithOverride } from '@/lib/ai'
 import { recommendedModel } from '@/lib/ai/recommended'
+import { availableModelIds } from '@/lib/ai/available-models'
 import type { AIProvider } from '@/lib/ai/types'
 import type { AgentStage } from './cost'
 import { ASSISTANT_RUNNER, assistantProvider } from './assistant-runner'
@@ -79,7 +80,8 @@ export async function getStageProvider(admin: Admin, fundId: string, stage: Agen
     // No override — use the fund default provider, but pick the recommended
     // model tier for this stage (fast for ingestion, strong for draft review).
     const def = await createFundAIProvider(admin, fundId)
-    resolved = { ...def, model: recommendedModel(stage, def.providerType, def.model) }
+    const available = await availableModelIds(def.provider, `${fundId}:${def.providerType}`)
+    resolved = { ...def, model: recommendedModel(stage, def.providerType, def.model, available) }
   }
 
   return {

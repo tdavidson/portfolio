@@ -101,8 +101,9 @@ function ModelRow({ label, hint, recommendedKey, current, onChange, defaultProvi
   loadingProviders: Set<string>
 }) {
   const effProvider = current?.provider || defaultProvider
-  const effModel = current?.model || recommendedModel(recommendedKey, effProvider, defaultModels[effProvider] ?? '')
   const models = modelsByProvider[effProvider]
+  // Unset: the model this step resolves to from the provider's live list (lib/ai/recommended.ts).
+  const effModel = current?.model || recommendedModel(recommendedKey, effProvider, defaultModels[effProvider] ?? '', models?.map(m => m.id))
   const loading = loadingProviders.has(effProvider)
   return (
     <div className="rounded-card border bg-card p-3">
