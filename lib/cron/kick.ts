@@ -33,7 +33,27 @@ export function cronBaseUrl(): string | null {
     ?? process.env.VERCEL_PROJECT_PRODUCTION_URL
     ?? process.env.VERCEL_URL
   if (!base) return null
-  return (base.startsWith('http') ? base : `https://${base}`).replace(/\/$/, '')
+  return normalizeBaseUrl(base)
+}
+
+/**
+ * The origin to send kicks to. A deployment answers http with a 308 to https, and a path with a
+ * trailing slash with a 308 to the path without it; a kick stops at a redirect (it would drop the
+ * Authorization header), so either one meant every kick died there. Use https for any host but a
+ * local one, and drop trailing slashes.
+ */
+export function normalizeBaseUrl(base: string): string | null {
+  const withScheme = /^https?:\/\//i.test(base.trim()) ? base.trim() : `https://${base.trim()}`
+  let url: URL
+  try {
+    url = new URL(withScheme)
+  } catch {
+    return null
+  }
+  const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname.endsWith('.local')
+  if (url.protocol === 'http:' && !local) url.protocol = 'https:'
+  const path = url.pathname.replace(/\/+$/, '')
+  return `${url.protocol}//${url.host}${path}`
 }
 
 export async function kickCron(worker: CronWorker): Promise<void> {
@@ -47,19 +67,24 @@ export async function kickCron(worker: CronWorker): Promise<void> {
   }
   const target = `${base}/api/cron/${worker}`
   try {
-    const res = await fetch(target, {
+    const send = (url: string) => fetch(url, {
       headers: { authorization: `Bearer ${secret}` },
-      // A redirect (another host, http to https, a login wall) would be followed without the
-      // Authorization header and land on a 401. Stop at it and report it instead.
+      // A redirect would be followed without the Authorization header and land on a 401. Stop at
+      // it: one to the same host is retried once below, any other is reported.
       redirect: 'manual',
       // We just need to trigger the invocation; abort our own wait quickly so the caller isn't
       // blocked on the worker's full run. The worker keeps running.
       signal: AbortSignal.timeout(1500),
     })
+    let res = await send(target)
+    const firstHop = res.headers.get('location')
+    const retry = res.status >= 300 && res.status < 400 && firstHop ? sameHostTarget(target, firstHop) : null
+    if (retry) res = await send(retry)
     // The worker answered within the wait, which a working kick rarely does: it either finished
     // straight away (an empty queue) or refused the request.
     const where = res.headers.get('location')
-    const line = `[kick] ${worker}: ${res.status} from ${hostOf(target)}${where ? ` (redirects to ${hostOf(where)})` : ''}`
+    const line = `[kick] ${worker}: ${res.status} from ${hostOf(target)}` +
+      `${retry ? ` after a redirect to ${describe(retry)}` : ''}${where ? ` (redirects to ${describe(where)})` : ''}`
     if (res.ok) console.log(line)
     else console.error(line)
   } catch (err) {
@@ -71,6 +96,29 @@ export async function kickCron(worker: CronWorker): Promise<void> {
       // Unreachable: the daily tick will pick it up.
       console.error(`[kick] ${worker}: failed to reach ${hostOf(target)}: ${name ?? 'Error'} ${(err as Error)?.message ?? ''}`.trim())
     }
+  }
+}
+
+/** The redirect target, when it is on the same host as the kick (safe to resend the secret to). */
+function sameHostTarget(from: string, location: string): string | null {
+  try {
+    const a = new URL(from)
+    const b = new URL(location, from)
+    // Never resend the secret in the clear: only to https (or a local dev host).
+    const secure = b.protocol === 'https:' || b.hostname === 'localhost' || b.hostname === '127.0.0.1'
+    return a.host === b.host && secure ? b.toString() : null
+  } catch {
+    return null
+  }
+}
+
+/** Scheme, host and path: enough to tell http from https or a trailing slash. No query string. */
+function describe(url: string): string {
+  try {
+    const u = new URL(url)
+    return `${u.protocol}//${u.host}${u.pathname}`
+  } catch {
+    return 'an unparseable URL'
   }
 }
 
