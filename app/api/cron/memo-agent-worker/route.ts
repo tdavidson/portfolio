@@ -25,6 +25,9 @@ export async function GET(req: NextRequest) {
   const denied = cronAuthDenial(req)
   if (denied) return denied
 
+  // Arrival, so a kick that reached the worker can be told apart from one that never did.
+  console.log('[memo-agent-worker] started')
+
   const admin = createAdminClient()
 
   // Self-heal: any job stuck in `running` past the function ceiling was killed

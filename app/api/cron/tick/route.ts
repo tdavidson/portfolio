@@ -22,6 +22,7 @@ export async function GET(req: NextRequest) {
 
   const scope: TickScope = req.nextUrl.searchParams.get('scope') === 'queues' ? 'queues' : 'all'
   const workers = await dueWorkers(createAdminClient() as any, { scope })
+  console.log(`[tick] scope=${scope} starting: ${workers.length ? workers.join(', ') : 'nothing due'}`)
   await Promise.all(workers.map(w => kickCron(w)))
   return NextResponse.json({ ok: true, scope, started: workers })
 }
