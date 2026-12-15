@@ -179,6 +179,8 @@ export async function runChecklistAssessment(params: {
         const res = await provider.createMessage({
           model,
           maxTokens: ASSESSMENT_MAX_TOKENS,
+          // Matching evidence to items: low effort keeps thinking from eating the answer.
+          effort: 'low',
           system,
           content: buildChecklistAssessmentContent({ dealName, stage: dealStage, checklist: batch, perDoc }),
         })

@@ -174,7 +174,11 @@ export async function runIngestDocs(params: {
         model,
         // Bumped from 8192 — large docs with many claims were truncating
         // mid-JSON, which then failed JSON.parse and dropped the whole doc.
-        maxTokens: 12288,
+        // Then to 20000: on current models adaptive thinking counts against
+        // this limit too, and at default effort it used the whole 12288.
+        maxTokens: INGEST_MAX_TOKENS,
+        // Extraction is reading, not reasoning: low effort keeps thinking short.
+        effort: EXTRACTION_EFFORT,
         system,
         content: buildIngestDocContent({ dealName, file, manifest, checklist }),
       })
@@ -381,7 +385,8 @@ export async function runIngestSynthesis(params: {
 
     const { text, usage } = await provider.createMessage({
       model,
-      maxTokens: 4096,
+      maxTokens: 8192,
+      effort: EXTRACTION_EFFORT,
       system,
       content: synthesisContent,
     })
@@ -563,6 +568,11 @@ async function loadDraft(
 // ---------------------------------------------------------------------------
 // Response parsing
 // ---------------------------------------------------------------------------
+
+/** Per-document answer limit. Thinking counts against it on models that think. */
+export const INGEST_MAX_TOKENS = 20000
+/** Effort for extraction calls; ignored by models without an effort setting. */
+export const EXTRACTION_EFFORT = 'low' as const
 
 export const TRUNCATED_ISSUE =
   'The AI answer for this document was cut off at its length limit; findings after the cut are missing.'

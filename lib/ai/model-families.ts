@@ -79,6 +79,7 @@ export function supportsEffort(provider: string, modelId: string): boolean {
     if (family === 'fable' || family === 'mythos') return true
     if (family === 'opus') return compareVersions(version, [4, 5]) >= 0
     if (family === 'sonnet') return compareVersions(version, [4, 6]) >= 0
+    if (family === 'haiku') return compareVersions(version, [5, 5]) >= 0
     return false
   }
   if (provider === 'openai') {
