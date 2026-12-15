@@ -2,6 +2,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { createFundAIProvider, createFundAIProviderWithOverride } from '@/lib/ai'
 import { recommendedModel } from '@/lib/ai/recommended'
 import { availableModelIds } from '@/lib/ai/available-models'
+import { withSelfFixingLimit } from '@/lib/ai/self-fixing-limit'
 import type { AIProvider } from '@/lib/ai/types'
 import type { AgentStage } from './cost'
 import { ASSISTANT_RUNNER, assistantProvider } from './assistant-runner'
@@ -86,6 +87,8 @@ export async function getStageProvider(admin: Admin, fundId: string, stage: Agen
 
   return {
     ...resolved,
+    // Limits size to the input and a cut-off answer is retried with a bigger one.
+    provider: withSelfFixingLimit(resolved.provider, { providerType: resolved.providerType }),
     webSearchAvailable: stage === 'research' && webSearchOptIn && resolved.providerType === 'anthropic',
     webSearchOptIn,
   }
