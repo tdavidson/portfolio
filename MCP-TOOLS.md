@@ -371,7 +371,7 @@ Bank, journal, chart of accounts, periods, statements and the schedule of invest
 | `set_gp_link` | Yes | Waits for approval | Make a GP or associate entity the GP of this vehicle, or set or change the partner it appears as (remove_gp_link removes one). |
 | `tax_package_zip` |  |  | A download link to the year's tax package as a ZIP, the same bundle the app produces for the preparer: workpapers with the prior year beside it, the statements PDF, the general ledger, the journal,... |
 | `unpost_bank_transaction` | Yes | Waits for approval | Unpost a posted bank row (the bank page's Unpost): its entry goes back to draft and the row to drafted, so it can be re-pointed (set_bank_transaction_account) and posted again. |
-| `unpost_entry` | Yes | Admin approves; only offered when the deployment turns deletes on | Unpost a posted journal entry back to draft, so it can be edited and posted again. |
+| `unpost_entry` | Yes | Waits for approval | Unpost a posted journal entry back to draft, so it can be edited and posted again. |
 | `update_account` | Yes | Waits for approval | Rename an account on this vehicle's chart, hide it (isActive: false) or show it again, or set the reporting category its postings file under. |
 | `update_fee_periods` | Yes | Waits for approval | Change the vehicle's management fee periods, as the fee schedule in the app does. |
 | `update_receipt` | Yes | Waits for approval | Record what a receipt says (vendor, date, total, currency, description), e.g. |

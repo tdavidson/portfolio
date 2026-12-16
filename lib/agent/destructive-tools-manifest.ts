@@ -8,6 +8,10 @@ import type { AgentToolMeta } from '@/lib/accounting/agent-tools-manifest'
 // approval, whatever the credential (lib/agent/destructive.ts). The staged preview says what the
 // change would remove (lib/agent/destructive-tools.ts, DESTRUCTIVE_PREVIEWS).
 //
+// unpost_entry lives here beside void and reverse but is not destructive: like the journal's Unpost
+// it is open to an admin or the person who made the entry (lib/accounting/entry-author.ts), and the
+// entry goes back to draft rather than off the books.
+//
 // Reopening a closed period is NOT here: it is an ordinary admin-only ledger tool
 // (lib/accounting/agent-tools-manifest.ts), always offered and staged for an admin from chat. Its
 // staged preview still lives in DESTRUCTIVE_PREVIEWS (lib/agent/destructive-tools.ts).
@@ -31,9 +35,8 @@ export const DESTRUCTIVE_LEDGER_TOOL_MANIFEST: AgentToolMeta[] = [
       'Unpost a posted journal entry back to draft, so it can be edited and posted again. A reason is required. Refused in a closed ' +
       'period (reopen it first) and for either half of a live investment reversal pair. If the entry recorded investment ' +
       'transactions, those transactions are deleted (and re-created only when the draft is posted again); that part cannot be undone. ' +
-      'Find the entry id with list_journal.' + STAGED,
+      'Only an admin or the person who made the entry (created or posted it) may unpost it, as on the web. Find the entry id with list_journal.',
     scope: 'write',
-    destructive: true,
     inputSchema: {
       type: 'object',
       required: ['entry_id', 'reason'],

@@ -853,7 +853,7 @@ export const AGENT_TOOL_MANIFEST: AgentToolMeta[] = [
   },
   {
     name: 'unpost_bank_transaction',
-    description: "Unpost a posted bank row (the bank page's Unpost): its entry goes back to draft and the row to drafted, so it can be re-pointed (set_bank_transaction_account) and posted again. Needs a reason, recorded on the audit trail. Refused inside a closed period (reopen it first) and for an investment's entry.",
+    description: "Unpost a posted bank row (the bank page's Unpost): its entry goes back to draft and the row to drafted, so it can be re-pointed (set_bank_transaction_account) and posted again. Needs a reason, recorded on the audit trail. Refused inside a closed period (reopen it first) and for an investment's entry. Only an admin or the person who made the entry, as with unposting a journal entry.",
     scope: 'write',
     inputSchema: {
       type: 'object',

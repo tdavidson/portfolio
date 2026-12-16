@@ -222,7 +222,7 @@ export async function POST(req: NextRequest) {
   // refuses an entry in a closed period and leaves an investment's entry as it is; unposting, and
   // ignoring a posted row (which voids its entry), need a reason for the audit trail.
   const result = action === 'unpost'
-    ? await unpostBankTransaction(admin, gate.fundId, group, user.id, id, reason)
+    ? await unpostBankTransaction(admin, gate.fundId, group, user.id, id, reason, gate.role)
     : action === 'restore'
       ? await restoreBankTransaction(admin, gate.fundId, group, id)
       : await ignoreBankTransaction(admin, gate.fundId, group, user.id, id, { reason })

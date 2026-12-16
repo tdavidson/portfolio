@@ -739,8 +739,8 @@ const HANDLERS: Record<string, AgentToolHandler> = {
     return result
   },
 
-  unpost_bank_transaction: async ({ admin, fundId, portfolioGroup, userId }, input) => {
-    const result = await unpostBankTransaction(admin, fundId, portfolioGroup, userId ?? null, String(input?.bankTransactionId ?? ''), auditReason(input?.reason))
+  unpost_bank_transaction: async ({ admin, fundId, portfolioGroup, userId, access }, input) => {
+    const result = await unpostBankTransaction(admin, fundId, portfolioGroup, userId ?? null, String(input?.bankTransactionId ?? ''), auditReason(input?.reason), access.role)
     if ('error' in result) throw new Error(result.error)
     return result
   },

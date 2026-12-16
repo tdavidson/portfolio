@@ -3,7 +3,7 @@
 ## Unreleased
 
 ### MCP: posted bank rows, entity call settings, an email's reviews, statement workpapers
-- **`unpost_bank_transaction`.** Take a posted bank row back to unposted, with a reason, as the Bank page does (an investment row is refused there too). `ignore_bank_transaction` takes a reason, and with one it also ignores a posted row. The Bank route and both tools now share `lib/accounting/bank-actions.ts`.
+- **`unpost_bank_transaction`.** Take a posted bank row back to unposted, with a reason, as the Bank page does (an investment row is refused there too). Unposting, on the Bank page or the journal, is now for an admin or the person who made the entry (created or posted it), checked by `lib/accounting/entry-author.ts` in both handlers; reversing stays admin-only. `ignore_bank_transaction` takes a reason, and with one it also ignores a posted row. The Bank route and both tools now share `lib/accounting/bank-actions.ts`.
 - **`entity_call_settings`, `set_entity_call_settings`.** Read and set an entity's wire instructions and call-notice period, through `lib/accounting/vehicle-call-settings.ts`, which the entity settings route now uses. Changing the notice period is admin-only, as on the web; the wire instructions are not.
 - **`resolve_email_reviews`.** Approve or dismiss every pending review for one inbound email, as the email page's bulk buttons do (`lib/review/email-bulk.ts`, shared with that route). `review_queue` takes `email_id` to list one email's reviews.
 - **`financial_statements_workbook`.** The statement workpaper .xlsx as an hour-long download link, like `financial_statements_pdf`. The workbook is built once in `lib/reports/statement-workbook-document.ts` for both the link and the Statements export.

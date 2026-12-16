@@ -14,6 +14,7 @@
 // voiding a posted entry are admin-only (lib/access/admin-only.ts: the middleware by action for the
 // route, ADMIN_ONLY_TOOLS for the tools; voiding a posted entry is checked here, from the row).
 
+import { mayUnpostEntry, UNPOST_OTHERS_REFUSAL } from './entry-author'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { adminOnlyDenial, HANDLER_CHECKED } from '@/lib/access/admin-only'
 import { auditReason, recordAudit } from '@/lib/audit/events'
@@ -82,6 +83,10 @@ export async function changeEntryState(
   if (action === 'void' && status === 'posted') {
     const denial = adminOnlyDenial(who.role, HANDLER_CHECKED.voidPostedEntry)
     if (denial) return reply({ error: denial }, 403)
+  }
+  // Unposting is for an admin or the person who made the entry (lib/accounting/entry-author.ts).
+  if (action === 'unpost' && status === 'posted' && !(await mayUnpostEntry(admin, who, id))) {
+    return reply({ error: UNPOST_OTHERS_REFUSAL }, 403)
   }
   // Undoing what was posted needs a reason, recorded with who did it (accounting_audit_events).
   // Discarding a draft does not: nothing it held was ever on the books.

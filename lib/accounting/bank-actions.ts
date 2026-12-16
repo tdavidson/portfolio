@@ -4,6 +4,7 @@
 // agent's set_bank_transaction_account / post_bank_transaction tools, so both go through one path
 // with the same guards.
 
+import { mayUnpostEntry, UNPOST_OTHERS_REFUSAL } from './entry-author'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { recordAudit } from '@/lib/audit/events'
 import { vehicleIdByName } from './vehicle-id'
@@ -270,6 +271,7 @@ export async function ignoreBankTransaction(
  */
 export async function unpostBankTransaction(
   admin: SupabaseClient, fundId: string, group: string, userId: string | null, id: string, reason: string | null,
+  role: string | null | undefined,
 ): Promise<{ ok: true; status: 'drafted' } | BankActionError> {
   const loaded = await loadActionableTxn(admin, fundId, group, id)
   if ('error' in loaded) return loaded
@@ -281,6 +283,8 @@ export async function unpostBankTransaction(
   }
   if (txn.status !== 'reconciled') return { error: 'Only a posted transaction can be unposted', status: 400 }
   if (entryId && !reason) return { error: 'A reason is required to unpost a posted entry.', status: 400 }
+  // An admin or the person who made the entry, as the journal's unpost (lib/accounting/entry-author.ts).
+  if (entryId && !(await mayUnpostEntry(admin, { fundId, userId, role }, entryId))) return { error: UNPOST_OTHERS_REFUSAL, status: 403 }
   if (entryId) {
     const { data: entry } = await admin.from('journal_entries' as any).select('entry_date').eq('book', ACTUAL_BOOK).eq('id', entryId).eq('fund_id', fundId).maybeSingle()
     const date = (entry as any)?.entry_date

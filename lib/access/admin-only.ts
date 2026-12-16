@@ -53,7 +53,9 @@ export const ADMIN_ONLY_ROUTES: AdminOnlyRule[] = [
   { route: 'api/vehicles', method: 'PATCH', when: body => !!body?.mergeIntoId, label: 'merge entities' },
 
   // ── Undo the books ─────────────────────────────────────────────────────────
-  { route: 'api/accounting/journal', method: 'PATCH', when: action('unpost', 'reverse'), label: 'unpost or reverse a posted entry' },
+  // Unposting (journal or Bank page) is for an admin or the person who made the entry, which only the
+  // row can say: lib/accounting/entry-author.ts, called by both handlers.
+  { route: 'api/accounting/journal', method: 'PATCH', when: action('reverse'), label: 'reverse a posted entry' },
   { route: 'api/accounting/periods', method: 'POST', when: action('reopen'), label: 'reopen a closed period' },
 
   // ── Move money ─────────────────────────────────────────────────────────────
@@ -161,8 +163,7 @@ export const ADMIN_ONLY_TOOLS: Record<string, { label: string; when?: (input: an
   remove_member: { label: 'remove a team member' },
   merge_vehicles: { label: 'merge entities' },
   merge_companies: { label: 'merge holdings' },
-  unpost_entry: { label: 'unpost or reverse a posted entry' },
-  reverse_entry: { label: 'unpost or reverse a posted entry' },
+  reverse_entry: { label: 'reverse a posted entry' },
   void_entry: { label: HANDLER_CHECKED.voidPostedEntry },
   // Not a destructive tool (always offered), but admin-only like the Periods page's Reopen.
   reopen_period: { label: 'reopen a closed period' },
