@@ -24,6 +24,7 @@ import { PERFORMANCE_GROUPINGS, type PerformanceGrouping } from '@/lib/accountin
 import {
   DocumentBuildError, financialStatementsDocument, fundPerformanceDocument, k1Document, taxPackageDocument, type FundDocument,
 } from '@/lib/reports/documents'
+import { statementWorkbookDocument } from '@/lib/reports/statement-workbook-document'
 import { carryRecipientIds, seesIndividualCarry } from '@/lib/access/carry-visibility'
 import { listVehicles } from '@/lib/accounting/load'
 import { rateLimit } from '@/lib/rate-limit'
@@ -228,6 +229,15 @@ async function fundDocument(admin: ReturnType<typeof createAdminClient>, claims:
         const sp = new URLSearchParams()
         for (const k of ['start', 'end', 'compare', 'basis'] as const) if (a[k]) sp.set(k, a[k] as string)
         doc = await financialStatementsDocument(admin, fundId, group, sp)
+        break
+      }
+      // /api/accounting/statements/export — accounting. The same query as financial_statements.
+      case 'statement_workbook': {
+        if (!hasAccess(access, 'accounting', 'read')) return notFound()
+        const group = await resolveVehicle(admin, fundId, a.vehicle ?? undefined, { access })
+        const sp = new URLSearchParams()
+        for (const k of ['start', 'end', 'compare', 'basis'] as const) if (a[k]) sp.set(k, a[k] as string)
+        doc = await statementWorkbookDocument(admin, fundId, group, sp)
         break
       }
       // /api/accounting/tax-package — accounting; the K-1 workbook only for a caller who may read K-1s.

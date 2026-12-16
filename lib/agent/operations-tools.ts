@@ -15,6 +15,16 @@ import { loadLpScope, lpVisible, visibleLpItems } from '@/lib/access/lp-scope'
 import { vehicleIdByName } from '@/lib/accounting/vehicle-id'
 import { approveCloses } from '@/lib/accounting/close-approval'
 import { loadCloseStatus } from '@/lib/accounting/close-status'
+import { vehicleStatus } from '@/lib/accounting/status'
+import { adminReviewIssue, entityIssueLink } from '@/lib/accounting/status-admin-review'
+import { loadFirmDrafts } from '@/lib/accounting/drafts-firm'
+import { loadVehicleCallSettings, saveVehicleCallSettings } from '@/lib/accounting/vehicle-call-settings'
+import { unwrap } from '@/lib/service-outcome'
+import { loadFirmOverview } from '@/lib/accounting/firm-load'
+import { loadFirmBank } from '@/lib/accounting/bank-firm'
+import { listFirmEntities } from '@/lib/accounting/firm-entities'
+import { loadFamilyIntercompany } from '@/lib/accounting/intercompany-firm'
+import { loadVehicleGroups } from '@/lib/vehicle-groups-server'
 import { loadReconciliationStatus } from '@/lib/statement-review/status'
 import { complianceCalendar, loadComplianceData } from '@/lib/compliance/calendar'
 import { loadQuarterRequestStatus } from '@/lib/requests/quarter-status'
@@ -39,6 +49,10 @@ function isoArg(input: any, key: string): string | undefined {
   if (!d || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== s) throw new Error(`${key} must be a real date (YYYY-MM-DD)`)
   return s
 }
+
+/** The optional entity-name filter of the firm-wide tools, lowercased; null when none was given. */
+const entityFilter = (input: any): string | null =>
+  typeof input?.vehicle === 'string' && input.vehicle.trim() ? input.vehicle.trim().toLowerCase() : null
 
 const todayIso = () => new Date().toISOString().slice(0, 10)
 
@@ -181,6 +195,113 @@ export const OPERATIONS_HANDLERS: Record<string, AgentToolHandler> = {
       } : {}),
       note: 'A chain shows rows changed, removed or reordered anywhere before its head. Rows cut off the end only show against a pinned head, such as the one in a close bundle manifest.',
     }
+  },
+
+  // The Capital calls page's wire instructions and notice period (/api/accounting/vehicle-settings).
+  entity_call_settings: async ctx => ({ vehicle: ctx.portfolioGroup, ...(await loadVehicleCallSettings(ctx.admin, ctx.fundId, ctx.portfolioGroup)) }),
+
+  set_entity_call_settings: async (ctx, input) => {
+    unwrap(await saveVehicleCallSettings(ctx.admin, ctx.fundId, ctx.portfolioGroup, {
+      wireInstructions: input?.wire_instructions, callNoticeDays: input?.call_notice_days, callNoticeBasis: input?.call_notice_basis,
+    }))
+    return { vehicle: ctx.portfolioGroup, ...(await loadVehicleCallSettings(ctx.admin, ctx.fundId, ctx.portfolioGroup)) }
+  },
+
+  // The entity's status page (/api/accounting/status): the same issues, each with an absolute link
+  // to the page that fixes it on this entity.
+  entity_status: async ctx => {
+    const status = await vehicleStatus(ctx.admin, ctx.fundId, ctx.portfolioGroup)
+    const issue = await adminReviewIssue(ctx.admin, ctx.access, ctx.fundId, ctx.portfolioGroup).catch(() => null)
+    const issues = issue ? [...status.issues, issue] : status.issues
+    const vehicleId = await vehicleIdByName(ctx.admin, ctx.fundId, ctx.portfolioGroup)
+    const origin = ctx.origin ?? siteOrigin()
+    return {
+      ...status,
+      issues: issues.map(i => ({ level: i.level, title: i.title, detail: i.detail, action: i.action ?? null, link: entityIssueLink(i.href, vehicleId, origin) })),
+      counts: {
+        blocker: issues.filter(i => i.level === 'blocker').length,
+        warning: issues.filter(i => i.level === 'warning').length,
+        info: issues.filter(i => i.level === 'info').length,
+      },
+    }
+  },
+
+  // The journal's firm-wide drafts landing (/api/accounting/firm/drafts), under the same two rules:
+  // management companies only with that grant, and only the entities the caller may see.
+  firm_drafts: async (ctx, input) => {
+    const result = await loadFirmDrafts(ctx.admin, ctx.fundId, {
+      includeManco: hasAccess(ctx.access, 'management_company', 'read'),
+      visible: id => canSeeVehicle(ctx.access, id),
+    })
+    const wanted = entityFilter(input)
+    const entities = wanted ? result.entities.filter(e => e.name.toLowerCase() === wanted) : result.entities
+    if (wanted && entities.length === 0) throw new Error(`No entity named "${input.vehicle}" that you can see. Use list_vehicles to see them.`)
+    const names = new Map(entities.map(e => [e.id, e.name]))
+    const drafts = result.drafts.filter(d => names.has(d.vehicleId))
+    return {
+      totalDrafts: entities.reduce((n, e) => n + e.drafts, 0),
+      entities: entities.filter(e => e.drafts > 0).map(e => ({ entity: e.name, kind: e.kind, drafts: e.drafts })),
+      drafts: drafts.map(({ vehicleId, ...d }) => ({ entity: names.get(vehicleId), ...d })),
+      truncated: result.truncated,
+      mancoOmitted: result.mancoOmitted,
+    }
+  },
+
+  // The firm landing (/api/accounting/firm), under its two rules: management companies only with
+  // that grant, and only the entities the caller may see.
+  firm_overview: async (ctx, input) => {
+    const result = await loadFirmOverview(ctx.admin, ctx.fundId, {
+      includeManco: hasAccess(ctx.access, 'management_company', 'read'),
+      includeBacklog: input?.backlog === true,
+      visible: id => canSeeVehicle(ctx.access, id),
+    })
+    const wanted = entityFilter(input)
+    const vehicles = wanted ? result.vehicles.filter(v => v.name.toLowerCase() === wanted) : result.vehicles
+    if (wanted && vehicles.length === 0) throw new Error(`No entity named "${input.vehicle}" that you can see. Use list_vehicles to see them.`)
+    return { vehicles, mancoOmitted: result.mancoOmitted }
+  },
+
+  // The firm-wide bank landing (/api/accounting/bank/firm), under the same two rules.
+  firm_bank: async (ctx, input) => {
+    const result = await loadFirmBank(ctx.admin, ctx.fundId, {
+      includeManco: hasAccess(ctx.access, 'management_company', 'read'),
+      visible: id => canSeeVehicle(ctx.access, id),
+    })
+    const wanted = entityFilter(input)
+    const entities = wanted ? result.entities.filter(e => e.name.toLowerCase() === wanted) : result.entities
+    if (wanted && entities.length === 0) throw new Error(`No entity named "${input.vehicle}" that you can see. Use list_vehicles to see them.`)
+    const names = new Map(entities.map(e => [e.id, e.name]))
+    return {
+      entities: entities.map(({ id: _id, ...e }) => e),
+      rows: result.rows.filter(r => names.has(r.vehicleId)).map(({ vehicleId, ...r }) => ({ entity: names.get(vehicleId), ...r })),
+      truncated: result.truncated,
+      mancoOmitted: result.mancoOmitted,
+    }
+  },
+
+  // An entity group and its intercompany balances (/api/accounting/firm/family). The groups are
+  // already cut to what the caller may see; so are the members.
+  entity_family: async (ctx, input) => {
+    const payload = await loadVehicleGroups(ctx.admin, ctx.fundId, ctx.access)
+    const entities = await listFirmEntities(ctx.admin, ctx.fundId, {
+      includeManco: hasAccess(ctx.access, 'management_company', 'read'),
+      visible: id => canSeeVehicle(ctx.access, id),
+    })
+    const membersOf = (groupId: string) => {
+      const ids = new Set(payload.assignments.filter(a => a.groupId === groupId).map(a => a.vehicleId))
+      return entities.filter(e => ids.has(e.id))
+    }
+    const ref = typeof input?.group === 'string' ? input.group.trim() : ''
+    if (!ref) {
+      return {
+        groups: payload.groups.map(g => ({ id: g.id, name: g.name, members: membersOf(g.id).map(m => m.name) })),
+        next: payload.groups.length ? 'Call again with group to see its intercompany balances.' : 'No entity groups are set up.',
+      }
+    }
+    const group = payload.groups.find(g => g.id === ref) ?? payload.groups.find(g => g.name.toLowerCase() === ref.toLowerCase())
+    if (!group) throw new Error(`No entity group "${ref}" that you can see. Call entity_family without group to list them.`)
+    const members = membersOf(group.id)
+    return { group: { id: group.id, name: group.name }, members, intercompany: await loadFamilyIntercompany(ctx.admin, ctx.fundId, members) }
   },
 
   close_status: async (ctx, input) => {

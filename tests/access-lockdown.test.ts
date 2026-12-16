@@ -74,11 +74,19 @@ beforeEach(() => {
 })
 
 describe('admin-only operations, at the API boundary', () => {
-  it('refuses a member with Fund accounting write who tries to unpost an entry', async () => {
+  it('refuses a member with Fund accounting write who tries to reverse an entry', async () => {
+    grants = { accounting: 'write' }
+    const res = await proxy(req('/api/accounting/journal', 'PATCH', { action: 'reverse', id: 'e1' }))
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ error: 'Only an admin can reverse a posted entry.' })
+  })
+
+  // Unposting is for an admin or the person who made the entry, which only the row can say: the
+  // boundary lets it through and the handler decides (lib/accounting/entry-author.ts).
+  it('leaves unposting to the handler', async () => {
     grants = { accounting: 'write' }
     const res = await proxy(req('/api/accounting/journal', 'PATCH', { action: 'unpost', id: 'e1' }))
-    expect(res.status).toBe(403)
-    expect(await res.json()).toEqual({ error: 'Only an admin can unpost or reverse a posted entry.' })
+    expect(res?.status).not.toBe(403)
   })
 
   it('lets the same member edit a draft through the same route', async () => {

@@ -86,6 +86,27 @@ export const REPORT_TOOL_MANIFEST: AgentToolMeta[] = [
     },
   },
   {
+    name: 'financial_statements_workbook',
+    description:
+      'A download link to the statement workpapers as an Excel workbook, the same .xlsx the Statements page exports: ' +
+      'the same package as financial_statements_pdf, one tab per statement and schedule. Same period, compare and ' +
+      'basis options. ' + LINK_NOTE,
+    scope: 'read',
+    domain: 'portfolio',
+    accessDomain: 'accounting',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        vehicle: VEHICLE,
+        period: { type: 'string', enum: ['this_quarter', 'last_quarter', 'ytd', 'prior_year', 'itd'], description: 'The period. Default ytd. Or pass start and end.' },
+        start: { type: 'string', description: 'Custom period start (YYYY-MM-DD).' },
+        end: { type: 'string', description: 'Custom period end (YYYY-MM-DD).' },
+        compare: { type: 'integer', minimum: 0, maximum: 4, description: 'Prior periods to show beside it as columns. Default 0.' },
+        basis: { type: 'string', enum: ['book', 'tax'], description: 'Book (default) or tax basis.' },
+      },
+    },
+  },
+  {
     name: 'forecast_workbook',
     description:
       'A download link to a forecast as the same Excel model the Forecast page downloads: the income statement, ' +

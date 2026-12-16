@@ -26,6 +26,11 @@ import { writeMetricValue } from '@/lib/pending-actions/metric-value'
 import { parseMetricPeriod } from '@/lib/metrics/period'
 import { createCompany } from '@/lib/companies/create'
 import { createCompanyNote } from '@/lib/notes/create'
+import { listCompanyNotes } from '@/lib/notes/list'
+import { resolveEmailReviews } from '@/lib/review/email-bulk'
+import { deleteCompanyNote, editCompanyNote } from '@/lib/notes/edit'
+import { clearCompanySummaries, loadCompanySummaries } from '@/lib/companies/summary-store'
+import { createMetric, deleteMetric, metricSlug, updateMetric, type MetricFields } from '@/lib/metrics/definitions'
 import { EDITABLE_TXN_FIELDS, deleteInvestmentTransaction, updateInvestmentTransaction } from '@/lib/portfolio/transaction-edit'
 import { normalizeSecurityType, SECURITY_TYPES } from '@/lib/accounting/soi'
 import { unwrap } from '@/lib/service-outcome'
@@ -124,7 +129,10 @@ export const PORTFOLIO_HANDLERS: Record<string, AgentToolHandler> = {
   // The review queue the update pipeline fills: read and cleared by the Review page's own rules
   // (lib/review/resolve.ts), so what submit_company_update sends for review can be finished in chat.
   review_queue: async ({ admin, access }: AgentToolContext, input: any) =>
-    loadReviewQueue(admin, access, { limit: Number(input?.limit) || undefined }),
+    loadReviewQueue(admin, access, { limit: Number(input?.limit) || undefined, emailId: typeof input?.email_id === 'string' && input.email_id ? input.email_id : undefined }),
+
+  resolve_email_reviews: async ({ admin, fundId, access }: AgentToolContext, input: any) =>
+    unwrap(await resolveEmailReviews(admin, { fundId, access }, String(input?.email_id ?? ''), String(input?.action ?? ''))),
 
   resolve_review: async ({ admin, fundId, userId, access }: AgentToolContext, input: any) => {
     if (!userId) throw new Error('Resolving a review needs a signed-in member.')
@@ -386,7 +394,7 @@ export const PORTFOLIO_HANDLERS: Record<string, AgentToolHandler> = {
   company_metrics: async ({ admin, fundId, access }: AgentToolContext, input: any) => {
     const c = await resolveCompany(admin, fundId, input?.company, access)
     const { data: metrics } = await (admin as any)
-      .from('metrics').select('id, name, unit').eq('company_id', c.id)
+      .from('metrics').select('id, name, slug, unit, value_type, reporting_cadence, is_active, display_order').eq('company_id', c.id).order('display_order')
     const ids = ((metrics as any[]) ?? []).map(m => m.id)
     if (ids.length === 0) return { company: c.name, metrics: [] }
 
@@ -399,8 +407,13 @@ export const PORTFOLIO_HANDLERS: Record<string, AgentToolHandler> = {
     return {
       company: c.name,
       metrics: ((metrics as any[]) ?? []).map(m => ({
+        id: m.id,
         name: m.name,
+        slug: m.slug ?? null,
         unit: m.unit ?? null,
+        valueType: m.value_type,
+        cadence: m.reporting_cadence,
+        active: m.is_active !== false,
         values: ((values as any[]) ?? [])
           .filter(v => v.metric_id === m.id)
           .map(v => ({ period: v.period_label, value: v.value_number ?? v.value_text })),
@@ -504,6 +517,105 @@ export const PORTFOLIO_HANDLERS: Record<string, AgentToolHandler> = {
     return { id: c.id, name: c.name, vehicles: c.portfolio_group ?? [] }
   },
 
+  // The company page's notes (GET /api/companies/[id]/notes), through the same scoped listing.
+  company_notes: async ({ admin, fundId, userId, access }: AgentToolContext, input: any) => {
+    if (!userId) throw new Error('Notes are read as a person: this credential has none behind it.')
+    const company = await resolveCompany(admin, fundId, String(input?.company ?? ''), access)
+    const listed = await listCompanyNotes(admin, { fundId, companyId: company.id, userId, scope: await entityScopeFor(admin, access) })
+    if ('error' in listed) throw new Error('Could not read the notes.')
+    const limit = Number.isInteger(input?.limit) && input.limit > 0 ? input.limit : null
+    const notes = limit ? listed.notes.slice(-limit) : listed.notes
+    const vehicleIds = [...new Set(notes.map(n => n.vehicleId).filter((v): v is string => !!v))]
+    const { data: vehicles } = vehicleIds.length
+      ? await (admin as any).from('fund_vehicles').select('id, name').eq('fund_id', fundId).in('id', vehicleIds)
+      : { data: [] }
+    const vehicleName = new Map(((vehicles as any[]) ?? []).map(v => [v.id, v.name]))
+    return {
+      company: company.name,
+      total: listed.notes.length,
+      notes: notes.map(n => ({
+        id: n.id, content: n.content, author: n.userName ?? n.userEmail, authorEmail: n.userEmail,
+        createdAt: n.createdAt, edited: n.edited, entity: n.vehicleId ? vehicleName.get(n.vehicleId) ?? null : null,
+        mentionedHere: n.companyId !== company.id, read: n.isRead,
+      })),
+    }
+  },
+
+  // Edit and delete a note (lib/notes/edit.ts), the same rules as the company page: only the author
+  // edits; the author or an admin deletes; another entity's note is not found.
+  edit_company_note: async ({ admin, fundId, userId, access }: AgentToolContext, input: any) => {
+    if (!userId) throw new Error('Editing a note needs a person behind the credential.')
+    const company = await resolveCompany(admin, fundId, String(input?.company ?? ''), access)
+    const note = unwrap(await editCompanyNote(admin, {
+      noteId: String(input?.note_id ?? ''), companyId: company.id, userId, content: input?.content, scope: await entityScopeFor(admin, access),
+    }))
+    return { company: company.name, note: { id: note.id, content: note.content, edited: note.edited } }
+  },
+
+  delete_company_note: async ({ admin, fundId, userId, access }: AgentToolContext, input: any) => {
+    if (!userId) throw new Error('Deleting a note needs a person behind the credential.')
+    const company = await resolveCompany(admin, fundId, String(input?.company ?? ''), access)
+    unwrap(await deleteCompanyNote(admin, {
+      noteId: String(input?.note_id ?? ''), companyId: company.id, userId, isAdmin: access.role === 'admin', scope: await entityScopeFor(admin, access),
+    }))
+    return { company: company.name, deleted: String(input?.note_id) }
+  },
+
+  // The company page's stored AI summary (lib/companies/summary-store.ts).
+  company_summary: async ({ admin, fundId, access }: AgentToolContext, input: any) => {
+    const company = await resolveCompany(admin, fundId, String(input?.company ?? ''), access)
+    const stored = await loadCompanySummaries(admin, company.id)
+    return {
+      company: company.name,
+      summary: stored.summary,
+      period: stored.period_label ?? null,
+      generatedAt: stored.generated_at,
+      ...(input?.history === true
+        ? { history: stored.history.slice(1).map(h => ({ summary: h.summary_text, period: h.period_label, generatedAt: h.created_at })) }
+        : { earlier: Math.max(0, stored.history.length - 1) }),
+    }
+  },
+
+  clear_company_summary: async ({ admin, fundId, access }: AgentToolContext, input: any) => {
+    const company = await resolveCompany(admin, fundId, String(input?.company ?? ''), access)
+    const { error, cleared } = await clearCompanySummaries(admin, company.id)
+    if (error) throw new Error('Could not clear the summaries.')
+    return { company: company.name, cleared }
+  },
+
+  // Metric definitions (lib/metrics/definitions.ts), the same functions the company page's metric
+  // form and its delete call.
+  add_company_metric: async ({ admin, fundId, access }: AgentToolContext, input: any) => {
+    const company = await resolveCompany(admin, fundId, String(input?.company ?? ''), access)
+    const name = String(input?.name ?? '').trim()
+    const metric = unwrap(await createMetric(admin, fundId, company.id, {
+      ...metricFieldsFrom(input), name, slug: typeof input?.slug === 'string' && input.slug.trim() ? input.slug : metricSlug(name),
+    }))
+    return { company: company.name, metric }
+  },
+
+  update_company_metric: async ({ admin, fundId, access }: AgentToolContext, input: any) => {
+    const company = await resolveCompany(admin, fundId, String(input?.company ?? ''), access)
+    const found = await resolveMetric(admin, fundId, company.id, String(input?.metric ?? ''))
+    const fields = metricFieldsFrom(input)
+    if (input?.name !== undefined) fields.name = String(input.name)
+    if (input?.slug !== undefined) fields.slug = String(input.slug)
+    if (typeof input?.active === 'boolean') fields.is_active = input.active
+    const metric = unwrap(await updateMetric(admin, { id: found.id, company_id: company.id }, fields))
+    return { company: company.name, metric }
+  },
+
+  delete_company_metric: async ({ admin, fundId, access }: AgentToolContext, input: any) => {
+    const company = await resolveCompany(admin, fundId, String(input?.company ?? ''), access)
+    const found = await resolveMetric(admin, fundId, company.id, String(input?.metric ?? ''))
+    const result = await deleteMetric(admin, found.id, input?.delete_values === true)
+    if (!result.ok && result.status === 409) {
+      const n = Number(result.extra?.valueCount ?? 0)
+      throw new Error(`${found.name} has ${n} recorded value${n === 1 ? '' : 's'}. Send delete_values: true to delete them too, or use update_company_metric with active: false to keep the history.`)
+    }
+    return { company: company.name, deleted: found.name, ...unwrap(result) }
+  },
+
   add_company_note: async ({ admin, fundId, userId, access }: AgentToolContext, input: any) => {
     if (!userId) throw new Error('A note needs a person behind the credential.')
     const company = await resolveCompany(admin, fundId, String(input?.company ?? ''), access)
@@ -581,6 +693,16 @@ export const PORTFOLIO_HANDLERS: Record<string, AgentToolHandler> = {
 }
 
 /** A company's metric by id, name or slug. */
+/** The metric definition fields a tool call may set, in the shape lib/metrics/definitions.ts takes. */
+function metricFieldsFrom(input: any): MetricFields {
+  const f: MetricFields = {}
+  for (const k of ['description', 'unit', 'unit_position', 'value_type', 'reporting_cadence', 'currency'] as const) {
+    if (input?.[k] !== undefined) f[k] = input[k] === null ? null as any : String(input[k])
+  }
+  if (input?.display_order !== undefined) f.display_order = Number(input.display_order)
+  return f
+}
+
 async function resolveMetric(admin: SupabaseClient, fundId: string, companyId: string, ref: string): Promise<{ id: string; name: string; value_type: string }> {
   if (!ref.trim()) throw new Error('A metric name is required.')
   const { data } = await (admin as any).from('metrics').select('id, name, slug, value_type').eq('fund_id', fundId).eq('company_id', companyId)

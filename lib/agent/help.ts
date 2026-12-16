@@ -103,8 +103,23 @@ const AREA_TOOLS: Partial<Record<HelpTopic, string>> = {
   portfolio: 'portfolio_summary and query_portfolio (whose positions carry each holding\'s last mark date, source and age) answer ' +
     'what is held and its value; mark_status says which holdings have current marks and which are stale; valuation_support says what stands behind each mark at a period end (figures, round documents, flags) and valuation_support_pack hands it over as a PDF plus files; fund_register reads a fund ' +
     'holding\'s terms, notices and NAV statements with the mark each booked; list_company_documents and read_company_document find ' +
-    'and read a holding\'s files and update attachments. mailbox_status says whether the person\'s own mailbox is connected for ' +
-    'mailbox reading (off by default), and mailbox_check reads it now. Other read tools: search_tools finds them by keyword.',
+    'and read a holding\'s files and update attachments. company_metrics lists a company\'s KPIs; add_company_metric, ' +
+    'update_company_metric and delete_company_metric change which KPIs it tracks, and record_metric_value records a value. ' +
+    'company_notes reads the team\'s notes on a company; add_company_note adds one, edit_company_note and ' +
+    'delete_company_note change or remove one. company_summary reads its stored AI summary; clear_company_summary wipes it. mailbox_status says whether the person\'s own mailbox is connected for ' +
+    'mailbox reading (off by default), and mailbox_check reads it now. review_queue given an email\'s id lists that inbound email\'s reviews; ' +
+    'resolve_email_reviews approves or dismisses all of them at once. Other read tools: search_tools finds them by keyword.',
+  books: 'firm_overview shows every entity\'s books at a glance (closed through, drafts, open bank rows, tie-out); ' +
+    'firm_bank lists the open bank rows across them; entity_family gives an entity group\'s intercompany balances. ' +
+    'entity_status lists what needs attention on one entity, each issue with a link to the page that fixes it; firm_drafts ' +
+    'lists the drafts waiting to post across every entity the person can see (post them with post_drafts per entity); ' +
+    'close_status says where each entity stands for a quarter-end; preview_close shows what a close would allocate and what ' +
+    'blocks it; create_suggested_drafts with dryRun lists the entries the Close page suggests for the open months, and with ' +
+    'their ids makes them as drafts; period_entries reads back what a closed period allocated. financial_statements, query_ledger and list_bank_transactions read the books; ' +
+    'unpost_bank_transaction and ignore_bank_transaction (with a reason) handle a posted bank row; entity_call_settings and ' +
+    'set_entity_call_settings read and set an entity\'s wire instructions and call-notice period; financial_statements_workbook ' +
+    'hands over the statement workpapers as an .xlsx link. Other read ' +
+    'tools: search_tools finds them by keyword.',
 }
 
 /** One sentence: who is signed in, how, and whether they may change anything. */
@@ -240,11 +255,11 @@ export function buildHelp(input: HelpInput): HelpResult {
       lines.push('Files they can ask for, each as a download link that works for a short time and only for them:')
       lines.push(...bullet([
         'A custom view as a PDF or an Excel workbook.',
-        ...(areaKeys.has('books') ? ['Financial statements and fund performance as PDFs, and a forecast as a workbook.'] : []),
+        ...(areaKeys.has('books') ? ['Financial statements and fund performance as PDFs, the statement workpapers and a forecast as workbooks.'] : []),
         ...(areaKeys.has('lps') ? ['An investor\'s capital account statement or report card as a PDF, and report cards for many investors at once.'] : []),
         ...(areaKeys.has('diligence') ? ['A diligence memo as a document.'] : []),
       ]))
-      forAssistant = 'export_custom_view, financial_statements_pdf, fund_performance_pdf, forecast_workbook, lp_statement_pdf, lp_report_card_pdf, ' +
+      forAssistant = 'export_custom_view, financial_statements_pdf, financial_statements_workbook, fund_performance_pdf, forecast_workbook, lp_statement_pdf, lp_report_card_pdf, ' +
         'lp_report_cards_zip, diligence_memo_export. Use search_tools if one is not in your list. Links expire: call the tool again rather than re-sharing an old link.'
       break
     }

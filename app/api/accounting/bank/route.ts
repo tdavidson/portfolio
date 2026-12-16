@@ -1,4 +1,4 @@
-import { auditReason, recordAudit } from '@/lib/audit/events'
+import { auditReason } from '@/lib/audit/events'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -10,14 +10,12 @@ import { vehicleIdByName } from '@/lib/accounting/vehicle-id'
 import { accountIdByCode } from '@/lib/accounting/persist'
 import { RECEIVABLE_CODE, DISTRIBUTION_PAYABLE_CODE } from '@/lib/accounting/chart'
 import { loadEntityNames } from '@/lib/accounting/load'
-import { closedPeriodRanges, dateInAnyClosedPeriod } from '@/lib/accounting/periods'
 import { dbError } from '@/lib/api-error'
 import { ACTUAL_BOOK } from '@/lib/accounting/books'
-import { postExistingEntryWithAllocation, setGeneratedAllocationStatus } from '@/lib/accounting/continuous-allocation'
+import { postExistingEntryWithAllocation } from '@/lib/accounting/continuous-allocation'
 import { underReview, reviewKind } from '@/lib/accounting/bank-review'
 import { loadOwnedCashEntries, ownedCandidates } from '@/lib/accounting/investment-bank-match'
-import { entryCarriesInvestments, BANK_ROW_IS_AN_INVESTMENT } from '@/lib/accounting/ownership'
-import { bankEscrowPostings, guardBankEntries, postBankTransaction, restoreBankTransaction, setBankTransactionAccount } from '@/lib/accounting/bank-actions'
+import { bankEscrowPostings, guardBankEntries, ignoreBankTransaction, postBankTransaction, restoreBankTransaction, setBankTransactionAccount, unpostBankTransaction } from '@/lib/accounting/bank-actions'
 import { loadMayTouchInvestments, NEEDS_INVESTMENTS_WRITE } from '@/lib/accounting/investment-access'
 import { loadQuickBooksCashEntries, quickBooksCandidates, quickBooksAlreadyClaimed, readAll } from '@/lib/accounting/bank-quickbooks-match'
 
@@ -219,95 +217,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(result)
   }
 
-  const { data: txn } = await admin
-    .from('bank_transactions' as any)
-    .select('id, journal_entry_id, status, raw')
-    .eq('id', id)
-    .eq('fund_id', gate.fundId)
-    .eq('vehicle_id', vehicleId)
-    .maybeSingle()
-  if (!txn) return NextResponse.json({ error: 'Transaction not found' }, { status: 404 })
-  const entryId = (txn as any).journal_entry_id
-  if (entryId && underReview((txn as any).raw)) {
-    return NextResponse.json({ error: 'This bank row is linked to an existing journal entry. Manage that entry from the Journal.' }, { status: 400 })
-  }
-
-  // An entry investment transactions own (or half of a live reversal pair on investment accounts)
-  // is not this page's to unpost, void, restore or re-point: there, acting on the entry is
-  // deleting the transaction. Read once, only for the actions that would touch the entry.
-  // Fails closed — a read that cannot tell is a refusal, not "not owned".
-  let investment = false
-  if (entryId && ['unpost', 'ignore', 'restore'].includes(action)) {
-    try {
-      const { data: e, error: eErr } = await admin.from('journal_entries' as any).select('id, status, reversed_by, source_ref')
-        .eq('book', ACTUAL_BOOK).eq('fund_id', gate.fundId).eq('id', entryId).maybeSingle()
-      if (eErr) throw new Error(eErr.message)
-      investment = !!e && !!vehicleId && await entryCarriesInvestments(admin, gate.fundId, vehicleId, e as any)
-    } catch (e) {
-      console.error('[bank-entry-ownership]', e instanceof Error ? e.message : e)
-      return NextResponse.json({ error: 'Could not check whether this row is an investment payment, so nothing was changed. Try again.' }, { status: 500 })
-    }
-    if (investment && action !== 'ignore') return NextResponse.json({ error: BANK_ROW_IS_AN_INVESTMENT }, { status: 400 })
-  }
-
-  // Unpost: revert a posted transaction to draft so it can be edited, then
-  // re-posted. Refused if the entry falls in a closed period (reopen it first).
-  if (action === 'unpost') {
-    if ((txn as any).status !== 'reconciled') return NextResponse.json({ error: 'Only a posted transaction can be unposted' }, { status: 400 })
-    if (entryId && !reason) return NextResponse.json({ error: 'A reason is required to unpost a posted entry.' }, { status: 400 })
-    if (entryId) {
-      const { data: entry } = await admin.from('journal_entries' as any).select('entry_date').eq('book', ACTUAL_BOOK).eq('id', entryId).eq('fund_id', gate.fundId).maybeSingle()
-      const date = (entry as any)?.entry_date
-      if (date) {
-        const closed = await closedPeriodRanges(admin, gate.fundId, group)
-        if (dateInAnyClosedPeriod(closed, date)) return NextResponse.json({ error: 'That entry is in a closed period — reopen it to edit.' }, { status: 400 })
-      }
-      const linked = await setGeneratedAllocationStatus(admin, gate.fundId, entryId, 'draft')
-      if (linked.error) return NextResponse.json({ error: linked.error }, { status: 400 })
-      const { error } = await admin.from('journal_entries' as any).update({ status: 'draft', posted_at: null }).eq('id', entryId).eq('fund_id', gate.fundId)
-      if (error) return dbError(error, 'bank-unpost-entry')
-      await recordAudit(admin, { fundId: gate.fundId, vehicleId: await vehicleIdByName(admin, gate.fundId, group), actorId: user.id, action: 'entry.unpost', subjectType: 'journal_entry', subjectId: entryId, reason, details: { bankTransactionId: id, entryDate: date ?? null } })
-    }
-    await admin.from('bank_transactions' as any).update({ status: 'drafted' }).eq('id', id).eq('fund_id', gate.fundId)
-    return NextResponse.json({ ok: true, status: 'drafted' })
-  }
-
-  // Restore: bring an ignored transaction back to draft (un-void its entry) so it can be
-  // edited/posted again. lib/accounting/bank-actions.ts, shared with restore_bank_transaction.
-  if (action === 'restore') {
-    const result = await restoreBankTransaction(admin, gate.fundId, group, id)
-    if ('error' in result) return NextResponse.json({ error: result.error }, { status: result.status })
-    return NextResponse.json(result)
-  }
-
-  // Ignore. Voiding the entry is a real ledger change, so it gets the same guards as any
-  // other: an already-ignored transaction has nothing to do, and an entry sitting inside a
-  // closed period cannot be voided without reopening it — that used to silently change
-  // already-closed financials.
-  if ((txn as any).status === 'ignored') {
-    return NextResponse.json({ error: 'That transaction is already ignored.' }, { status: 400 })
-  }
-  // An investment's entry stays exactly as it is: the bank row only lets go of it. Voiding it here
-  // would leave the tracker carrying a position the books no longer do.
-  if (entryId && investment) {
-    const { error } = await admin.from('bank_transactions' as any).update({ status: 'ignored', journal_entry_id: null }).eq('id', id).eq('fund_id', gate.fundId)
-    if (error) return dbError(error, 'bank-ignore-unlink')
-    return NextResponse.json({ ok: true, status: 'ignored', note: 'The bank row was set aside. Its journal entry belongs to an investment transaction and was left as it is.' })
-  }
-  if (entryId) {
-    const problem = await guardEntry([entryId], ['draft', 'posted'])
-    if (problem) return NextResponse.json({ error: problem }, { status: 400 })
-    // Ignoring a POSTED transaction voids what was on the books, so it needs a reason; setting
-    // aside a draft does not.
-    const wasPosted = (txn as any).status === 'reconciled'
-    if (wasPosted && !reason) return NextResponse.json({ error: 'A reason is required to ignore a posted transaction — it voids the entry.' }, { status: 400 })
-
-    const linked = await setGeneratedAllocationStatus(admin, gate.fundId, entryId, 'void')
-    if (linked.error) return NextResponse.json({ error: linked.error }, { status: 400 })
-    const { error } = await admin.from('journal_entries' as any).update({ status: 'void', posted_at: null }).eq('id', entryId).eq('fund_id', gate.fundId)
-    if (error) return dbError(error, 'bank-ignore-entry')
-    await recordAudit(admin, { fundId: gate.fundId, vehicleId: await vehicleIdByName(admin, gate.fundId, group), actorId: user.id, action: 'entry.void', subjectType: 'journal_entry', subjectId: entryId, reason, details: { bankTransactionId: id, priorStatus: wasPosted ? 'posted' : 'draft' } })
-  }
-  await admin.from('bank_transactions' as any).update({ status: 'ignored' }).eq('id', id).eq('fund_id', gate.fundId)
-  return NextResponse.json({ ok: true, status: 'ignored' })
+  // Unpost, Restore and Ignore: lib/accounting/bank-actions.ts, shared with the agent's
+  // unpost_bank_transaction, restore_bank_transaction and ignore_bank_transaction tools. Each
+  // refuses an entry in a closed period and leaves an investment's entry as it is; unposting, and
+  // ignoring a posted row (which voids its entry), need a reason for the audit trail.
+  const result = action === 'unpost'
+    ? await unpostBankTransaction(admin, gate.fundId, group, user.id, id, reason, gate.role)
+    : action === 'restore'
+      ? await restoreBankTransaction(admin, gate.fundId, group, id)
+      : await ignoreBankTransaction(admin, gate.fundId, group, user.id, id, { reason })
+  if ('error' in result) return NextResponse.json({ error: result.error }, { status: result.status })
+  return NextResponse.json(result)
 }

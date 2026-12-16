@@ -35,7 +35,8 @@ import { importQbJournal, proposeQbAccounts, saveQbMappings } from './quickbooks
 import { journalSource } from './quickbooks/sources'
 import { addChartAccount } from './chart-add'
 import { addPartner, parseAddPartnerInput } from './add-partner'
-import { ignoreBankTransaction, postBankTransaction, restoreBankTransaction, setBankTransactionAccount } from './bank-actions'
+import { ignoreBankTransaction, postBankTransaction, restoreBankTransaction, setBankTransactionAccount, unpostBankTransaction } from './bank-actions'
+import { auditReason } from '@/lib/audit/events'
 import { mayTouchInvestments } from './investment-access'
 import { runCategorization } from './categorize-run'
 import { bookCapitalCallFromInflow, bookDistributionFromOutflow, capitalCallCandidates, linkInflowToEntry } from './bank-match'
@@ -49,7 +50,8 @@ import { auditTaxRun, missingAccountsMessage } from './tax-run-audit'
 import { unwrap } from '@/lib/service-outcome'
 import { exportLedgerTextPage, postLedgerText } from './text-ledger-run'
 import { listPeriods } from './periods'
-import { closeBudgetWithin, closeThrough, previewCloseThrough } from './close'
+import { closeBudgetWithin, closeThrough, loadCloseEntries, nextCloseStart, previewCloseThrough } from './close'
+import { createSuggestedDrafts, loadCloseEntrySuggestions } from './close-suggestions'
 import { reallocateVehicle } from './reallocate'
 import { cashTransferEntryIds, openingCashBefore, summarizeBankRec, type BankTxnState } from './bank'
 import { accountBalances } from './ledger'
@@ -208,6 +210,13 @@ function dateArg(input: any, key: string): string | undefined {
   if (v == null || v === '') return undefined
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(v))) throw new Error(`${key} must be an ISO date (YYYY-MM-DD)`)
   return String(v)
+}
+
+/** "1000 Cash" for each of the vehicle's account ids, so a listed entry reads without a chart lookup. */
+async function accountNames(admin: SupabaseClient, fundId: string, group: string): Promise<Map<string, string>> {
+  const vehicleId = await vehicleIdByName(admin, fundId, group)
+  const { data } = await admin.from('chart_of_accounts' as any).select('id, code, name').eq('fund_id', fundId).eq('vehicle_id', vehicleId)
+  return new Map(((data as any[]) ?? []).map(a => [a.id as string, [a.code, a.name].filter(Boolean).join(' ')]))
 }
 
 /** One page of a list tool: the rows, whether more remain, and — when they do — the cursor and a
@@ -420,6 +429,20 @@ const HANDLERS: Record<string, AgentToolHandler> = {
 
   list_periods: async ({ admin, fundId, portfolioGroup }) => listPeriods(admin, fundId, portfolioGroup),
 
+  // The Periods page's ?entriesFor=<periodId>: what a closed period allocated, from the ledger.
+  period_entries: async ({ admin, fundId, portfolioGroup }, input) => {
+    const periods = (await listPeriods(admin, fundId, portfolioGroup)) as any[]
+    const end = dateArg(input, 'periodEnd')
+    const period = input?.period_id
+      ? periods.find(p => p.id === String(input.period_id))
+      : end ? periods.find(p => p.period_end === end) : null
+    if (!input?.period_id && !end) throw new Error('Name the period: period_id (from list_periods) or periodEnd.')
+    if (!period) throw new Error(`No period ${input?.period_id ?? `ending ${end}`} on ${portfolioGroup}. list_periods shows them.`)
+    if (period.status !== 'closed') throw new Error(`${period.label ?? period.period_end} is not closed, so it has posted no allocation. preview_close shows what closing it would do.`)
+    const entries = await loadCloseEntries(admin, fundId, portfolioGroup, period.id)
+    return { vehicle: portfolioGroup, period: { id: period.id, label: period.label, start: period.period_start, end: period.period_end }, entries }
+  },
+
   // The Allocation terms page's fee schedule card, and the periods it charges with what is booked.
   fee_schedule: async ({ admin, fundId, portfolioGroup }) => {
     const out = await feeSchedulePeriods(admin, fundId, portfolioGroup)
@@ -494,6 +517,36 @@ const HANDLERS: Record<string, AgentToolHandler> = {
     const result = await previewCloseThrough(admin, fundId, portfolioGroup, through)
     if ('error' in result) throw new Error(result.error)
     return result
+  },
+
+  // The Periods page's suggested entries (lib/accounting/close-suggestions.ts), for the same window
+  // the page offers them for: the first open month through periodEnd. A dry run lists them; with
+  // ids it makes those drafts, refusing if the suggestions moved since they were listed.
+  create_suggested_drafts: async ({ admin, fundId, portfolioGroup, userId }, input) => {
+    const end = dateArg(input, 'periodEnd') ?? dateArg(input, 'through')
+    if (!end) throw new Error('periodEnd (YYYY-MM-DD, the end of the window) is required')
+    const start = await nextCloseStart(admin, fundId, portfolioGroup)
+    if (!start) throw new Error('Nothing is available to close, so there is nothing to suggest.')
+    if (end < start) throw new Error(`periodEnd ${end} is before the first open month, which starts ${start}.`)
+    const ids = Array.isArray(input?.ids) ? input.ids.filter((id: unknown): id is string => typeof id === 'string' && !!id) : []
+    if (input?.dryRun === true || ids.length === 0) {
+      const suggestions = await loadCloseEntrySuggestions(admin, fundId, portfolioGroup, start, end)
+      const names = await accountNames(admin, fundId, portfolioGroup)
+      return {
+        vehicle: portfolioGroup, window: { start, end }, dryRun: true,
+        suggestions: suggestions.map(s => ({
+          id: s.id, title: s.title, entryDate: s.entryDate, memo: s.memo, why: s.detail,
+          basis: s.basis, requiredForClose: s.required, sourceType: s.sourceType,
+          lines: s.postings.map(p => ({ account: names.get(p.accountId) ?? p.accountId, amount: p.amount, lpEntityId: p.lpEntityId ?? null })),
+        })),
+        next: suggestions.length === 0
+          ? 'Nothing to suggest for this window.'
+          : 'Call again with ids to create the ones to keep as drafts, then post them with post_drafts.',
+      }
+    }
+    const result = await createSuggestedDrafts(admin, fundId, portfolioGroup, userId, start, end, ids)
+    if ('error' in result) throw new Error(result.error)
+    return { vehicle: portfolioGroup, window: { start, end }, created: result.created, next: 'Review the drafts, then post them with post_drafts (ids).' }
   },
 
   // The Periods page's Reopen: the same lib function, reason and audit event (lib/accounting/reopen.ts).
@@ -681,7 +734,13 @@ const HANDLERS: Record<string, AgentToolHandler> = {
   },
 
   ignore_bank_transaction: async ({ admin, fundId, portfolioGroup, userId }, input) => {
-    const result = await ignoreBankTransaction(admin, fundId, portfolioGroup, userId ?? null, String(input?.bankTransactionId ?? ''))
+    const result = await ignoreBankTransaction(admin, fundId, portfolioGroup, userId ?? null, String(input?.bankTransactionId ?? ''), { reason: auditReason(input?.reason) })
+    if ('error' in result) throw new Error(result.error)
+    return result
+  },
+
+  unpost_bank_transaction: async ({ admin, fundId, portfolioGroup, userId, access }, input) => {
+    const result = await unpostBankTransaction(admin, fundId, portfolioGroup, userId ?? null, String(input?.bankTransactionId ?? ''), auditReason(input?.reason), access.role)
     if ('error' in result) throw new Error(result.error)
     return result
   },

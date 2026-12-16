@@ -7,7 +7,7 @@
 // plan or chase a quarter-end works from the fund's records rather than from what the question
 // happened to say.
 //
-// Two lists, because two of the tools act on ONE entity's books and the dispatcher resolves (and
+// Two lists, because several of the tools act on ONE entity's books and the dispatcher resolves (and
 // access-checks) that entity for them: ENTITY_OPERATIONS are ledger tools, `vehicle` injected by
 // the registry. The rest are fund-wide reads with an optional entity filter.
 
@@ -105,6 +105,41 @@ export const ENTITY_OPERATIONS_TOOL_MANIFEST: AgentToolMeta[] = [
       },
       additionalProperties: false,
     },
+  },
+  {
+    name: 'entity_call_settings',
+    description:
+      "An entity's capital-call settings: the wire instructions printed on its call notices, and the LPA's call notice period " +
+      '(days, and whether they are calendar or business days) that each drafted notice is checked against. Empty or null when not set.',
+    scope: 'read',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'set_entity_call_settings',
+    description:
+      "Set an entity's wire instructions for call notices and its LPA call notice period, as the Capital calls page does. Send " +
+      'only what changes. Changing the notice period is admin only (a member can propose it from a chat); the wire instructions ' +
+      'are not. Read them back to the person before saving: a wrong account number goes out on every notice.',
+    scope: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        wire_instructions: { type: 'string', description: 'The full wire instructions as the notices print them. Empty clears them.' },
+        call_notice_days: { type: ['integer', 'null'], minimum: 0, maximum: 365, description: 'The LPA notice period in days; null clears it.' },
+        call_notice_basis: { type: ['string', 'null'], enum: ['calendar', 'business', null], description: 'Whether the days are calendar or business days.' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'entity_status',
+    description:
+      "An entity's status page: everything needing attention in its books, each issue with its level (blocker, warning, " +
+      'info), what is wrong, what to do and a link to the page where it is fixed, plus where setup, the ledger, investments ' +
+      'vs the tracker, the close and the bank stand. Use it to answer "what needs doing on this entity?" before a close or ' +
+      'a quarter-end. The administrator-review issue is included only for a caller who can see LP capital, as in the app.',
+    scope: 'read',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
 ]
 
@@ -231,5 +266,71 @@ export const OPERATIONS_TOOL_MANIFEST: AgentToolMeta[] = [
     domain: 'portfolio',
     accessDomain: 'compliance',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'firm_overview',
+    description:
+      'Every entity you can see with the state of its books, in one call (the firm landing): closed through, first and last ' +
+      'entry, posted and draft entries, open bank rows, whether the trial balance ties, cash, investments at cost and value, ' +
+      'and with backlog: true how many investment transactions are not yet in the ledger. Management companies only for a ' +
+      'caller who holds that access. Use it for "which entities are behind?" before entity_status on one of them.',
+    scope: 'read',
+    domain: 'portfolio',
+    accessDomain: 'accounting',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        backlog: { type: 'boolean', description: 'Also count investment transactions not yet booked (slower). Default false.' },
+        vehicle: ENTITY_FILTER,
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'firm_bank',
+    description:
+      'Every open bank row (not yet booked or still a draft) across the entities you can see, in one call (the firm-wide ' +
+      'bank landing): per entity the count, money in and out, the oldest open row and when a feed was last imported; and ' +
+      'the rows themselves (date, amount, description, counterparty, suggested account). Book them per entity with ' +
+      'list_bank_transactions and post_bank_transaction. At most 1,000 rows; truncated says when there are more.',
+    scope: 'read',
+    domain: 'portfolio',
+    accessDomain: 'accounting',
+    inputSchema: {
+      type: 'object',
+      properties: { vehicle: ENTITY_FILTER },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'entity_family',
+    description:
+      'An entity group (a family: a fund, its GP and its management company, say) and the intercompany balances between its ' +
+      'members, from both sides\' books, with any difference between them. Without group, lists the groups you can see and ' +
+      'their members. Only members you can see are included, and management companies only with that access.',
+    scope: 'read',
+    domain: 'portfolio',
+    accessDomain: 'accounting',
+    inputSchema: {
+      type: 'object',
+      properties: { group: { type: 'string', description: "The group's name or id. Omit to list the groups." } },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'firm_drafts',
+    description:
+      'Every draft journal entry waiting to be posted, across all the entities you can see, in one call: the count per ' +
+      'entity and each draft (entity, date, memo, source, size, number of lines, and any imbalance, which would stop it ' +
+      'posting). Management companies are included only for a caller who holds that access. Post or discard them per ' +
+      'entity with post_drafts or discard_drafts (vehicle and ids). At most 500 drafts are listed; truncated says when there are more.',
+    scope: 'read',
+    domain: 'portfolio',
+    accessDomain: 'accounting',
+    inputSchema: {
+      type: 'object',
+      properties: { vehicle: ENTITY_FILTER },
+      additionalProperties: false,
+    },
   },
 ]

@@ -38,6 +38,8 @@ export const AREAS: Area[] = [
       'Open the dashboard for our largest position.',
       'What documents do we have on file for a company?',
       'How has ARR changed across the portfolio over the last year?',
+      'What notes has the team left on a company?',
+      'Start tracking net burn for a company, reported quarterly.',
     ],
   },
   {
@@ -50,6 +52,9 @@ export const AREAS: Area[] = [
       'What were our largest expenses this year?',
       'Does cash in the books tie to the bank?',
       'What does the management company owe the funds, and what do they owe it?',
+      'What needs attention on our main fund before the close?',
+      'Which drafts are waiting to be posted across all our entities?',
+      "Create the suggested entries for this month's close.",
     ],
   },
   {

@@ -5,6 +5,7 @@ import { assertWriteAccess } from '@/lib/api-helpers'
 import { logActivity } from '@/lib/activity'
 import { loadAccessContext } from '@/lib/access/effective'
 import { generateCompanySummary } from '@/lib/companies/summary'
+import { clearCompanySummaries, loadCompanySummaries } from '@/lib/companies/summary-store'
 import { outcomeResponse } from '@/lib/service-outcome'
 import { dbError } from '@/lib/api-error'
 import { rateLimit } from '@/lib/rate-limit'
@@ -46,30 +47,7 @@ export async function GET(_req: NextRequest, props: { params: Promise<{ id: stri
   const access = await verifyCompanyAccess(supabase, admin, user.id, params.id)
   if ('error' in access) return access.error
 
-  const { data: summaries } = await admin
-    .from('company_summaries')
-    .select('id, summary_text, period_label, created_at')
-    .eq('company_id', params.id)
-    .order('created_at', { ascending: false })
-    .limit(50) as { data: { id: string; summary_text: string; period_label: string | null; created_at: string }[] | null }
-
-  if (!summaries || summaries.length === 0) {
-    return NextResponse.json({ summary: null, generated_at: null, history: [] })
-  }
-
-  const latest = summaries[0]
-
-  return NextResponse.json({
-    summary: latest.summary_text,
-    period_label: latest.period_label,
-    generated_at: latest.created_at,
-    history: summaries.map(s => ({
-      id: s.id,
-      summary_text: s.summary_text,
-      period_label: s.period_label,
-      created_at: s.created_at,
-    })),
-  })
+  return NextResponse.json(await loadCompanySummaries(admin, params.id))
 }
 
 // ---------------------------------------------------------------------------
@@ -90,10 +68,7 @@ export async function DELETE(_req: NextRequest, props: { params: Promise<{ id: s
   const access = await verifyCompanyAccess(supabase, admin, user.id, params.id)
   if ('error' in access) return access.error
 
-  const { error } = await admin
-    .from('company_summaries')
-    .delete()
-    .eq('company_id', params.id)
+  const { error } = await clearCompanySummaries(admin, params.id)
 
   if (error) return dbError(error, 'companies-id-summary')
 

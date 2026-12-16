@@ -425,6 +425,22 @@ export const AGENT_TOOL_MANIFEST: AgentToolMeta[] = [
     inputSchema: EMPTY_SCHEMA,
   },
   {
+    name: 'period_entries',
+    description:
+      'The allocation entries a CLOSED period posted, read back from the ledger (the Periods page\'s entries for a period): ' +
+      'the close\'s own entries and the allocations made as entries were posted in the period, each with its lines by account ' +
+      'and partner. Name the period by period_id (list_periods) or by periodEnd, its last day.',
+    scope: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        period_id: { type: 'string', description: "The period's id, from list_periods." },
+        periodEnd: { type: 'string', description: 'YYYY-MM-DD: the last day of a closed period, instead of period_id.' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'preview_close',
     description: 'Preview closing a vehicle THROUGH a date without changing anything: the months the close would cover (it starts the day after the last closed period, so there are no gaps), what each month would allocate to each partner, and anything blocking it, such as drafts still sitting inside the window. Run this before close_period.',
     scope: 'read',
@@ -434,6 +450,27 @@ export const AGENT_TOOL_MANIFEST: AgentToolMeta[] = [
       properties: {
         periodEnd: { type: 'string', description: 'ISO date to close through (YYYY-MM-DD), usually a month-end' },
       },
+    },
+  },
+  {
+    name: 'create_suggested_drafts',
+    description:
+      "Create the suggested draft entries the Close page offers for a vehicle's open months: occurrences of its recurring " +
+      'journal entries that are due and not yet booked, and entries that repeated in each of the last two months. Run it ' +
+      'first with dryRun: true (or no ids) to list the suggestions for the months from the first open one through ' +
+      'periodEnd, each with its id, date, memo, lines and why it is suggested; then call again with the ids to create ' +
+      'them as drafts. Only drafts are made: review and post them with post_drafts. If the suggestions changed since ' +
+      'the dry run, nothing is created and you are asked to run it again.',
+    scope: 'write',
+    inputSchema: {
+      type: 'object',
+      required: ['periodEnd'],
+      properties: {
+        periodEnd: { type: 'string', description: 'YYYY-MM-DD: the last date of the window, as for preview_close. The window starts at the first open month.' },
+        ids: { type: 'array', items: { type: 'string' }, description: 'The suggestions to create, by the ids a dry run returned.' },
+        dryRun: { type: 'boolean', description: 'List the suggestions and create nothing. The default when no ids are given.' },
+      },
+      additionalProperties: false,
     },
   },
   {
@@ -803,12 +840,28 @@ export const AGENT_TOOL_MANIFEST: AgentToolMeta[] = [
   },
   {
     name: 'ignore_bank_transaction',
-    description: "Set aside a bank row that is not a cash movement of the vehicle, such as a money-market sweep or reinvestment, or a duplicate (the bank page's Ignore). Its draft entry is voided. Refuses a posted row: voiding a posted entry needs a reason and is done on the bank page.",
+    description: "Set aside a bank row that is not a cash movement of the vehicle, such as a money-market sweep or reinvestment, or a duplicate (the bank page's Ignore). Its draft entry is voided. A posted row can be ignored too, which voids its posted entry: give a reason, recorded on the audit trail. Refused inside a closed period; an investment's entry is left as it is.",
     scope: 'write',
     inputSchema: {
       type: 'object',
       required: ['bankTransactionId'],
-      properties: { bankTransactionId: { type: 'string' } },
+      properties: {
+        bankTransactionId: { type: 'string' },
+        reason: { type: 'string', description: 'Why: required when the row is posted, since its entry is voided.' },
+      },
+    },
+  },
+  {
+    name: 'unpost_bank_transaction',
+    description: "Unpost a posted bank row (the bank page's Unpost): its entry goes back to draft and the row to drafted, so it can be re-pointed (set_bank_transaction_account) and posted again. Needs a reason, recorded on the audit trail. Refused inside a closed period (reopen it first) and for an investment's entry. Only an admin or the person who made the entry, as with unposting a journal entry.",
+    scope: 'write',
+    inputSchema: {
+      type: 'object',
+      required: ['bankTransactionId', 'reason'],
+      properties: {
+        bankTransactionId: { type: 'string' },
+        reason: { type: 'string', description: 'Why it is being unposted.' },
+      },
     },
   },
   {

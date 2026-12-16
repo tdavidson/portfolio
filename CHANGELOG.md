@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+### MCP: posted bank rows, entity call settings, an email's reviews, statement workpapers
+- **`unpost_bank_transaction`.** Take a posted bank row back to unposted, with a reason, as the Bank page does (an investment row is refused there too). Unposting, on the Bank page or the journal, is now for an admin or the person who made the entry (created or posted it), checked by `lib/accounting/entry-author.ts` in both handlers; reversing stays admin-only. `ignore_bank_transaction` takes a reason, and with one it also ignores a posted row. The Bank route and both tools now share `lib/accounting/bank-actions.ts`.
+- **`entity_call_settings`, `set_entity_call_settings`.** Read and set an entity's wire instructions and call-notice period, through `lib/accounting/vehicle-call-settings.ts`, which the entity settings route now uses. Changing the notice period is admin-only, as on the web; the wire instructions are not.
+- **`resolve_email_reviews`.** Approve or dismiss every pending review for one inbound email, as the email page's bulk buttons do (`lib/review/email-bulk.ts`, shared with that route). `review_queue` takes `email_id` to list one email's reviews.
+- **`financial_statements_workbook`.** The statement workpaper .xlsx as an hour-long download link, like `financial_statements_pdf`. The workbook is built once in `lib/reports/statement-workbook-document.ts` for both the link and the Statements export.
+
+### MCP: firm-wide reads, closed-period entries, note edits, stored summaries
+- **`firm_overview`, `firm_bank`, `entity_family`.** The firm landing (every entity's books at a glance), the firm-wide open bank rows, and an entity group's intercompany balances, each cut to the caller's entities and with management companies only for those who hold that access, as on the web.
+- **`period_entries`.** The allocation entries a closed period posted, by period id or end date.
+- **`edit_company_note`, `delete_company_note`.** Change your own note, or delete your own (any, for an admin). The rules moved to `lib/notes/edit.ts`, which the note route now calls; a note of an entity the caller cannot see is not found, as before through RLS.
+- **`company_summary`, `clear_company_summary`.** Read and wipe a company's stored AI summaries, through `lib/companies/summary-store.ts`, shared with the summary route.
+
+### MCP: company notes and KPI definitions
+- **`company_notes`.** Read a company's notes as its page lists them, including notes on other companies that @mention it, each with author, date, entity and whether you have read it; cut to the entities you can see. The listing moved to `lib/notes/list.ts`, which the page's route now uses too.
+- **`add_company_metric`, `update_company_metric`, `delete_company_metric`.** Add, edit (or set inactive) and delete a company's KPI definitions, not just record values. The metric form's routes and the tools share `lib/metrics/definitions.ts`, which now also checks the value type on create and slug clashes on edit. A metric with values is deleted only with `delete_values: true`.
+- `company_metrics` gives each metric's id, slug, value type, cadence and whether it is active.
+
+### MCP: what needs attention, firm-wide drafts, suggested close entries
+- **`entity_status`.** An entity's status page over MCP: every issue needing attention (blocker, warning, info) with what to do and a link to the page that fixes it on that entity, plus where setup, the ledger, investments, the close and the bank stand. The administrator-review issue is added only for a caller who can see LP capital, as on the page; that check now lives in `lib/accounting/status-admin-review.ts` for both.
+- **`firm_drafts`.** Every draft journal entry waiting to post across the entities the caller can see, in one call, with a count per entity (the journal's firm-wide landing). Management companies only with that grant.
+- **`create_suggested_drafts`.** The Close page's suggested entries for the open months: a dry run lists them with their lines and why each is suggested, and ids make them as drafts. Runs at once from a chat, since it only makes drafts; posting them still waits for approval.
+
 ### Docs catch up with December
 - README, FEATURES, DOCS, MCP.md, PARITY.md and the in-app Support page now cover what shipped since the last docs pass: mailbox reading, digests and Slack, Outlook, checklists, wallets, entity addresses and invoice links, the monitoring features, letter reconciliation and verification, the management fee schedule, distribution payouts, test sends, navigation layouts, AI model choice, and the assistant doing fund-model work on request. DOCS lists every job the daily tick can start and adds *Optional: Mailbox reading*. The Support page's repository links point at this repository.
 - Earlier entries missing from this changelog were added under their dates.
