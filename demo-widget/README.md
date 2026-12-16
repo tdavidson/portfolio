@@ -82,15 +82,17 @@ computed style. It renders each page twice, so it is not in the publish workflow
 
 `.github/workflows/demo-widget.yml` rebuilds on every push to `main` that touches
 `app/`, `components/`, `lib/`, `demo-widget/`, the tokens or the Tailwind config, runs the
-check, and uploads `dist/*` as the assets of the rolling GitHub release `demo-widget-latest`.
-The marketing site's build downloads them from there and checks the manifest, so a change to
-any page reaches the demo on the site's next deploy.
+check, and publishes `dist/*` as a release of its own, `demo-widget-<short sha>`, which is never
+changed afterwards. It then replaces the one asset of the rolling release `demo-widget-latest`,
+`latest.json` (`{ "tag", "commit", "builtAt" }`), so that it names the new build. The marketing
+site's build reads `latest.json`, downloads every file from the release it names and checks the
+manifest, so a change to any page reaches the demo on the site's next deploy.
 
-The release's files are replaced one at a time, so a site build that downloads during a publish
-can get some files from each build. Two things stop that from shipping: the site checks every
-file against the manifest's SHA-256s and retries until they agree, and the workflow deletes only
-assets older than the previous build (chunk names are content hashes, so without that they pile
-up to GitHub's 1,000-asset limit), so a download of the previous build can still finish. The workflow does not trigger that
+Because the pointer is a single file, a site build sees either the old build or the new one,
+never files from both (until December 2026 every file was replaced in place, and a download
+during a publish got a mix and had to retry). The workflow keeps the three newest
+`demo-widget-<sha>` releases, so a download that read the previous pointer can still finish,
+and deletes older ones with their tags. The workflow does not trigger that
 deploy: a deploy hook here rebuilt production on every push to this repo, so the demo waits
 for the site's own next deploy (or a manual redeploy in Vercel).
 

@@ -1,8 +1,9 @@
 # Builds the public demo widget on every change to main that can affect it and publishes the
-# result as the assets of one rolling GitHub release, `demo-widget-latest`. The marketing site
-# (tdavidson/content) downloads those assets at build time, so a change to the command
-# palette or the Analyst reaches www.hemrock.com/demo on the site's next deploy with no copy
-# step in between. See demo-widget/README.md.
+# result as its own GitHub release, `demo-widget-<short sha>`, then points the rolling release
+# `demo-widget-latest` at it with a one-file `latest.json`. The marketing site
+# (tdavidson/content) reads the pointer and downloads that build at build time, so a change to
+# the command palette or the Analyst reaches www.hemrock.com/demo on the site's next deploy
+# with no copy step in between. See demo-widget/README.md.
 name: demo-widget
 
 on:
@@ -47,42 +48,99 @@ jobs:
       - run: npm run demo:check
         env:
           CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+      # Each build is published to its own release, `demo-widget-<short sha>`, and is never
+      # changed after that. The rolling release `demo-widget-latest` holds a single asset,
+      # `latest.json`, naming the build to use. The site reads that pointer, then downloads every
+      # file from the build it names, so it never sees files from two builds: before, every file
+      # was replaced in place one at a time, and a site build that downloaded during a publish got
+      # a mix and had to retry.
+      - name: Publish this build as its own release
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="demo-widget-${GITHUB_SHA::7}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          count=$(find demo-widget/dist -maxdepth 1 -type f | wc -l)
+          if gh release view "$tag" --json assets --jq '.assets | length' > assets.txt 2>/dev/null; then
+            # A re-run of the same commit. Reuse a complete release; replace a partial one, which
+            # no pointer can name yet (the pointer moves only after this step succeeds).
+            if [ "$(cat assets.txt)" = "$count" ]; then
+              echo "$tag is already published with all $count files"
+              exit 0
+            fi
+            echo "$tag is incomplete; publishing it again"
+            gh release delete "$tag" --cleanup-tag --yes
+          fi
+          gh release create "$tag" demo-widget/dist/* \
+            --target "$GITHUB_SHA" \
+            --prerelease \
+            --latest=false \
+            --title "Demo widget ${GITHUB_SHA::7}" \
+            --notes "The public demo widget built from ${GITHUB_SHA}. Consumed by the marketing site's build through the latest.json pointer on demo-widget-latest; not a release of the application."
       - name: Move the rolling tag to this commit
         run: |
           git tag -f demo-widget-latest
           git push -f origin demo-widget-latest
-      # Chunk names carry a content hash, so every build uploads new names and the publish step
-      # only replaces assets whose name it uploads again. Without pruning, old chunks pile up
-      # until the release hits GitHub's 1,000-asset cap and every publish fails. This keeps this
-      # build's files and the previous build's (named by the manifest still on the release), so
-      # a site build that started downloading the previous build can still finish it. The site
-      # checks every file against the manifest's SHA-256s and retries a download that straddled
-      # two publishes, so it never ships a mix of builds.
-      - name: Remove assets older than the previous build
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          release_id=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/demo-widget-latest" --jq .id 2>/dev/null || true)
-          if [ -z "$release_id" ]; then echo "No release yet"; exit 0; fi
-          keep=$(mktemp)
-          ls demo-widget/dist > "$keep"
-          curl -fsSL "https://github.com/${GITHUB_REPOSITORY}/releases/download/demo-widget-latest/manifest.json" |
-            jq -r '.files[]?' >> "$keep" || echo "No readable manifest on the release; keeping this build's files only"
-          gh api --paginate "repos/${GITHUB_REPOSITORY}/releases/${release_id}/assets?per_page=100" \
-            --jq '.[] | "\(.id) \(.name)"' |
-          while read -r id name; do
-            if ! grep -qxF "$name" "$keep"; then
-              echo "Deleting stale asset $name"
-              gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/${id}"
-            fi
-          done
-      - name: Publish the assets
+      - name: Ensure the pointer release exists
         uses: softprops/action-gh-release@v2
         with:
           tag_name: demo-widget-latest
           name: Demo widget (latest)
           prerelease: true
+          make_latest: false
           body: |
-            The public demo widget, rebuilt from `main` on every relevant change. Consumed by the
-            marketing site's build; not a release of the application.
-          files: demo-widget/dist/*
+            Points at the current build of the public demo widget. Its only asset, `latest.json`,
+            names the release (`demo-widget-<short sha>`) that holds the build's files. Consumed
+            by the marketing site's build; not a release of the application.
+      # One asset to swap, so a reader gets the old pointer or the new one. The new pointer is
+      # uploaded under a temporary name first and renamed once the old one is gone, which leaves
+      # a gap of one API call in which latest.json is missing; the site retries a 404.
+      # Everything else on this release is removed: those are the files of builds published
+      # before the pointer existed, and leaving them would let a reader that misses the pointer
+      # pick up a stale build.
+      - name: Point demo-widget-latest at this build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.build.outputs.tag }}
+        run: |
+          jq -n --arg tag "$TAG" --arg commit "$GITHUB_SHA" --arg builtAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '{tag: $tag, commit: $commit, builtAt: $builtAt}' > latest.json
+          release_id=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/demo-widget-latest" --jq .id)
+          assets() {
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/releases/${release_id}/assets?per_page=100" \
+              --jq '.[] | "\(.id) \(.name)"'
+          }
+          assets | while read -r id name; do
+            if [ "$name" = "latest.json.next" ]; then gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/${id}"; fi
+          done
+          upload_url="https://uploads.github.com/repos/${GITHUB_REPOSITORY}/releases/${release_id}/assets?name=latest.json.next"
+          new_id=$(gh api -X POST "$upload_url" -H "Content-Type: application/json" --input latest.json --jq .id)
+          # Old files first, the old pointer last, so the gap is only its delete and the rename.
+          assets | while read -r id name; do
+            if [ "$id" != "$new_id" ] && [ "$name" != "latest.json" ]; then
+              echo "Removing $name"
+              gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/${id}"
+            fi
+          done
+          old_id=$(assets | awk '$2 == "latest.json" { print $1 }')
+          if [ -n "$old_id" ]; then gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/${old_id}"; fi
+          gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/assets/${new_id}" -f name=latest.json --silent
+          echo "demo-widget-latest now points at $TAG"
+          cat latest.json
+      # Keep the three newest builds, so a site build that read the previous pointer can still
+      # finish its download, and delete older ones with their tags.
+      - name: Remove builds older than the last three
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.build.outputs.tag }}
+        run: |
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq '.[] | select(.tag_name | test("^demo-widget-[0-9a-f]+$")) | "\(.created_at) \(.id) \(.tag_name)"' |
+          sort -r | tail -n +4 |
+          while read -r _ id tag; do
+            if [ "$tag" = "$TAG" ]; then continue; fi
+            echo "Deleting $tag"
+            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/${id}"
+            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/${tag}" || true
+          done
