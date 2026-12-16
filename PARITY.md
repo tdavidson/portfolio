@@ -22,11 +22,11 @@ The same answer from all three doors (web route, MCP, REST) is pinned by `tests/
 |---|---:|---:|---:|
 | Accounting: ledger, bank, close, statements | 13 | 10 | 23 |
 | LP capital, carry, tax, LP relations, management company | 7 | 9 | 16 |
-| Portfolio: companies, updates, metrics, emails, compliance | 26 | 15 | 41 |
+| Portfolio: companies, updates, metrics, emails, compliance | 23 | 16 | 39 |
 | Deal flow and diligence | 22 | 10 | 32 |
 | Settings, team, approvals, AI usage | 21 | 10 | 31 |
 | Investor portal (portal MCP) | 1 | 1 | 2 |
-| **Total** | **90** | **55** | **145** |
+| **Total** | **87** | **56** | **143** |
 
 A row can group related actions on one screen (view, add, edit and delete a metric definition, say), so these counts are not directly comparable with the earlier audit's 297 gaps and partials. Most of the drop comes from tools added since; a dozen rows are features added after that audit (carry escrow, portfolio-company fee offsets, engagements, fund connections, letter sync from Word or Google Docs, and others).
 
@@ -38,7 +38,7 @@ Ranked by how often each blocks a chat- or script-driven workflow, not by count.
 2. **LP relations and notices.** The inbox, onboarding, live report sharing, LP documents, emailed call notices, call receipts and publishing capital account statements now have tools. Still app-only: onboarding facts and history, previewing the portal as an investor, and the portal activity log.
 3. **The management company.** GP economics, carry escrow, portfolio-company fees, intercompany charges, the management company overview and deal-by-deal carry now have tools. Still app-only: the entity family's intercompany balances across the firm.
 4. **Books upkeep.** Vendors, the 1099 worksheet, journal filters, account edits and LP closings now have tools. Still app-only: the firm-wide bank, the entity's wire instructions and notice period, the statement workpaper, and posted bank rows (unpost, ignore).
-5. **Company upkeep.** Metric definitions and fund default metrics, notes (read, edit, delete, general notes), price feeds, crypto wallets attached to a holding (wallet accounts and their ledgers have tools), deleting documents and data points, and the compliance profile and filing status are app-only.
+5. **Company upkeep.** Fund default metrics, notes (edit, delete, general notes), price feeds, crypto wallets attached to a holding (wallet accounts and their ledgers have tools), deleting documents and data points, and the compliance profile and filing status are app-only.
 6. **Inbound email.** There is no general inbox: an email that was not waiting for a keyless fund cannot be opened, assigned, rerouted, reprocessed or reviewed.
 7. **Team and access.** Per-member grants, fund default access, join requests, revoking an entity grant, removing a sender, the signup allow-list, engagements and turning a product off are app-only.
 8. **Diligence finishing.** The partner Q&A interview, deleting or reclassifying data-room documents, deleting notes and checklist items, replacing or reordering the checklist, overriding scores, memo paragraph order, draft history, and the Affinity and Drive imports have no tools.
@@ -104,12 +104,10 @@ Ranked by how often each blocks a chat- or script-driven workflow, not by count.
 | Bulk import investment transactions | `import/investments (POST)` | partial | `record_investment`, `stage_run` | One call per row |
 | AI import of the portfolio from a spreadsheet | `import (POST)` | partial | `portfolio_import_preview`, then per-row tools | Applying the proposal in one step |
 | Bulk import documents and match them to companies | `import/documents (POST)` | partial | `submit_company_update`, `add_company_document` | Many files matched across companies |
-| Add a KPI metric to a company | `companies/[id]/metrics (POST)` | gap | `record_metric_value` (values only) | |
-| Edit or delete a metric definition | `metrics/[id] (PATCH/DELETE)` | gap | - | |
 | Edit one data point by id, move it to another period, delete it | `metric-values/[id] (PATCH/DELETE)` | partial | `record_metric_value` (overwrites a period) | Edit by id, delete |
 | Fund default metrics: view, add, edit, delete, apply to all | `default-metrics`, `default-metrics/apply` | gap | `create_company` (seeds on create) | |
 | A company's default metrics: see, opt out, seed missing ones | `companies/[id]/default-metrics` | gap | - | |
-| Read a company's notes; edit or delete own note | `companies/[id]/notes (GET/PATCH/DELETE)` | gap | `add_company_note` (add only) | |
+| Edit or delete own note on a company | `companies/[id]/notes (PATCH/DELETE)` | partial | `company_notes` (read), `add_company_note` (add) | Edit and delete |
 | General team notes: read, post, edit, pin, move, delete | `dashboard/notes` | gap | `add_company_note` (needs a company) | |
 | Notes feed across companies | `notes (GET)` | gap | - | |
 | Read or clear a company's stored AI summary | `companies/[id]/summary (GET/DELETE)` | gap | `company_generate_summary`, `company_save_summary` | Read and clear |
@@ -270,6 +268,7 @@ These behave differently on purpose and are not gaps.
 Quick wins: each tool wraps the function its route already calls, with the route's domain, and has its route/tool pair in `tests/three-door-parity.test.ts`.
 
 - **Books:** `entity_status` (the status page's needs-attention list, each issue linked to the page that fixes it on that entity, with the administrator-review issue only for a caller who can see LP capital, as on the page), `firm_drafts` (every draft waiting to post across the entities the caller can see, management companies only with that grant), `create_suggested_drafts` (the Close page's suggested entries for the open months: a dry run lists them, ids make them as drafts).
+- **Portfolio:** `company_notes` (a company's notes as its page lists them, including notes elsewhere that @mention it, cut to the caller's entities), `add_company_metric`, `update_company_metric`, `delete_company_metric` (KPI definitions, through the same `lib/metrics/definitions.ts` the company page's metric form now uses; a metric with values is deleted only with `delete_values`). `company_metrics` now gives each metric's id, slug, value type, cadence and whether it is active.
 
 ## Closed on 2026-11-30
 

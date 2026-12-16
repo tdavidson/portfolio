@@ -145,7 +145,7 @@ export const PORTFOLIO_TOOL_MANIFEST: AgentToolMeta[] = [
   },
   {
     name: 'company_metrics',
-    description: 'The KPI time series tracked for a company (ARR, headcount, runway, whatever the fund records).',
+    description: 'The KPI time series tracked for a company (ARR, headcount, runway, whatever the fund records), with each metric\'s id, slug, value type, cadence and whether it is active.',
     scope: 'read',
     domain: 'portfolio',
     inputSchema: {
@@ -474,6 +474,97 @@ export const PORTFOLIO_TOOL_MANIFEST: AgentToolMeta[] = [
         tags: { type: 'array', items: { type: 'string' } },
       },
       required: ['name'],
+    },
+  },
+  {
+    name: 'company_notes',
+    description:
+      "Read the team's internal notes on a portfolio company, as its page shows them: notes written on it and notes on other " +
+      'companies that @mention it, oldest first, each with its author, when it was written, whether it was edited, the entity ' +
+      'it is for and whether you have read it. Only notes for entities you can see are listed.',
+    scope: 'read',
+    domain: 'portfolio',
+    accessDomain: 'relationships',
+    accessFeature: 'notes',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        company: COMPANY,
+        limit: { type: 'integer', description: 'Only the newest this many notes (still listed oldest first). Default all.' },
+      },
+      required: ['company'],
+    },
+  },
+  {
+    name: 'add_company_metric',
+    description:
+      'Start tracking a new KPI on a portfolio company (the metric definition, not a value): its name, unit, value type and ' +
+      'reporting cadence. Record values with record_metric_value. Check company_metrics first so you do not add one it already ' +
+      'tracks; a slug already used on the company is refused.',
+    scope: 'write',
+    domain: 'portfolio',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        company: COMPANY,
+        name: { type: 'string', description: 'e.g. "Net burn".' },
+        slug: { type: 'string', description: 'Optional key, unique on the company. Default: from the name ("net_burn").' },
+        description: { type: 'string', description: 'What the metric measures. Empty clears it.' },
+        unit: { type: 'string', description: 'Shown with each value, e.g. "$", "%", "people". Empty clears it.' },
+        unit_position: { type: 'string', enum: ['prefix', 'suffix'], description: 'Where the unit goes. Default suffix.' },
+        value_type: { type: 'string', enum: ['number', 'currency', 'percentage', 'text'], description: 'Default number.' },
+        reporting_cadence: { type: 'string', enum: ['monthly', 'quarterly', 'annual'], description: 'How often the company reports it. Default monthly.' },
+        currency: { type: 'string', description: 'ISO currency code for a currency metric, e.g. USD. Empty clears it.' },
+        display_order: { type: 'integer', description: 'Position on the company page, lowest first.' },
+      },
+      required: ['company', 'name'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'update_company_metric',
+    description:
+      "Edit a company's KPI metric definition: rename it, change its unit, value type, cadence, currency or order, or set " +
+      'active: false to stop asking for it while keeping its history. Send only the fields to change. Values already recorded ' +
+      'are not touched.',
+    scope: 'write',
+    domain: 'portfolio',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        company: COMPANY,
+        metric: { type: 'string', description: "The metric's name or slug, or its id (company_metrics lists them)." },
+        name: { type: 'string' },
+        slug: { type: 'string', description: 'Unique on the company.' },
+        description: { type: 'string', description: 'What the metric measures. Empty clears it.' },
+        unit: { type: 'string', description: 'Shown with each value, e.g. "$", "%", "people". Empty clears it.' },
+        unit_position: { type: 'string', enum: ['prefix', 'suffix'], description: 'Where the unit goes. Default suffix.' },
+        value_type: { type: 'string', enum: ['number', 'currency', 'percentage', 'text'], description: 'Default number.' },
+        reporting_cadence: { type: 'string', enum: ['monthly', 'quarterly', 'annual'], description: 'How often the company reports it. Default monthly.' },
+        currency: { type: 'string', description: 'ISO currency code for a currency metric, e.g. USD. Empty clears it.' },
+        display_order: { type: 'integer', description: 'Position on the company page, lowest first.' },
+        active: { type: 'boolean', description: 'false stops tracking it without deleting anything.' },
+      },
+      required: ['company', 'metric'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'delete_company_metric',
+    description:
+      "Delete a company's KPI metric definition. One with recorded values is refused, saying how many, unless " +
+      'delete_values: true, which deletes those values too; to keep the history, use update_company_metric with active: false instead.',
+    scope: 'write',
+    domain: 'portfolio',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        company: COMPANY,
+        metric: { type: 'string', description: "The metric's name or slug, or its id." },
+        delete_values: { type: 'boolean', description: 'Also delete its recorded values. Default false.' },
+      },
+      required: ['company', 'metric'],
+      additionalProperties: false,
     },
   },
   {

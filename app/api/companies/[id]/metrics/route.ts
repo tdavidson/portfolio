@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { assertWriteAccess } from '@/lib/api-helpers'
-import type { ReportingCadence, ValueType } from '@/lib/types/database'
+import { createMetric } from '@/lib/metrics/definitions'
 import { dbError } from '@/lib/api-error'
 
 export async function GET(_req: NextRequest, props: { params: Promise<{ id: string }> }) {
@@ -66,10 +66,6 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
   if (writeCheck instanceof NextResponse) return writeCheck
 
   const body = await req.json()
-  const { name, slug, description, unit, unit_position, value_type, reporting_cadence, display_order, currency } = body
-
-  if (!name?.trim()) return NextResponse.json({ error: 'Name is required' }, { status: 400 })
-  if (!slug?.trim()) return NextResponse.json({ error: 'Slug is required' }, { status: 400 })
 
   const admin = createAdminClient()
 
@@ -90,38 +86,14 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
 
   if (!membership) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-  // Check slug uniqueness within this company
-  const { data: existing } = await admin
-    .from('metrics')
-    .select('id')
-    .eq('company_id', params.id)
-    .eq('slug', slug.trim())
-    .maybeSingle()
-
-  if (existing) {
-    return NextResponse.json({ error: 'A metric with this slug already exists for this company' }, { status: 409 })
-  }
-
-  const { data, error } = await admin
-    .from('metrics')
-    .insert({
-      company_id: params.id,
-      fund_id: company.fund_id,
-      name: name.trim(),
-      slug: slug.trim(),
-      description: description?.trim() || null,
-      unit: unit?.trim() || null,
-      unit_position: unit_position ?? 'suffix',
-      value_type: (value_type ?? 'number') as ValueType,
-      reporting_cadence: (reporting_cadence ?? 'monthly') as ReportingCadence,
-      display_order: display_order ?? 0,
-      currency: currency?.trim() || null,
-      is_active: true,
-    })
-    .select()
-    .single()
-
-  if (error) return dbError(error, 'companies-id-metrics')
+  // Validation, the slug check and the insert are shared with add_company_metric (lib/metrics/definitions.ts).
+  const created = await createMetric(admin, company.fund_id, params.id, {
+    name: body?.name, slug: body?.slug, description: body?.description, unit: body?.unit,
+    unit_position: body?.unit_position, value_type: body?.value_type, reporting_cadence: body?.reporting_cadence,
+    display_order: body?.display_order, currency: body?.currency,
+  })
+  if (!created.ok) return NextResponse.json({ error: created.error, ...(created.extra ?? {}) }, { status: created.status })
+  const data = created.value
 
   return NextResponse.json(data, { status: 201 })
 }

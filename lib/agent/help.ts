@@ -103,7 +103,9 @@ const AREA_TOOLS: Partial<Record<HelpTopic, string>> = {
   portfolio: 'portfolio_summary and query_portfolio (whose positions carry each holding\'s last mark date, source and age) answer ' +
     'what is held and its value; mark_status says which holdings have current marks and which are stale; valuation_support says what stands behind each mark at a period end (figures, round documents, flags) and valuation_support_pack hands it over as a PDF plus files; fund_register reads a fund ' +
     'holding\'s terms, notices and NAV statements with the mark each booked; list_company_documents and read_company_document find ' +
-    'and read a holding\'s files and update attachments. mailbox_status says whether the person\'s own mailbox is connected for ' +
+    'and read a holding\'s files and update attachments. company_metrics lists a company\'s KPIs; add_company_metric, ' +
+    'update_company_metric and delete_company_metric change which KPIs it tracks, and record_metric_value records a value. ' +
+    'company_notes reads the team\'s notes on a company; add_company_note adds one. mailbox_status says whether the person\'s own mailbox is connected for ' +
     'mailbox reading (off by default), and mailbox_check reads it now. Other read tools: search_tools finds them by keyword.',
   books: 'entity_status lists what needs attention on one entity, each issue with a link to the page that fixes it; firm_drafts ' +
     'lists the drafts waiting to post across every entity the person can see (post them with post_drafts per entity); ' +

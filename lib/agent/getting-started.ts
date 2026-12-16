@@ -38,6 +38,8 @@ export const AREAS: Area[] = [
       'Open the dashboard for our largest position.',
       'What documents do we have on file for a company?',
       'How has ARR changed across the portfolio over the last year?',
+      'What notes has the team left on a company?',
+      'Start tracking net burn for a company, reported quarterly.',
     ],
   },
   {

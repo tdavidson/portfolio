@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### MCP: company notes and KPI definitions
+- **`company_notes`.** Read a company's notes as its page lists them, including notes on other companies that @mention it, each with author, date, entity and whether you have read it; cut to the entities you can see. The listing moved to `lib/notes/list.ts`, which the page's route now uses too.
+- **`add_company_metric`, `update_company_metric`, `delete_company_metric`.** Add, edit (or set inactive) and delete a company's KPI definitions, not just record values. The metric form's routes and the tools share `lib/metrics/definitions.ts`, which now also checks the value type on create and slug clashes on edit. A metric with values is deleted only with `delete_values: true`.
+- `company_metrics` gives each metric's id, slug, value type, cadence and whether it is active.
+
 ### MCP: what needs attention, firm-wide drafts, suggested close entries
 - **`entity_status`.** An entity's status page over MCP: every issue needing attention (blocker, warning, info) with what to do and a link to the page that fixes it on that entity, plus where setup, the ledger, investments, the close and the bank stand. The administrator-review issue is added only for a caller who can see LP capital, as on the page; that check now lives in `lib/accounting/status-admin-review.ts` for both.
 - **`firm_drafts`.** Every draft journal entry waiting to post across the entities the caller can see, in one call, with a count per entity (the journal's firm-wide landing). Management companies only with that grant.
