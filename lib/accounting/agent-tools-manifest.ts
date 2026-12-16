@@ -840,12 +840,28 @@ export const AGENT_TOOL_MANIFEST: AgentToolMeta[] = [
   },
   {
     name: 'ignore_bank_transaction',
-    description: "Set aside a bank row that is not a cash movement of the vehicle, such as a money-market sweep or reinvestment, or a duplicate (the bank page's Ignore). Its draft entry is voided. Refuses a posted row: voiding a posted entry needs a reason and is done on the bank page.",
+    description: "Set aside a bank row that is not a cash movement of the vehicle, such as a money-market sweep or reinvestment, or a duplicate (the bank page's Ignore). Its draft entry is voided. A posted row can be ignored too, which voids its posted entry: give a reason, recorded on the audit trail. Refused inside a closed period; an investment's entry is left as it is.",
     scope: 'write',
     inputSchema: {
       type: 'object',
       required: ['bankTransactionId'],
-      properties: { bankTransactionId: { type: 'string' } },
+      properties: {
+        bankTransactionId: { type: 'string' },
+        reason: { type: 'string', description: 'Why: required when the row is posted, since its entry is voided.' },
+      },
+    },
+  },
+  {
+    name: 'unpost_bank_transaction',
+    description: "Unpost a posted bank row (the bank page's Unpost): its entry goes back to draft and the row to drafted, so it can be re-pointed (set_bank_transaction_account) and posted again. Needs a reason, recorded on the audit trail. Refused inside a closed period (reopen it first) and for an investment's entry.",
+    scope: 'write',
+    inputSchema: {
+      type: 'object',
+      required: ['bankTransactionId', 'reason'],
+      properties: {
+        bankTransactionId: { type: 'string' },
+        reason: { type: 'string', description: 'Why it is being unposted.' },
+      },
     },
   },
   {

@@ -18,6 +18,8 @@ import { loadCloseStatus } from '@/lib/accounting/close-status'
 import { vehicleStatus } from '@/lib/accounting/status'
 import { adminReviewIssue, entityIssueLink } from '@/lib/accounting/status-admin-review'
 import { loadFirmDrafts } from '@/lib/accounting/drafts-firm'
+import { loadVehicleCallSettings, saveVehicleCallSettings } from '@/lib/accounting/vehicle-call-settings'
+import { unwrap } from '@/lib/service-outcome'
 import { loadFirmOverview } from '@/lib/accounting/firm-load'
 import { loadFirmBank } from '@/lib/accounting/bank-firm'
 import { listFirmEntities } from '@/lib/accounting/firm-entities'
@@ -193,6 +195,16 @@ export const OPERATIONS_HANDLERS: Record<string, AgentToolHandler> = {
       } : {}),
       note: 'A chain shows rows changed, removed or reordered anywhere before its head. Rows cut off the end only show against a pinned head, such as the one in a close bundle manifest.',
     }
+  },
+
+  // The Capital calls page's wire instructions and notice period (/api/accounting/vehicle-settings).
+  entity_call_settings: async ctx => ({ vehicle: ctx.portfolioGroup, ...(await loadVehicleCallSettings(ctx.admin, ctx.fundId, ctx.portfolioGroup)) }),
+
+  set_entity_call_settings: async (ctx, input) => {
+    unwrap(await saveVehicleCallSettings(ctx.admin, ctx.fundId, ctx.portfolioGroup, {
+      wireInstructions: input?.wire_instructions, callNoticeDays: input?.call_notice_days, callNoticeBasis: input?.call_notice_basis,
+    }))
+    return { vehicle: ctx.portfolioGroup, ...(await loadVehicleCallSettings(ctx.admin, ctx.fundId, ctx.portfolioGroup)) }
   },
 
   // The entity's status page (/api/accounting/status): the same issues, each with an absolute link

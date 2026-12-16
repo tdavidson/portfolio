@@ -330,7 +330,7 @@ export async function resolveReview(
  * The open review queue as this caller may see it, for the agent: the same items the review page
  * lists, read with the service role and narrowed to the caller's companies and entities.
  */
-export async function loadReviewQueue(admin: SupabaseClient, access: AccessContext, opts: { limit?: number } = {}) {
+export async function loadReviewQueue(admin: SupabaseClient, access: AccessContext, opts: { limit?: number; emailId?: string } = {}) {
   const visible = await visibleCompanyIds(admin, access)
   if (visible !== null && visible.length === 0) return { total: 0, counts: {}, items: [], needsReviewEmails: [] }
   let q = (admin as any)
@@ -345,6 +345,7 @@ export async function loadReviewQueue(admin: SupabaseClient, access: AccessConte
     .eq('fund_id', access.fundId)
     .is('resolution', null)
   if (visible !== null) q = q.in('company_id', visible)
+  if (opts.emailId) q = q.eq('email_id', opts.emailId)
   const { data, error } = await q.order('created_at', { ascending: false }).limit(Math.min(Math.max(opts.limit ?? 100, 1), 500))
   if (error) throw new Error(`review queue read failed: ${error.message}`)
 

@@ -27,6 +27,7 @@ import { parseMetricPeriod } from '@/lib/metrics/period'
 import { createCompany } from '@/lib/companies/create'
 import { createCompanyNote } from '@/lib/notes/create'
 import { listCompanyNotes } from '@/lib/notes/list'
+import { resolveEmailReviews } from '@/lib/review/email-bulk'
 import { deleteCompanyNote, editCompanyNote } from '@/lib/notes/edit'
 import { clearCompanySummaries, loadCompanySummaries } from '@/lib/companies/summary-store'
 import { createMetric, deleteMetric, metricSlug, updateMetric, type MetricFields } from '@/lib/metrics/definitions'
@@ -128,7 +129,10 @@ export const PORTFOLIO_HANDLERS: Record<string, AgentToolHandler> = {
   // The review queue the update pipeline fills: read and cleared by the Review page's own rules
   // (lib/review/resolve.ts), so what submit_company_update sends for review can be finished in chat.
   review_queue: async ({ admin, access }: AgentToolContext, input: any) =>
-    loadReviewQueue(admin, access, { limit: Number(input?.limit) || undefined }),
+    loadReviewQueue(admin, access, { limit: Number(input?.limit) || undefined, emailId: typeof input?.email_id === 'string' && input.email_id ? input.email_id : undefined }),
+
+  resolve_email_reviews: async ({ admin, fundId, access }: AgentToolContext, input: any) =>
+    unwrap(await resolveEmailReviews(admin, { fundId, access }, String(input?.email_id ?? ''), String(input?.action ?? ''))),
 
   resolve_review: async ({ admin, fundId, userId, access }: AgentToolContext, input: any) => {
     if (!userId) throw new Error('Resolving a review needs a signed-in member.')

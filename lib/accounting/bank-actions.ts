@@ -227,40 +227,91 @@ async function replaceSplitWithOne(
  * A posted row is refused: voiding what is on the books needs a reason and stays on the bank
  * page. A row whose entry belongs to an investment transaction is only unlinked, as on the page.
  */
+/**
+ * Set a bank row aside (the bank page's Ignore), shared with ignore_bank_transaction. Its draft
+ * entry is voided. A POSTED row's entry is voided too, which changes the books, so it needs a reason
+ * (recorded on the audit trail) and is refused inside a closed period. An investment's entry is left
+ * as it is: the row only lets go of it.
+ */
 export async function ignoreBankTransaction(
   admin: SupabaseClient, fundId: string, group: string, userId: string | null, id: string,
+  opts: { reason?: string | null } = {},
 ): Promise<{ ok: true; status: 'ignored'; note?: string } | BankActionError> {
   const loaded = await loadActionableTxn(admin, fundId, group, id)
   if ('error' in loaded) return loaded
   const { txn, entryId, vehicleId } = loaded
   if (txn.status === 'ignored') return { error: 'That transaction is already ignored.', status: 400 }
-  if (txn.status === 'reconciled') return { error: 'That transaction is posted. Ignoring it voids a posted entry, which needs a reason: do it on the bank page.', status: 400 }
+  const wasPosted = txn.status === 'reconciled'
 
   if (entryId) {
-    let investment = false
-    try {
-      const { data: e, error: eErr } = await admin.from('journal_entries' as any).select('id, status, reversed_by, source_ref')
-        .eq('book', ACTUAL_BOOK).eq('fund_id', fundId).eq('id', entryId).maybeSingle()
-      if (eErr) throw new Error(eErr.message)
-      investment = !!e && !!vehicleId && await entryCarriesInvestments(admin, fundId, vehicleId, e as any)
-    } catch (e) {
-      console.error('[bank-entry-ownership]', e instanceof Error ? e.message : e)
-      return { error: 'Could not check whether this row is an investment payment, so nothing was changed. Try again.', status: 500 }
-    }
+    const investment = await isInvestmentEntry(admin, fundId, vehicleId, entryId)
+    if (typeof investment === 'object') return investment
     if (investment) {
       await admin.from('bank_transactions' as any).update({ status: 'ignored', journal_entry_id: null }).eq('id', id).eq('fund_id', fundId)
       return { ok: true, status: 'ignored', note: 'The bank row was set aside. Its journal entry belongs to an investment transaction and was left as it is.' }
     }
-    const problem = await guardBankEntries(admin, fundId, group, [entryId], ['draft'])
+    const problem = await guardBankEntries(admin, fundId, group, [entryId], ['draft', 'posted'])
     if (problem) return { error: problem, status: 400 }
+    if (wasPosted && !opts.reason) return { error: 'A reason is required to ignore a posted transaction — it voids the entry.', status: 400 }
     const linked = await setGeneratedAllocationStatus(admin, fundId, entryId, 'void')
     if (linked.error) return { error: linked.error, status: 400 }
     const { error } = await admin.from('journal_entries' as any).update({ status: 'void', posted_at: null }).eq('id', entryId).eq('fund_id', fundId)
-    if (error) return { error: `The draft entry could not be voided: ${error.message}`, status: 500 }
-    await recordAudit(admin, { fundId, vehicleId, actorId: userId, action: 'entry.void', subjectType: 'journal_entry', subjectId: entryId, details: { bankTransactionId: id, priorStatus: 'draft' } })
+    if (error) return { error: `The entry could not be voided: ${error.message}`, status: 500 }
+    await recordAudit(admin, { fundId, vehicleId, actorId: userId, action: 'entry.void', subjectType: 'journal_entry', subjectId: entryId, reason: opts.reason ?? undefined, details: { bankTransactionId: id, priorStatus: wasPosted ? 'posted' : 'draft' } })
   }
   await admin.from('bank_transactions' as any).update({ status: 'ignored' }).eq('id', id).eq('fund_id', fundId)
   return { ok: true, status: 'ignored' }
+}
+
+/**
+ * Unpost a posted bank row (the bank page's Unpost), shared with unpost_bank_transaction: its entry
+ * goes back to draft so it can be edited and posted again. Needs a reason, recorded on the audit
+ * trail; refused inside a closed period (reopen it first) and for an investment's entry.
+ */
+export async function unpostBankTransaction(
+  admin: SupabaseClient, fundId: string, group: string, userId: string | null, id: string, reason: string | null,
+): Promise<{ ok: true; status: 'drafted' } | BankActionError> {
+  const loaded = await loadActionableTxn(admin, fundId, group, id)
+  if ('error' in loaded) return loaded
+  const { txn, entryId, vehicleId } = loaded
+  if (entryId) {
+    const investment = await isInvestmentEntry(admin, fundId, vehicleId, entryId)
+    if (typeof investment === 'object') return investment
+    if (investment) return { error: BANK_ROW_IS_AN_INVESTMENT, status: 400 }
+  }
+  if (txn.status !== 'reconciled') return { error: 'Only a posted transaction can be unposted', status: 400 }
+  if (entryId && !reason) return { error: 'A reason is required to unpost a posted entry.', status: 400 }
+  if (entryId) {
+    const { data: entry } = await admin.from('journal_entries' as any).select('entry_date').eq('book', ACTUAL_BOOK).eq('id', entryId).eq('fund_id', fundId).maybeSingle()
+    const date = (entry as any)?.entry_date
+    if (date) {
+      const closed = await closedPeriodRanges(admin, fundId, group)
+      if (dateInAnyClosedPeriod(closed, date)) return { error: 'That entry is in a closed period — reopen it to edit.', status: 400 }
+    }
+    const linked = await setGeneratedAllocationStatus(admin, fundId, entryId, 'draft')
+    if (linked.error) return { error: linked.error, status: 400 }
+    const { error } = await admin.from('journal_entries' as any).update({ status: 'draft', posted_at: null }).eq('id', entryId).eq('fund_id', fundId)
+    if (error) return { error: `The entry could not be unposted: ${error.message}`, status: 500 }
+    await recordAudit(admin, { fundId, vehicleId, actorId: userId, action: 'entry.unpost', subjectType: 'journal_entry', subjectId: entryId, reason: reason ?? undefined, details: { bankTransactionId: id, entryDate: date ?? null } })
+  }
+  await admin.from('bank_transactions' as any).update({ status: 'drafted' }).eq('id', id).eq('fund_id', fundId)
+  return { ok: true, status: 'drafted' }
+}
+
+/**
+ * Whether a bank row's entry is an investment's (owned by investment transactions, or half of a live
+ * reversal pair on investment accounts). Fails closed: a read that cannot tell is an error.
+ */
+async function isInvestmentEntry(admin: SupabaseClient, fundId: string, vehicleId: string | null, entryId: string): Promise<boolean | BankActionError> {
+  try {
+    const { data: e, error: eErr } = await admin.from('journal_entries' as any).select('id, status, reversed_by, source_ref')
+      .eq('book', ACTUAL_BOOK).eq('fund_id', fundId).eq('id', entryId).maybeSingle()
+    if (eErr) throw new Error(eErr.message)
+    return !!e && !!vehicleId && await entryCarriesInvestments(admin, fundId, vehicleId, e as any)
+  } catch (e) {
+    console.error('[bank-entry-ownership]', e instanceof Error ? e.message : e)
+    return { error: 'Could not check whether this row is an investment payment, so nothing was changed. Try again.', status: 500 }
+  }
 }
 
 /**

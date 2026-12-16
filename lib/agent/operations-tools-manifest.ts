@@ -7,7 +7,7 @@
 // plan or chase a quarter-end works from the fund's records rather than from what the question
 // happened to say.
 //
-// Two lists, because three of the tools act on ONE entity's books and the dispatcher resolves (and
+// Two lists, because several of the tools act on ONE entity's books and the dispatcher resolves (and
 // access-checks) that entity for them: ENTITY_OPERATIONS are ledger tools, `vehicle` injected by
 // the registry. The rest are fund-wide reads with an optional entity filter.
 
@@ -102,6 +102,31 @@ export const ENTITY_OPERATIONS_TOOL_MANIFEST: AgentToolMeta[] = [
       properties: {
         period_end: { type: 'string', description: 'The closed period ending on this date (YYYY-MM-DD). Default: the latest close.' },
         include_files: { type: 'boolean', description: 'Return the files inline even when they are large (default: only when small).' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'entity_call_settings',
+    description:
+      "An entity's capital-call settings: the wire instructions printed on its call notices, and the LPA's call notice period " +
+      '(days, and whether they are calendar or business days) that each drafted notice is checked against. Empty or null when not set.',
+    scope: 'read',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'set_entity_call_settings',
+    description:
+      "Set an entity's wire instructions for call notices and its LPA call notice period, as the Capital calls page does. Send " +
+      'only what changes. Changing the notice period is admin only (a member can propose it from a chat); the wire instructions ' +
+      'are not. Read them back to the person before saving: a wrong account number goes out on every notice.',
+    scope: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        wire_instructions: { type: 'string', description: 'The full wire instructions as the notices print them. Empty clears them.' },
+        call_notice_days: { type: ['integer', 'null'], minimum: 0, maximum: 365, description: 'The LPA notice period in days; null clears it.' },
+        call_notice_basis: { type: ['string', 'null'], enum: ['calendar', 'business', null], description: 'Whether the days are calendar or business days.' },
       },
       additionalProperties: false,
     },

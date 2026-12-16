@@ -33,7 +33,7 @@ export const REPORT_KINDS = [
   'fund_performance', 'financial_statements', 'k1', 'lp_snapshot', 'tax_package', 'lp_letter',
   'template_document', 'call_notice_preview', 'close_bundle', 'forecast_workbook', 'custom_view',
   'statement_review', 'distribution_workbook', 'distribution_payouts', 'distribution_notice_preview',
-  'fee_invoice', 'partnership_invoice', 'valuation_support',
+  'fee_invoice', 'partnership_invoice', 'valuation_support', 'statement_workbook',
 ] as const
 export type ReportKind = typeof REPORT_KINDS[number]
 

@@ -409,7 +409,31 @@ export const PORTFOLIO_TOOL_MANIFEST: AgentToolMeta[] = [
     domain: 'portfolio',
     inputSchema: {
       type: 'object',
-      properties: { limit: { type: 'integer', minimum: 1, maximum: 500, description: 'Default 100.' } },
+      properties: {
+        limit: { type: 'integer', minimum: 1, maximum: 500, description: 'Default 100.' },
+        email_id: { type: 'string', description: 'Only the reviews from this inbound email.' },
+      },
+    },
+  },
+  {
+    name: 'resolve_email_reviews',
+    description:
+      "Approve or dismiss every open review on one inbound email at once (the email page's Approve all and Dismiss all). " +
+      'approve_all accepts the extracted values as they stand; dismiss_all rejects them, writing nothing. Only reviews you can ' +
+      'see are touched. Fund-holding proposals stay open on approve_all (approve each with resolve_review, which writes the ' +
+      'register), and on dismiss_all unless you can change investments; leftOpen counts them. Check the reviews with ' +
+      'review_queue (email_id) first, and ask the person before approving figures you have not checked.',
+    scope: 'write',
+    domain: 'portfolio',
+    accessFeature: 'inbound',
+    inputSchema: {
+      type: 'object',
+      required: ['email_id', 'action'],
+      properties: {
+        email_id: { type: 'string', description: "The inbound email's id (review_queue gives it on each review)." },
+        action: { type: 'string', enum: ['approve_all', 'dismiss_all'] },
+      },
+      additionalProperties: false,
     },
   },
   {

@@ -35,7 +35,8 @@ import { importQbJournal, proposeQbAccounts, saveQbMappings } from './quickbooks
 import { journalSource } from './quickbooks/sources'
 import { addChartAccount } from './chart-add'
 import { addPartner, parseAddPartnerInput } from './add-partner'
-import { ignoreBankTransaction, postBankTransaction, restoreBankTransaction, setBankTransactionAccount } from './bank-actions'
+import { ignoreBankTransaction, postBankTransaction, restoreBankTransaction, setBankTransactionAccount, unpostBankTransaction } from './bank-actions'
+import { auditReason } from '@/lib/audit/events'
 import { mayTouchInvestments } from './investment-access'
 import { runCategorization } from './categorize-run'
 import { bookCapitalCallFromInflow, bookDistributionFromOutflow, capitalCallCandidates, linkInflowToEntry } from './bank-match'
@@ -733,7 +734,13 @@ const HANDLERS: Record<string, AgentToolHandler> = {
   },
 
   ignore_bank_transaction: async ({ admin, fundId, portfolioGroup, userId }, input) => {
-    const result = await ignoreBankTransaction(admin, fundId, portfolioGroup, userId ?? null, String(input?.bankTransactionId ?? ''))
+    const result = await ignoreBankTransaction(admin, fundId, portfolioGroup, userId ?? null, String(input?.bankTransactionId ?? ''), { reason: auditReason(input?.reason) })
+    if ('error' in result) throw new Error(result.error)
+    return result
+  },
+
+  unpost_bank_transaction: async ({ admin, fundId, portfolioGroup, userId }, input) => {
+    const result = await unpostBankTransaction(admin, fundId, portfolioGroup, userId ?? null, String(input?.bankTransactionId ?? ''), auditReason(input?.reason))
     if ('error' in result) throw new Error(result.error)
     return result
   },

@@ -14,19 +14,19 @@ This file lists only what is still missing. What was closed since the last audit
 
 ## Access rules
 
-The same answer from all three doors (web route, MCP, REST) is pinned by `tests/three-door-parity.test.ts`, which runs every access preset, an admin, the demo viewer and a member with nothing through 85 route/tool pairs. Each tool also carries its route's domain in its manifest (`domain`, `accessDomain`). This audit is about missing capability: it did not re-derive every tool's access by hand beyond what that test pins. A tool that mirrors a route should add its pair there.
+The same answer from all three doors (web route, MCP, REST) is pinned by `tests/three-door-parity.test.ts`, which runs every access preset, an admin, the demo viewer and a member with nothing through 92 route/tool pairs. Each tool also carries its route's domain in its manifest (`domain`, `accessDomain`). This audit is about missing capability: it did not re-derive every tool's access by hand beyond what that test pins. A tool that mirrors a route should add its pair there.
 
 ## Summary
 
 | Area | Gap | Partial | Rows |
 |---|---:|---:|---:|
-| Accounting: ledger, bank, close, statements | 13 | 6 | 19 |
+| Accounting: ledger, bank, close, statements | 10 | 6 | 16 |
 | LP capital, carry, tax, LP relations, management company | 7 | 9 | 16 |
-| Portfolio: companies, updates, metrics, emails, compliance | 22 | 15 | 37 |
+| Portfolio: companies, updates, metrics, emails, compliance | 21 | 15 | 36 |
 | Deal flow and diligence | 22 | 10 | 32 |
 | Settings, team, approvals, AI usage | 21 | 10 | 31 |
 | Investor portal (portal MCP) | 1 | 1 | 2 |
-| **Total** | **86** | **51** | **137** |
+| **Total** | **82** | **51** | **133** |
 
 A row can group related actions on one screen (view, add, edit and delete a metric definition, say), so these counts are not directly comparable with the earlier audit's 297 gaps and partials. Most of the drop comes from tools added since; a dozen rows are features added after that audit (carry escrow, portfolio-company fee offsets, engagements, fund connections, letter sync from Word or Google Docs, and others).
 
@@ -37,9 +37,9 @@ Ranked by how often each blocks a chat- or script-driven workflow, not by count.
 1. **Tax season.** The tax-year lock, K-1 packages and their delivery (e-K-1 consent included), tax forms, realized gains and the state worklist now have tools. Still app-only: a draft K-1 workbook, and recording a tax form outside onboarding.
 2. **LP relations and notices.** The inbox, onboarding, live report sharing, LP documents, emailed call notices, call receipts and publishing capital account statements now have tools. Still app-only: onboarding facts and history, previewing the portal as an investor, and the portal activity log.
 3. **The management company.** GP economics, carry escrow, portfolio-company fees, intercompany charges, the management company overview, deal-by-deal carry and an entity family's intercompany balances now have tools.
-4. **Books upkeep.** Vendors, the 1099 worksheet, journal filters, account edits and LP closings now have tools. Still app-only: the entity's wire instructions and notice period, the statement workpaper, and posted bank rows (unpost, ignore).
+4. **Books upkeep.** Vendors, the 1099 worksheet, journal filters, account edits, LP closings, an entity's wire instructions and notice period, the statement workpaper, and unposting or ignoring posted bank rows now have tools.
 5. **Company upkeep.** Fund default metrics, general team notes, price feeds, crypto wallets attached to a holding (wallet accounts and their ledgers have tools), deleting documents and data points, and the compliance profile and filing status are app-only.
-6. **Inbound email.** There is no general inbox: an email that was not waiting for a keyless fund cannot be opened, assigned, rerouted, reprocessed or reviewed.
+6. **Inbound email.** There is no general inbox: an email that was not waiting for a keyless fund cannot be opened, assigned, rerouted or reprocessed. An email's reviews can now be listed and approved or dismissed together.
 7. **Team and access.** Per-member grants, fund default access, join requests, revoking an entity grant, removing a sender, the signup allow-list, engagements and turning a product off are app-only.
 8. **Diligence finishing.** The partner Q&A interview, deleting or reclassifying data-room documents, deleting notes and checklist items, replacing or reordering the checklist, overriding scores, memo paragraph order, draft history, and the Affinity and Drive imports have no tools.
 
@@ -54,18 +54,15 @@ Ranked by how often each blocks a chat- or script-driven workflow, not by count.
 | Link an investment entry to a bank row; list unbanked investments | `accounting/investment-bank-match (GET/POST)` | gap | - | Wrap `unbankedInvestments`, `matchInvestmentToBank` |
 | Bank feed with review kinds and duplicate candidates | `accounting/bank (GET)` | partial | `list_bank_transactions` | Review kind, QuickBooks and investment duplicate candidates |
 | Resolve a suspected duplicate bank row | `accounting/bank/duplicates (POST)` | gap | `ignore_bank_transaction` (drafted rows) | Link to the QuickBooks or investment entry, or keep separate |
-| Unpost a posted bank row; ignore a posted row with a reason | `accounting/bank (POST unpost, ignore)` | gap | `ignore_bank_transaction` refuses posted rows | Both actions on posted rows |
 | Fund growth time series (quarterly, NAV composition) | `accounting/fund-timeseries (GET)` | gap | `query_funds` (monthly P&L and cash) | Wrap `fundTimeseries` |
 | Dated LP positions grid (tracking vehicles): view, edit one, import | `accounting/positions (GET/PUT)`, `positions/import (POST)` | gap | `lp_capital_summary`, `delete_lp_positions` | View, edit and import the grid |
 | Account register with balance carried in and running balance | `accounting/ledger (GET)` | partial | `query_ledger` | Carried-in and running balance |
 | Seed the default chart onto an existing entity | `accounting/chart (POST)` | partial | `setup_fund` (new entities only) | `ensureVehicleAccounts` for an existing entity |
 | Book per-LP opening capital balances | `accounting/opening-balances (POST)` | partial | `post_entry` by hand | A tool that ensures capital accounts and books the cutover |
-| Statement workpaper (.xlsx) | `accounting/statements/export (GET)` | gap | `financial_statements_pdf` | The Excel workpaper |
 | Audit trail of accounting changes (CSV) | `accounting/audit-log (GET)` | partial | `audit_log` (outside firms), `verify_audit_trail` | The full trail of who changed what (`loadAuditTrail`) |
 | QuickBooks: create cost accounts for discovered companies | `accounting/quickbooks/mapping/discover (POST)` | gap | `journal_import_accounts` | Discover and create |
 | QuickBooks: import history | `accounting/quickbooks/import (GET)` | gap | - | List past imports |
 | QuickBooks: tie out the trial balance | `accounting/quickbooks/tie-out (POST)` | gap | - | TB vs QuickBooks TB |
-| Wire instructions and call-notice period for an entity | `accounting/vehicle-settings (GET/PATCH)` | gap | - | Read and set the entity's wire instructions and notice period |
 | Attribute pooled LP capital to per-LP accounts | `accounting/attribute-lp-capital (POST)` | gap | - | Preview and apply |
 | LP-snapshot cutover to capital events: preview, apply, revert | `accounting/cutover (GET/POST/DELETE)` | gap | - | One-off fund-wide migration, admin-only |
 
@@ -133,7 +130,6 @@ Ranked by how often each blocks a chat- or script-driven workflow, not by count.
 | Assign an email to a company; set its status | `emails/[id] (PATCH)` | partial | `inbox_done` (waiting only) | |
 | Reroute an email (reporting, interactions, deals, audit) | `emails/[id]/reroute (POST)` | gap | - | |
 | Reprocess an email | `emails/[id]/reprocess (POST)` | partial | `reprocess_company_update` (saved updates) | Other routes |
-| Approve or reject all reviews for an email; view them | `emails/[id]/reviews (GET/POST)` | gap | `review_queue`, `resolve_review` (one at a time) | |
 | Accept an inbound email into a data room; dismiss the proposal | `emails/[id]/accept-to-diligence (POST/DELETE)` | partial | `diligence_add_documents` | From the email by index; dismiss |
 | Data request: draft, recipients, send | `requests (GET/POST)`, `requests/send (POST)` | partial | `data_request_send` (preview, test, send), `data_request_status` | Saved drafts (`requests POST`) |
 | Company follow-up emails: settings, schedule, due date, send now | `requests/followups (GET/PATCH)`, `requests/followups/send (POST)` | full | `company_followups`, `set_company_followups`, `send_company_followups` | |
@@ -265,6 +261,10 @@ Quick wins: each tool wraps the function its route already calls, with the route
 - **Portfolio:** `company_notes` (a company's notes as its page lists them, including notes elsewhere that @mention it, cut to the caller's entities), `add_company_metric`, `update_company_metric`, `delete_company_metric` (KPI definitions, through the same `lib/metrics/definitions.ts` the company page's metric form now uses; a metric with values is deleted only with `delete_values`). `company_metrics` now gives each metric's id, slug, value type, cadence and whether it is active.
 - **Firm-wide reads:** `firm_overview` (the firm landing, `backlog` for unbooked investment transactions), `firm_bank` (open bank rows across entities), `entity_family` (an entity group's members and intercompany balances; without a group, the groups), under the landings' rules: the caller's entities only, management companies only with that grant.
 - **Close:** `period_entries` (what a closed period allocated, read back from the ledger).
+- **Bank rows:** `unpost_bank_transaction` (a posted bank row back to unposted, with a reason; an investment row refused, as on the Bank page), and `ignore_bank_transaction` takes a reason, with which it also ignores a posted row (its entry voided). Both through `lib/accounting/bank-actions.ts`, which the Bank route now calls.
+- **Entity settings:** `entity_call_settings` and `set_entity_call_settings` (wire instructions and the call-notice period, through `lib/accounting/vehicle-call-settings.ts`; changing the notice period is admin-only, as on the web).
+- **Inbound reviews:** `resolve_email_reviews` (approve or dismiss every pending review for one email, through `lib/review/email-bulk.ts`), and `review_queue` takes `email_id` to list one email's reviews.
+- **Statements:** `financial_statements_workbook` (the statement workpaper .xlsx as an hour-long download link, built by the same `lib/reports/statement-workbook-document.ts` the Statements export now uses).
 - **Company upkeep:** `edit_company_note` (author only), `delete_company_note` (author or admin), `company_summary`, `clear_company_summary`, through `lib/notes/edit.ts` and `lib/companies/summary-store.ts`, which the routes now share.
 
 ## Closed on 2026-11-30

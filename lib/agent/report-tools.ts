@@ -108,23 +108,19 @@ export const REPORT_HANDLERS: Record<string, AgentToolHandler> = {
 
   financial_statements_pdf: async (ctx: AgentToolContext, input: any) => {
     const userId = requireUser(ctx.userId)
-    const vehicle = await resolveVehicle(ctx.admin, ctx.fundId, input?.vehicle ? String(input.vehicle) : undefined, { access: ctx.access })
-    const start = isoDate(input?.start, 'start')
-    const end = isoDate(input?.end, 'end')
-    const preset = (input?.period ? String(input.period) : 'ytd') as PeriodPreset
-    if (!start && !end && !STATEMENT_PRESETS.includes(preset)) throw new Error(`period must be one of ${STATEMENT_PRESETS.join(', ')}`)
-    // Resolved now, so "last quarter" cannot become a different quarter between the conversation and the click.
-    const period = start || end ? customPeriod(start, end) : resolvePeriod(preset)
-    const compare = input?.compare === undefined || input?.compare === null ? 0 : Number(input.compare)
-    if (!Number.isInteger(compare) || compare < 0 || compare > 4) throw new Error('compare must be a whole number from 0 to 4')
-    const basis = input?.basis ? String(input.basis) : 'book'
-    if (basis !== 'book' && basis !== 'tax') throw new Error('basis must be book or tax')
+    const q = await statementQuery(ctx, input)
     return {
-      document: 'Financial statements (PDF)', vehicle, period: period.label, basis,
-      ...link(ctx, userId, 'financial_statements', {
-        vehicle, start: period.start, end: period.end,
-        compare: compare > 0 ? String(compare) : null, basis: basis === 'tax' ? 'tax' : null,
-      }),
+      document: 'Financial statements (PDF)', vehicle: q.vehicle, period: q.label, basis: q.basis,
+      ...link(ctx, userId, 'financial_statements', q.args),
+    }
+  },
+
+  financial_statements_workbook: async (ctx: AgentToolContext, input: any) => {
+    const userId = requireUser(ctx.userId)
+    const q = await statementQuery(ctx, input)
+    return {
+      document: 'Statement workpapers (.xlsx)', vehicle: q.vehicle, period: q.label, basis: q.basis,
+      ...link(ctx, userId, 'statement_workbook', q.args),
     }
   },
 
@@ -223,4 +219,26 @@ export const REPORT_HANDLERS: Record<string, AgentToolHandler> = {
       ...link(ctx, userId, 'lp_snapshot', { snapshot: snapshot.id, investor: investorId }),
     }
   },
+}
+
+/** The statements query both statement links carry: the entity, the period resolved now, compare and basis. */
+async function statementQuery(ctx: AgentToolContext, input: any) {
+  const vehicle = await resolveVehicle(ctx.admin, ctx.fundId, input?.vehicle ? String(input.vehicle) : undefined, { access: ctx.access })
+  const start = isoDate(input?.start, 'start')
+  const end = isoDate(input?.end, 'end')
+  const preset = (input?.period ? String(input.period) : 'ytd') as PeriodPreset
+  if (!start && !end && !STATEMENT_PRESETS.includes(preset)) throw new Error(`period must be one of ${STATEMENT_PRESETS.join(', ')}`)
+  // Resolved now, so "last quarter" cannot become a different quarter between the conversation and the click.
+  const period = start || end ? customPeriod(start, end) : resolvePeriod(preset)
+  const compare = input?.compare === undefined || input?.compare === null ? 0 : Number(input.compare)
+  if (!Number.isInteger(compare) || compare < 0 || compare > 4) throw new Error('compare must be a whole number from 0 to 4')
+  const basis = input?.basis ? String(input.basis) : 'book'
+  if (basis !== 'book' && basis !== 'tax') throw new Error('basis must be book or tax')
+  return {
+    vehicle, label: period.label, basis,
+    args: {
+      vehicle, start: period.start, end: period.end,
+      compare: compare > 0 ? String(compare) : null, basis: basis === 'tax' ? 'tax' : null,
+    },
+  }
 }
