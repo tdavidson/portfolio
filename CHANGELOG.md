@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+### Docs catch up with December
+- README, FEATURES, DOCS, MCP.md, PARITY.md and the in-app Support page now cover what shipped since the last docs pass: mailbox reading, digests and Slack, Outlook, checklists, wallets, entity addresses and invoice links, the monitoring features, letter reconciliation and verification, the management fee schedule, distribution payouts, test sends, navigation layouts, AI model choice, and the assistant doing fund-model work on request. DOCS lists every job the daily tick can start and adds *Optional: Mailbox reading*. The Support page's repository links point at this repository.
+- Earlier entries missing from this changelog were added under their dates.
+
+### Memo-agent jobs start when they are queued, and survive long answers
+- **Started in the request that queued them.** Enqueueing a memo-agent stage, a transcription or a checklist assessment now runs the worker in the same function after the response is sent, with no network hop and no secret. Before, the self-call that should have started the worker never arrived in production, so jobs waited for the daily tick. Those routes get a 300-second limit.
+- **Start now.** The deal page shows **Start now** on a job queued for more than a minute, and presses it once itself when it appears. It refuses while a run is already working on the fund's jobs. `diligence_job_status` over MCP starts a stuck job on the deal when it is checked, and a run that runs out of time leaves its follow-up jobs (synthesis, checklist) to be started the same way.
+- **One fund's click runs one fund's jobs.** A run started from a member's request claims only that fund's jobs; only the scheduled worker drains the whole queue. Migration `20261215150000_memo_agent_claim_for_fund.sql` adds `memo_agent_claim_next_job_for_fund` (service role only). Until it is applied, the worker falls back to the global claim and logs a warning, so deploy and migration can happen in either order.
+- **Background kicks reach their worker.** The kick URL is now built with https (except local hosts) and no trailing slash, and follows one redirect to the same host over https with the secret. Production showed every kick answered with a 308 redirect, so no worker started that way. Every kick is logged, with the redirect's scheme and path when there is one.
+- **Long answers no longer lose a document.** Extraction calls (per-document ingest, synthesis, checklist assessment) ask for low thinking effort, since thinking counts against the output limit; the per-document limit rises to 20,000 tokens and synthesis to 8,192. Every stage call on the fund's key starts from a limit sized to its input and, when an answer stops at the limit, asks again with double the limit while the job has time. An ingest answer still cut off keeps its header fields and every finished claim, with a note on the document; claims per document are capped at 60, most material first.
+
+### Each memo-agent step picks a model from the provider's live list
+- The fast and balanced tiers now resolve against the provider's current model list, by family: on Anthropic, fast is the newest Haiku and balanced the newest Sonnet; on OpenAI, fast is the newest -mini of the fund model's family. Strong stays the fund's own model. A tier never moves above the fund's model, skips models with an announced retirement, and falls back to the fund's model when the list can't be read. Per-step choices in Settings → Memo agent still win, and the page shows what each unset step resolves to.
+- No migration.
+
+### Your assistant can do the fund-model work, even when the fund has a key
+- **`runner: "assistant"`.** Tools that call the fund's model take this option. The key stays the default; with the option, the tool spends nothing on the key and the person's own Claude or ChatGPT does the work, as on a fund with no key: `diligence_run_agent` (the whole run, follow-up jobs included, waits for `diligence_stage_next`), `diligence_ask`, `company_generate_summary`, `portfolio_import_preview`, `diligence_memo_voice_learn`, `lp_draft_letter` (without text), `lp_letter_verify` (the narrative check), `add_receipt` and `submit_company_update` (saved unread, waiting in `inbox_waiting`).
+- A server job that fails now tells the assistant it can re-run the stage this way. A diligence document's earlier failure note is cleared once a re-read succeeds.
+- No migration.
+
 ### Forecast: written-off holdings forecast nothing more
 - **No default exit multiple for a written-off company.** The portfolio forecast already treated an exited holding as finished; a written-off one was still forecast like an active holding, so with no saved assumptions it took the default exit multiple (3x invested) and inflated forecast proceeds, gross MOIC and the gross timeline. Written-off holdings now get no forecast proceeds, no planned follow-on, and their multiple is what they returned (`portfolio_construction`, the Forecast page, plan returns).
 
@@ -39,6 +59,22 @@
 - **Documents behind figures.** `record_nav_statement`, `record_fund_notice`, `update_fund_notice` and `update_investment` take a `document_id` (a holding's document) as the figure's source. Linking alone changes no figure.
 - **Where.** The Reconciliation panel on the letter page. Over MCP: `letter_reconciliation`, `letter_reconciliation_result`, `explain_reconciliation_break` (staged from chat), `letter_figure_set`, `letter_check_settings`, `letter_check_settings_save`. The tie-out route's loading moved to `lib/accounting/quickbooks/tie-out-load.ts`, and a journal dry run now lists the transactions it would create.
 - Migration `20261209235000_letter_reconciliation.sql` adds the service-role-only `letter_reconciliations`, `letter_reconciliation_explanations`, `letter_figure_sets` and `letter_check_settings`, `lp_letters.figure_set_id`, and `document_id` on `fund_capital_events` and `investment_transactions`.
+
+### Basis reclass: a cost reduction that is not proceeds
+- An accountant's year-end entry that reduces a holding's cost against retained earnings (for example, reclassing an earlier gain to return of capital) used to be adopted as an exit with proceeds equal to basis, so the amount counted as money received twice. `convert_to_basis_reclass` (and *Reclass* on the cost-transfers route) sets that row's proceeds to zero and keeps its basis exited. The journal entry and trial balance are untouched. It is refused for an entry with cash, a realized gain, escrow or another holding, a closed period, or a row a conversion or the fund register points at.
+- No migration.
+
+### Stablecoins: allocated to investments, and cost at face in a cutover
+- **Own use or allocated.** A stablecoin amount can be recorded as held for a holding (amount at face, purpose, dates). The balance sheet splits its stablecoin line into own use and allocated to investments as of its date, capped at the stablecoins on the books, and reports any excess as unbacked. Presentation only. MCP: `crypto_stablecoin_allocations`, `crypto_stablecoin_allocation_save`. Migration `20261209200000_crypto_stablecoin_allocations.sql` (service role only).
+- **Cost at face.** A crypto cutover now gives a holding whose tokens are all in a cash-equivalent group a cost equal to its value, so a stablecoin no longer opens with a share of the lump's historical losses. The rest of the cost is split by value as before.
+
+### Refunds of contributions on fund holding notices
+- Some managers hand contributed capital back and take it off the contributions (an over-call returned, a resized close) instead of distributing it. Recorded as a distribution, the register overstated contributed, distributed and DPI. A notice can now be a **refund**: it nets contributed down, is never a distribution, and books as a negative-cost investment row (Dr Cash / Cr Investment). `record_fund_notice` takes `kind: 'refund'`, and `update_fund_notice` can relabel an all-return-of-capital distribution as one.
+- Migration `20261209180000_fund_capital_event_refund.sql`.
+
+### Wallet sync and token prices, fixed
+- A provider rate limit part way through a long history no longer throws away the pages already read: the sync waits once, then keeps what it has and carries on next time. A wallet that has never synced no longer reports its history as complete.
+- Native-coin feeds (ETH and the like) now price by chain; the wallet provider's id was being read as a CoinGecko id, so they never priced. Migration `20261209150000_token_feed_provider_id.sql` clears the copied ids.
 
 ### Unusual values go to Review
 - An extracted KPI far from the company's previous period for the same metric is saved as usual and also raised in Review as **Unusual value**: a likely units slip (about 1,000 times or a thousandth), a change of sign, three times higher or lower, or a percentage moving 50 points. The review shows the earlier value and its period. Rejecting it removes the value that email wrote, unless someone has since edited it by hand.
@@ -114,6 +150,9 @@
 - Draft entries derived from holding transactions now count as carrying value when a later entry or mark is derived, so posting staged entries together lands the books on the records instead of counting the drafts twice.
 - New MCP tool: `crypto_stage_entries`.
 - Migration `20261208160000_crypto_entry_mode.sql` adds `fund_settings.token_entry_mode`.
+
+### PDF links that said "could not be generated"
+- Two PDFs rendering at once on a fresh instance could start Chromium while it was still being unpacked, which failed with ETXTBSY. Chromium is now unpacked once per instance, and every PDF path retries a busy binary after a short wait.
 
 ### Entity mailing addresses and partnership invoice links
 - **Each entity has a mailing address**, field by field (street lines, city, state or province, postal code kept as text, two-letter country, US by default). It is the address in the Edit vehicle form and the letterhead dialog, and it is what the entity's partnership invoices, fee invoices, notices, statements and letters print: saving it also writes the letterhead address, so the two never drift. Over MCP, `entity_profile` returns it as `address` (or null) and `set_entity_profile` takes `address` (the object replaces the whole address; null clears it) and `vehicles`, to set several entities in one change with one approval.
@@ -195,6 +234,19 @@
 - **MCP:** `recurring_entries`, `preview_recurring_entry` and `update_recurring_entries` (create, update, pause, resume, delete, book).
 - Migration: `20261124060000_recurring_journal_entries.sql` (columns and checks on `accounting_schedules`). Until it is applied, the Recurring tab says to apply it and the fee spread stays off.
 
+### Management fee schedule
+- **Every period, written out and editable.** Each vehicle's fee terms become stored periods an admin can edit on the Allocation terms page: due date, rate, basis, the capital the fee is calculated on, the fee, and per-partner lines for a later closer's catch-up, equalization fees and adjustments. Edited periods are kept when the schedule is regenerated. The LPA reader proposes the whole schedule, dated from the first closing.
+- **Posting, invoices and reminders.** Posting a period books the fund's fee and payable with each partner charged its own lines, and the management company's receivable and income, linked as an intercompany charge. Each period gets an invoice PDF. A vehicle can post or draft periods on their due dates through the daily tick (`fee-periods` worker), and reminder digest items come before each due date. Each period shows gross, offsets, net fee and what is booked against it, with *Draft entry* for an unbooked period.
+- **Billed in advance, spread monthly.** With monthly spreading on, a period billed in advance is billed whole on its due date and each month recognizes its share (now a recurring entry; see *Recurring journal entries*). Periods billed in arrears still accrue month by month.
+- **MCP:** `fee_schedule`, `set_fee_schedule`, `fee_periods`, `update_fee_periods`, `fee_invoice_pdf`.
+- Migration `20261124030000_management_fee_periods.sql`.
+
+### Distributions: per-partner payments, void, and a clawback at fund end
+- **Paying a distribution per partner** (the allocation action, or `book_distribution_from_bank` with `perLp`) now settles each partner's open payable first and debits capital only for any excess. Before, both paths debited capital a second time and left the payable standing.
+- **Void a declared distribution** from Capital accounts or `void_distribution` (staged for an admin): it voids the declaration entries, or reverses them on a date in an open period, and marks the register row void. Refused while payments exist against it. Migration `20261124010000_distribution_void.sql`.
+- **GP clawback at fund end.** A close through the vehicle's fund end date books carry paid beyond the entitlement as owed back by the GP, with an optional net-of-tax cap, set on the carry terms (app and `set_waterfall_terms`). Migration `20261124020000_waterfall_fund_end_clawback.sql`.
+- `setup_fund` turns management company books on (admins only) when a plan creates a management company, instead of refusing.
+
 ### Distribution notices from Claude and ChatGPT
 - **`preview_distribution_notices`** shows what publishing a declared distribution's notices would do, and with `email` who each would be emailed to: one notice per partner (the GP's distribution on capital and carried interest apart), whether it is already published, the recipient (portal account, or the contact or notice email with the PDF attached), a DRAFT PDF link per partner, and the flags (not signed off, no email provider, a portal link with the portal off, partners nobody can reach).
 - **`publish_distribution_notices`** stages it with the preview's token, which covers the figures and, when emailing, the recipients. An admin approves it in the app (confirming twice) or from their chat on an explicit yes; it runs on the Chromium route like capital call notices, and refuses a stale token or any blocker.
@@ -220,6 +272,22 @@
 - **One notice per partner.** A distribution's notice joins a partner's lines. The GP's notice states the amount payable and, under "What this distribution is made of", the distribution on its capital investment and the carried interest as separate figures, with the capital part split into return of capital and profit. Publishing files one document for both lines; the notices dialog lists the GP once, marked "incl. carry". The capital call and distribution template file shows the GP's lines as separate transactions with deductions once.
 - **Each line's own breakdown is frozen at declaration.** A waterfall split now returns, per LP line, its return of capital, preferred return and profit (`lineBreakdown` in the fund engine), and declaring stores them on the line, checked to add to it. Notices state an LP's own figures instead of a share of the fund-wide tiers, which over-counted the return of capital whenever the GP's own capital was on the distribution. Older distributions keep the previous wording. The register also keeps the GP's carry-free share (`wf_carry_free`, `wf_carry_free_capital`).
 - Migration: `20261123140000_distribution_line_breakdown.sql` (three nullable columns on `distribution_lines`, two on `distributions`, and `complete_capital_operation` replaced). Until it is applied, everything works as before except declaring a GP both lines, which says to apply it.
+
+### Transferred interests carry their history
+- **Called capital, paid-in and distributions move with the interest.** When an interest is assigned or sold, the transferor's called capital, paid-in and distributions move to the transferee pro rata to the capital moved, as administrators report it. Before, a buyer showed the seller's called capital as uncalled and the seller a negative uncalled balance, and a transferee's DPI and TVPI compared part of the history with all of the NAV. IRR is unchanged: a sale is still the seller's exit and the buyer's purchase. Figures reported by an administrator still stand as given.
+- Migration `20261123190000_tag_untagged_partner_capital_postings.sql` fills the partner on postings to a partner's own capital account that were written without one.
+
+### The LPs page loads faster
+- The LP report reads the books by keyset paging instead of OFFSET, so each row is read once. The page reads the stored whole-fund report that report cards and `lp_live_report` already use; when the books moved since it was built, the stored figures show at once, marked stale, while the current ones load behind them. Investor names, alternate names and groupings load on their own, so a rename shows at once.
+- Migration `20261123180000_lp_report_version_skip_investors.sql` stops investor edits from invalidating the stored report.
+
+### Navigation: sidebar, fixed sidebar or top menu
+- Each person picks where navigation sits on a computer in **Settings → Layout**: the sidebar beside the page (the default), a fixed sidebar pinned full-height to the left edge with the fund at the top and the account at the bottom, or a top menu, where a Menu button beside Jump to opens every section and its pages. All three follow the same visibility rules; phones keep the tab bar.
+- Migration `20261123120000_member_nav_layout.sql` adds `fund_members.nav_layout`.
+
+### Merge one LP entity into another
+- The same subscriber can end up as two LP entities holding positions in different vehicles. `lp_merge_entities` (admin-only, always staged) re-points every row that references the entity being merged away at the one kept, renames the moved capital accounts where the kept entity's code is free, and deletes the old entity, in one transaction. Where both hold a row that may exist only once, such as a position in the same vehicle, it is refused and nothing changes. Postings in closed periods are let through only for this re-pointing.
+- Migration `20261123100000_merge_lp_entities.sql`.
 
 ### Custom views in the demo, and views that need one entity open on one
 - **A view opens on the viewer's first entity when its blocks need one.** Ledger datasets (capital call lines, capital accounts, cash and P&L by month) read one entity's books, so in a fund with several, a view opened on "All entities" showed "Specify a vehicle" in every such block. `resolveView` now retries on the viewer's first entity, which the subtitle and the entity picker name. A view whose blocks load across entities still opens on all of them. Applies to the app, the starters and the MCP views alike.

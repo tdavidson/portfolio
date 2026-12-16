@@ -28,16 +28,19 @@ export default function SupportPage() {
       <li><a href="#asks" className="hover:text-foreground underline underline-offset-4">Asks</a></li>
       <li><a href="#settings" className="hover:text-foreground underline underline-offset-4">Settings</a></li>
       <li className="pl-4"><a href="#access" className="hover:text-foreground underline underline-offset-4">Access</a></li>
+      <li className="pl-4"><a href="#digests" className="hover:text-foreground underline underline-offset-4">Digests &amp; Slack</a></li>
       <li><a href="#notes" className="hover:text-foreground underline underline-offset-4">Notes</a></li>
       <li><a href="#interactions" className="hover:text-foreground underline underline-offset-4">Interactions</a></li>
       <li><a href="#deals" className="hover:text-foreground underline underline-offset-4">Deals</a></li>
       <li><a href="#diligence" className="hover:text-foreground underline underline-offset-4">Diligence</a></li>
       <li><a href="#investments" className="hover:text-foreground underline underline-offset-4">Investments</a></li>
+      <li className="pl-4"><a href="#valuation-support" className="hover:text-foreground underline underline-offset-4">Valuation support</a></li>
       <li className="pl-4"><a href="#wallets" className="hover:text-foreground underline underline-offset-4">Wallets</a></li>
       <li><a href="#funds" className="hover:text-foreground underline underline-offset-4">Financials</a></li>
       <li className="pl-4"><a href="#accounting" className="hover:text-foreground underline underline-offset-4">Accounting</a></li>
       <li><a href="#forecast" className="hover:text-foreground underline underline-offset-4">Forecast</a></li>
       <li><a href="#management-company" className="hover:text-foreground underline underline-offset-4">Management company</a></li>
+      <li><a href="#checklists" className="hover:text-foreground underline underline-offset-4">Checklists</a></li>
       <li><a href="#letters" className="hover:text-foreground underline underline-offset-4">Letters</a></li>
       <li><a href="#lps" className="hover:text-foreground underline underline-offset-4">LPs</a></li>
       <li className="pl-4"><a href="#lp-portal" className="hover:text-foreground underline underline-offset-4">LP portal</a></li>
@@ -81,7 +84,7 @@ export default function SupportPage() {
               </a>
               {' '}or open an issue on{' '}
               <a
-                href="https://github.com/tdavidson/reporting"
+                href="https://github.com/tdavidson/portfolio"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-foreground underline underline-offset-4 hover:text-foreground/80"
@@ -103,12 +106,12 @@ export default function SupportPage() {
                 </a>
               </li>
               <li>
-                <a href="https://github.com/tdavidson/reporting" target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 hover:text-foreground transition-colors">
+                <a href="https://github.com/tdavidson/portfolio" target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 hover:text-foreground transition-colors">
                   <Github className="h-3.5 w-3.5" />GitHub
                 </a>
               </li>
               <li>
-                <a href="https://github.com/tdavidson/reporting/blob/main/LICENSE.md" target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 hover:text-foreground transition-colors">
+                <a href="https://github.com/tdavidson/portfolio/blob/main/LICENSE.md" target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 hover:text-foreground transition-colors">
                   <Scale className="h-3.5 w-3.5" />License
                 </a>
               </li>
@@ -216,7 +219,7 @@ export default function SupportPage() {
             processing, and an AI provider, with prebuilt integrations for several third-party services
             across the stack. Download it from{' '}
             <a
-              href="https://github.com/tdavidson/reporting"
+              href="https://github.com/tdavidson/portfolio"
               target="_blank"
               rel="noopener noreferrer"
               className="text-foreground underline underline-offset-4 hover:text-foreground/80"
@@ -242,7 +245,7 @@ export default function SupportPage() {
             &ldquo;Hemrock&rdquo; or &ldquo;Unstructured Ventures&rdquo; names or logos &mdash; if you fork or
             redeploy the software, please use your own branding. Read the{' '}
             <a
-              href="https://github.com/tdavidson/reporting/blob/main/LICENSE.md"
+              href="https://github.com/tdavidson/portfolio/blob/main/LICENSE.md"
               target="_blank"
               rel="noopener noreferrer"
               className="text-foreground underline underline-offset-4 hover:text-foreground/80"
@@ -282,6 +285,12 @@ export default function SupportPage() {
           </p>
           <p className="text-muted-foreground mb-2">
             Click any company to open its detail page. Anyone with write access to the portfolio can edit company details, metrics and aliases (alternative names that help the system match inbound emails to the right company).
+          </p>
+          <p className="text-muted-foreground mb-2">
+            With <strong>Company news</strong> turned on (Settings &rarr; Portfolio, off by default), a <strong>This week</strong> panel
+            lists the week&rsquo;s news, one line per company, most important first. The fund&rsquo;s AI looks each company up on the
+            web at most once a week, keeps only dated items with a source, and stays under a monthly token cap the admin sets. A
+            company is followed when it has a website and is not marked &ldquo;Leave out of company news&rdquo;.
           </p>
           <p className="text-muted-foreground">
             The header&rsquo;s notes and chat buttons open the fund-level notes and the Analyst. Each note belongs to an entity, and is read by the people who can see that entity.
@@ -337,6 +346,12 @@ export default function SupportPage() {
             the right side (or toggled via the chat button on mobile) lets your team leave company-specific
             observations. Each note belongs to an entity: on a company two funds share, Fund I&rsquo;s notes are
             read only by people who can see Fund I.
+          </p>
+          <p className="text-muted-foreground mb-2">
+            <strong>Contacts</strong> are people, each with a name, email, title, whether they are the primary contact and whether
+            they get metric requests; edit them one by one or paste a list. Inbound matching and asks use their emails. With company
+            news on, a <strong>News</strong> section lists the company&rsquo;s recent items with their sources; an admin can dismiss an
+            item for everyone.
           </p>
           <p className="text-muted-foreground">
             The company page also has an <strong>Investments</strong> section with the fund&rsquo;s transactions in
@@ -394,6 +409,13 @@ export default function SupportPage() {
             holds emails that match a deal in diligence (<strong>Diligence match</strong>, accepted into its data room
             by a person), and NAV, capital-call and distribution notices from funds you hold &mdash; each fund notice
             is approved into the right entity.
+          </p>
+          <p className="text-muted-foreground mb-2">
+            <strong>Unusual value</strong> flags a KPI read from an email that is far from the company&rsquo;s previous period for
+            the same metric: a likely units slip (about a thousand times, or a thousandth), a change of sign, three times higher or
+            lower, or a percentage moving 50 points. The value is saved as usual, and the review shows the earlier value beside it;
+            rejecting it removes the value, unless someone has edited it since. It is on by default (Settings &rarr; Portfolio &rarr;
+            Review checks), and values typed in by a person are never checked.
           </p>
           <p className="text-muted-foreground mb-2">
             Each review item shows you the issue type, the extracted value (if any), and a snippet of
@@ -461,6 +483,13 @@ export default function SupportPage() {
             <strong>Google Drive</strong> in Settings, every inbound email and its attachments are saved
             into company-specific folders &mdash; organized by company name &mdash; so you always have
             the original source files alongside the extracted data.
+          </p>
+          <p className="text-muted-foreground mt-2">
+            <strong>Mailbox reading</strong> (off by default). Instead of forwarding, each member can connect their own Gmail, Google
+            Workspace or Microsoft 365 mailbox in Settings &rarr; Mailbox reading, once an admin has turned it on there. Only messages
+            to or from a company contact, a company&rsquo;s own domain or an authorized sender are downloaded; everything else is left
+            where it is. Mail you sent counts as your own, mail you received is handled like forwarded mail, and a message in two
+            mailboxes is taken once. Check now, read older mail (up to 24 months) or disconnect from the same page.
           </p>
           <p className="text-muted-foreground mt-2">
             Inbound is open to every member by default. An admin can make it <strong>Admins only</strong> in
@@ -544,7 +573,8 @@ export default function SupportPage() {
             The <strong>email composer</strong> takes a plain-text subject and body, pre-filled from your last ask.
             Set the from name and address, the reporting period and the date responses are due, add CC and BCC,
             and send yourself a test first. Emails go out through whichever outbound provider your admin has
-            configured (Gmail, Resend, or Postmark).
+            configured (Gmail, Outlook, Resend, or Postmark). With Gmail or Outlook, asks go out from a person&rsquo;s own
+            mailbox and replies come back to it.
           </p>
           <p className="text-muted-foreground mb-2">
             Each request is logged with its recipient list, send timestamp, and delivery results. You
@@ -552,6 +582,13 @@ export default function SupportPage() {
             grid of companies by quarter, each marked yes, no, n/a or waived, so you can see who still owes a report.
             Operational reminders (Settings) can email you when it&rsquo;s time to send the quarterly ask and which
             companies haven&rsquo;t responded by the due date.
+          </p>
+          <p className="text-muted-foreground mb-2">
+            <strong>Follow-ups</strong> (optional) chase companies that haven&rsquo;t answered by the due date. A follow-up can list
+            only the metrics a company still owes (<code className="font-mono text-xs">{'{{missingMetrics}}'}</code>), go to companies
+            that reported part of the period, and reply in the same thread as the original ask. The <strong>completeness grid</strong>
+            shows company by metric for a quarter, with a shortcut to ask only the companies with gaps. Requests go to the contacts
+            marked to get them.
           </p>
           <p className="text-muted-foreground">
             When companies reply to your ask email with their report, those replies flow into the
@@ -570,7 +607,13 @@ export default function SupportPage() {
             Everyone can set their display name, two-factor authentication, note notifications, and their own API and MCP keys; non-admins can also connect their own Affinity key and read the AI summary prompt.
           </p>
           <p className="text-muted-foreground mb-2">
-            Admins configure the <strong>organization</strong> &mdash; fund name, logo and address, the sign-in page, appearance (accent colour), currency, team and roles, AI providers (Anthropic, OpenAI and/or OpenRouter), inbound email (Postmark or Resend) and authorized senders, outbound email (Gmail, Resend or Postmark), authentication email templates, file storage (Google Drive), analytics, usage tracking, operational reminders, Agent access and the version card &mdash; and turn on each <strong>product</strong>.
+            Admins configure the <strong>organization</strong> &mdash; fund name, logo and address, the sign-in page, appearance (accent colour), currency, team and roles, AI providers (Anthropic, OpenAI and/or OpenRouter), inbound email (Postmark or Resend) and authorized senders, outbound email (Gmail, Outlook, Resend or Postmark), mailbox reading, Slack, authentication email templates, file storage (Google Drive), analytics, usage tracking, operational reminders, Agent access and the version card &mdash; and turn on each <strong>product</strong>.
+          </p>
+          <p className="text-muted-foreground mb-2">
+            <strong>AI providers have no default model.</strong> After saving a key, choose a model from the provider&rsquo;s current
+            list; until one is chosen, AI features stop and say so. Settings flags a chosen model the provider has retired or is
+            retiring. Everyone can also pick their navigation layout in <strong>Settings &rarr; Layout</strong>: the sidebar, a fixed
+            sidebar, or a top menu.
           </p>
           <p className="text-muted-foreground mb-2">
             Each product group has a <em>Turn on</em> button and a row per feature, set to members, admins only, or off: <strong>Portfolio reporting</strong> (default metrics, the AI summary prompt, dashboard entities), <strong>Investment workflow</strong> (deal screening, external deal research, known referrers, AI models, diligence schemas, style anchors, defaults and caps, the Affinity connection), <strong>LP Reporting</strong> (the LP portal), and <strong>Fund operations</strong> &mdash; whose accounting configuration lives on each entity&rsquo;s Admin page. A danger zone at the end of the organization settings permanently deletes all fund data.
@@ -614,11 +657,28 @@ export default function SupportPage() {
               admins only, or off &mdash; and off denies it to everyone, admins included, without deleting data.
             </p>
           </div>
+          <div id="digests" className="pl-4 border-l-2 border-border mb-2">
+            <h3 className="font-medium mb-1">Digests &amp; Slack</h3>
+            <p className="text-muted-foreground mb-2">
+              In <strong>Settings &rarr; Digests</strong>, each person can turn on a daily digest, a weekly digest (on the weekday they
+              pick), both or neither, and choose what goes in each: changes waiting for their approval, new company updates, the
+              largest KPI moves, unusual values in Review, team notes, company news, the quarter close, administrator statement review
+              and deadlines. Only what your access covers is offered, cut to your entities. A digest with nothing in it is not sent;
+              <strong> Send me one now</strong> sends one at once.
+            </p>
+            <p className="text-muted-foreground">
+              Each digest goes by email, as a Slack direct message, or both. An admin sets up the fund&rsquo;s own Slack app in
+              <strong> Settings &rarr; Slack</strong> (DOCS.md has the manifest), and members are found in Slack by their account email.
+              With <strong>Approve from Slack</strong> on (off by default), each waiting change in a Slack digest has Approve and Reject
+              buttons, decided under the same rules as the Approvals page; publishing to LPs is still approved in the app. Over MCP,
+              ask for your digest any time, or change your digest settings from the chat.
+            </p>
+          </div>
           <p className="text-muted-foreground">
             For detailed technical setup instructions &mdash; configuring Supabase, environment
             variables, encryption keys, email providers, deployment, and more &mdash; see DOCS.md in the{' '}
             <a
-              href="https://github.com/tdavidson/reporting"
+              href="https://github.com/tdavidson/portfolio"
               target="_blank"
               rel="noopener noreferrer"
               className="text-foreground underline underline-offset-4 hover:text-foreground/80"
@@ -795,8 +855,8 @@ export default function SupportPage() {
             with skip logic against ingestion + research), <strong>Draft</strong> (assemble paragraphs with
             paragraph-level citations), <strong>Score</strong> (rate each rubric dimension; partner-only
             dimensions like team get null score with supporting material), <strong>Render</strong> (markdown,
-            .docx download, or native Google Doc). Long stages run as background jobs picked up by a worker
-            every minute.
+            .docx download, or native Google Doc). Long stages run as background jobs that start as soon as they are
+            queued; a job still waiting after a minute shows <strong>Start now</strong> on the deal page, which presses itself once.
           </p>
           <p className="text-muted-foreground mb-2">
             The memo editor is a two-pane view: rendered memo on the left with inline citation markers and
@@ -814,7 +874,10 @@ export default function SupportPage() {
             per lead partner. Settings &rarr; Investment Workflow &rarr; Diligence &rarr; Defaults &amp; caps
             sets per-deal and monthly token caps (with a current-month usage bar), the research web-search toggle
             and the transcription check; <em>Per-stage AI models</em> picks a model per stage &mdash; e.g. a cheap
-            model for ingest, a stronger one for draft.
+            model for ingest, a stronger one for draft. A stage left unset takes a model from the provider&rsquo;s current list in the
+            fund model&rsquo;s family (a faster one for reading documents, the fund&rsquo;s own for drafting), and the page shows which.
+            From Claude or ChatGPT you can also ask the assistant to run a stage on its own model, even when the fund has a key; the
+            fund&rsquo;s cost caps then don&rsquo;t apply.
           </p>
           <p className="text-muted-foreground mt-2">
             <strong>Rounds.</strong> Diligence runs in rounds: the first data room, a follow-up request, continued diligence. Each
@@ -869,8 +932,31 @@ export default function SupportPage() {
             goes down with nothing realized and the target&rsquo;s starts on the transfer date, so neither reports proceeds it never
             received. A journal entry that only moves cost between two holdings is read as a transfer when it is posted or imported.
           </p>
+          <p className="text-muted-foreground mb-2">
+            An asset received in kind (stock in an acquisition, tokens or a stablecoin returned by a fund) can name the
+            <strong> exit that paid for it</strong>. Linked, the exited holding is credited with the value, the received holding carries
+            it as its basis, and the fund&rsquo;s totals count it once, not as both cash realized and a new investment. Such rows are
+            tagged <em>In kind</em>. A refund of contributions from a fund you hold is its own notice kind: it lowers contributions
+            instead of counting as a distribution.
+          </p>
           <p className="text-muted-foreground">
             Anyone with write access to investments can add, edit or delete transactions. For exited companies the FMV reflects total realized proceeds; for written-off companies it shows zero; and for active companies it uses the latest share price multiplied by the shares still held &mdash; or, where no share price has been recorded, the remaining cost plus its marks. Investment data can also be bulk-imported via the Import page by pasting transaction data from a spreadsheet.
+          </p>
+        </div>
+
+        <div id="valuation-support" className="pl-4 border-l-2 border-border">
+          <h3 className="text-base font-medium mb-2">Valuation support</h3>
+          <p className="text-muted-foreground mb-2">
+            <strong>Portfolio &rarr; Valuation support</strong> gathers the evidence behind each mark for an entity and a period end:
+            cost and fair value, the last mark and its basis, mark changes booked in the period, the latest figures the company
+            reported (linked to the email they came from), a fund holding&rsquo;s latest NAV statement, and the round and period
+            documents on file. It flags a holding with no figures within six months, a mark older than the period, a manual mark
+            change with no note or document, and a company investment with no round document.
+          </p>
+          <p className="text-muted-foreground">
+            <strong>Download pack</strong> gives one ZIP with a PDF (a cover, a summary table and a page per holding) and each
+            holding&rsquo;s documents, for an auditor or valuation committee. <strong>Ask for what&rsquo;s missing</strong> opens Asks
+            with the flagged companies selected and a message listing what each one owes.
           </p>
         </div>
 
@@ -962,7 +1048,24 @@ export default function SupportPage() {
               uploaded, attached to the entries they support (elsewhere the page appears only while one is waiting). Partnership
               expenses, on the management company or a GP entity, bills the funds for expenses it paid on their behalf with a
               quarterly <em>partnership invoice</em>: pick the date range and allocation basis, add or remove expenses and credit or
-              adjustment lines, and expenses not billed yet carry to the next invoice.
+              adjustment lines, and expenses not billed yet carry to the next invoice. Each entity has a <strong>mailing
+              address</strong> (Edit vehicle, or the letterhead dialog), which its invoices, notices, statements and letters print; an
+              issued invoice keeps the addresses it was issued with until you choose <em>Reprint addresses</em>, and prints the dates it
+              bills. From Claude or ChatGPT, ask for an invoice&rsquo;s PDF and you get a link that works for an hour.
+            </p>
+            <p className="text-muted-foreground mt-2">
+              <strong>Management fee schedule.</strong> On an entity&rsquo;s Allocation terms page, the fee terms are written out as
+              periods an admin can edit: due date, rate, basis, the capital it is calculated on, the fee, and per-partner lines for a
+              later closer&rsquo;s catch-up, equalization and adjustments. Posting a period books the fund&rsquo;s fee with each partner
+              charged their lines and, when there is one, the management company&rsquo;s receivable, and makes an invoice PDF. A vehicle
+              can draft or post periods on their due dates, get reminders before each one, and spread a fee billed in advance over its
+              months.
+            </p>
+            <p className="text-muted-foreground mt-2">
+              <strong>Recurring entries.</strong> The journal&rsquo;s <em>Recurring</em> tab holds entries that repeat monthly,
+              quarterly, every six months or yearly on a chosen day: an accrued expense, a prepaid release, loan interest, the monthly
+              fee spread. Each one reminds you, saves a draft or posts on its due dates. Dates before it was switched on are never
+              booked by themselves; they are listed as missed, for you to review and book.
             </p>
             <p className="text-muted-foreground mt-2">
               <strong>Credit facilities.</strong> A subscription line or other borrowing is a register on the capital accounts page:
@@ -992,6 +1095,14 @@ export default function SupportPage() {
               spreadsheet</em> &mdash; a partner column, an amount, and optionally what was paid and when. The sheet fills
               each partner&rsquo;s line for you to check, and anything already paid is recorded as a receipt when you
               issue, so the call shows who has paid from the start.
+            </p>
+            <p className="text-muted-foreground mt-2">
+              <strong>Paying a distribution.</strong> Before declaring, the preview lists what would stop or should worry it, and
+              <em> Calculation (.xlsx)</em> shows the waterfall partner by partner. After declaring, mark the calculation reviewed, check
+              the administrator&rsquo;s distribution file against the books, and download the <em>payout sheet</em> (admins), which uses
+              each partner&rsquo;s bank details: entered by an admin, encrypted, verified by a recorded callback, and never entered or
+              revealed from a chat. A declared distribution with no payments against it can be voided. A close through the fund&rsquo;s
+              end date books any carry paid beyond the entitlement as owed back by the GP.
             </p>
           </div>
         </div>
@@ -1088,6 +1199,27 @@ export default function SupportPage() {
           </p>
         </div>
 
+        <div id="checklists">
+          <h2 className="text-base font-medium mb-2 flex items-center gap-2">
+            <ListChecks className="h-4 w-4 text-muted-foreground" />
+            Checklists
+          </h2>
+          <p className="text-muted-foreground mb-2">
+            Checklists are the fund&rsquo;s own controls for a period close, a capital call, a distribution, a quarter&rsquo;s LP
+            statements and an LP letter. An admin writes the templates in <strong>Settings &rarr; Checklists</strong>, starting from a
+            generic one per type: each item states the control, the evidence that proves it, how to complete it, an optional
+            automatic check (period closed, no draft entries, statement review signed off, call posted, letter final and so on) and
+            whether it is required before approval. Templates are versioned; a checklist keeps the version it started with.
+          </p>
+          <p className="text-muted-foreground">
+            A checklist shows on the record it is for: a call or distribution on Capital accounts, a close on the periods page, a
+            quarter&rsquo;s statements in Statement review, a letter in its editor. Each tick, note and review records who did it and
+            from where (the app, an assistant, the API or an automatic check). Whoever worked the items can&rsquo;t approve while someone
+            else in the fund could, required items block approval, and an assistant marks an item done only with evidence or a passing
+            check.
+          </p>
+        </div>
+
         <div id="letters">
           <h2 className="text-base font-medium mb-2 flex items-center gap-2">
             <FileText className="h-4 w-4 text-muted-foreground" />
@@ -1114,6 +1246,16 @@ export default function SupportPage() {
             and source documents to the brief; they are never shown to investors, and neither is the draft&rsquo;s
             &ldquo;Missing information&rdquo; list. Gross figures come from the performance report and net TVPI, DPI and IRR as
             the administrator reports them; a missing figure is listed, never worked out.
+          </p>
+          <p className="text-muted-foreground mb-2">
+            <strong>Reconciled, then verified.</strong> The <strong>Reconciliation</strong> panel checks the quarter&rsquo;s figures
+            before a letter is drafted: the outside ledger against the books, calls and distributions three ways, marks against their
+            documents, the portfolio against the books, token prices, the roll-forward from the last final letter, and the
+            administrator&rsquo;s review. A break that is right is explained once. When nothing is open the figures are frozen, and the
+            draft is written from that set; a later change in the quarter marks it stale. The <strong>Verification</strong> panel checks
+            the letter&rsquo;s text against the frozen figures: every number, every table total, and the narrative (no investor named,
+            values off a quarter-end statement disclosed, claims sourced). Both are advisory by default and show as review flags; a
+            vehicle can make them <strong>Required</strong>, and then a letter can&rsquo;t be marked final until they pass.
           </p>
           <p className="text-muted-foreground mb-2">
             <strong>Charts.</strong> On a draft, the Charts panel draws fund-performance charts from the entity&rsquo;s portfolio as of
@@ -1151,6 +1293,11 @@ export default function SupportPage() {
           </p>
           <p className="text-muted-foreground mb-2">
             <strong>Documents</strong> manages the portal side: invite LPs and their authorized users (one at a time or from a pasted sheet), the onboarding checklist with LP uploads to review, shared documents, and messages. <strong>Preview portal</strong> shows the portal as an LP sees it, and <strong>Activity</strong> shows who logged in, viewed or downloaded.
+          </p>
+          <p className="text-muted-foreground mb-2">
+            <strong>Emails to LPs</strong> (announcements, statements, letters, documents and notices) reach every investor, with a
+            portal account or not: without one, they go to the contact email on the record with the file attached. Every review step
+            has <strong>Send a test to me</strong>, which sends the exact email once to your own address and publishes nothing.
           </p>
           <p className="text-muted-foreground">
             These are separate switches under LP Reporting: LPs, LP Capital Accounts, LP Documents and Sharing, and LP Activity Log.
@@ -1401,6 +1548,8 @@ export default function SupportPage() {
               <li><strong>Views</strong> &mdash; ask for a view (&ldquo;NAV, unfunded and the largest positions by vehicle&rdquo;) or a starter view, see it previewed in the chat, save it to Views, and export it as PDF or Excel.</li>
               <li><strong>Report cards</strong> &mdash; one investor&rsquo;s card, optionally as of a past date, or a ZIP of cards for several investors or all you can see.</li>
               <li><strong>The books</strong> &mdash; post and unpost entries, correct a draft&rsquo;s lines, date, memo or partners with <em>edit draft entry</em>, then post it again; reading the statements as of any date.</li>
+              <li><strong>Monitoring</strong> &mdash; your daily or weekly digest on request, company news, unusual values, valuation support and its pack, metric completeness and company contacts.</li>
+              <li><strong>Checklists and wallets</strong> &mdash; start and work a checklist with evidence, and sync, classify, post and price wallet accounts.</li>
               <li><strong>Audit</strong> &mdash; read the outside firms&rsquo; activity log, and, for someone on an engagement, file a note to their firm&rsquo;s log.</li>
               <li><strong>Carried interest</strong> &mdash; the fund&rsquo;s carry is shown to anyone who can see LP capital; what each carry recipient personally earns needs GP economics access.</li>
             </ul>
@@ -1411,14 +1560,15 @@ export default function SupportPage() {
               <li><strong>Changes wait for you.</strong> A change the assistant makes comes back staged: it tells you what would change and asks. Say yes in the chat, or decide it on the Approvals page. Drafts and previews run at once; anything that goes out to LPs, and capital calls, always wait for a person. With an API key a change runs at once, apart from those.</li>
               <li><strong>Admin-only changes</strong> (issuing calls and distributions, reversing posted entries, reopening periods, finalizing K-1s) can still be proposed from a chat by a member; they wait for an admin.</li>
               <li><strong>More than one fund.</strong> If you linked sign-ins for several funds, ask the assistant which fund is active and to switch. Every result names its fund, and a change naming the wrong fund is refused.</li>
+              <li><strong>Your assistant&rsquo;s model or the fund&rsquo;s.</strong> With a fund AI key, work like the memo agent, a company summary or a letter draft runs on the key. Ask the assistant to do it itself instead and it spends nothing on the key; without a key, that is how it always works.</li>
               <li><strong>Limits.</strong> 300 reads or 60 changes a minute per fund. Download links last an hour. Long work (the memo agent, a close over many months) runs as a job you can ask about later.</li>
               <li><strong>A tool &ldquo;doesn&rsquo;t exist&rdquo;?</strong> The assistant fetched its tool list when the conversation began. Ask it to search its tools, or start a new conversation. If it&rsquo;s still missing, your access or the fund&rsquo;s switches don&rsquo;t include that area.</li>
             </ul>
             <p className="text-muted-foreground mt-1">
               The full guide is{' '}
-              <a href="https://github.com/tdavidson/reporting/blob/main/MCP.md" target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-foreground">MCP.md</a>
+              <a href="https://github.com/tdavidson/portfolio/blob/main/MCP.md" target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-foreground">MCP.md</a>
               , and every tool, with whether it changes anything and what happens when a chat calls it, is listed in{' '}
-              <a href="https://github.com/tdavidson/reporting/blob/main/MCP-TOOLS.md" target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-foreground">MCP-TOOLS.md</a>.
+              <a href="https://github.com/tdavidson/portfolio/blob/main/MCP-TOOLS.md" target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-foreground">MCP-TOOLS.md</a>.
             </p>
           </div>
           <p className="text-muted-foreground mt-2">
@@ -1504,10 +1654,10 @@ export default function SupportPage() {
             Navigation &amp; theme
           </h2>
           <p className="text-muted-foreground mb-2">
-            The sidebar follows the products: Review and Approvals (while something is waiting for you), Start, Getting started (admins, until setup is finished), Inbound, Deals, Diligence (Inbox, Analytics), Portfolio (Import, Investments, Asks, Interactions, Updates, Letters, Notes, Compliance), Views, LPs (Capital accounts, Documents, Preview portal, Activity), Financials, Usage, Audit, Settings and Support &mdash; only the sections you can see. A lock marks admin-only items, and admins see an Updates link when a new version is out.
+            The sidebar follows the products: Review and Approvals (while something is waiting for you), Start, Getting started (admins, until setup is finished), Inbound, Deals, Diligence (Inbox, Analytics), Portfolio (Import, Investments, Wallets, Valuation support, Asks, Interactions, Updates, Letters, Notes, Compliance), Views, LPs (Capital accounts, Documents, Preview portal, Activity), Financials, Usage, Audit, Settings and Support &mdash; only the sections you can see. A lock marks admin-only items, and admins see an Updates link when a new version is out.
           </p>
           <p className="text-muted-foreground mb-2">
-            At the bottom, the theme toggle cycles between System, Light and Dark; System follows your operating system&apos;s preference. The <strong>Hide sidebar</strong> button collapses it to an icon strip for more room.
+            On a computer, Settings &rarr; Layout moves the navigation into a fixed full-height sidebar or a top menu instead. At the bottom, the theme toggle cycles between System, Light and Dark; System follows your operating system&apos;s preference. The <strong>Hide sidebar</strong> button collapses it to an icon strip for more room.
           </p>
           <p className="text-muted-foreground">
             On a phone, a tab bar at the bottom holds four sections plus <strong>More</strong> for everything else; a dot on More means something is waiting. Install the app from the browser&rsquo;s Share or Install menu to use it full-screen.

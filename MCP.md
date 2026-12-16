@@ -18,6 +18,7 @@ This guide is for the people using the connection and the admin turning it on. T
 - [Working in more than one fund](#working-in-more-than-one-fund)
 - [What it can see](#what-it-can-see)
 - [Documents and downloads](#documents-and-downloads)
+- [Your assistant's model or the fund's](#your-assistants-model-or-the-funds)
 - [Limits](#limits)
 - [What it can do](#what-it-can-do)
 - [Troubleshooting](#troubleshooting)
@@ -102,6 +103,10 @@ Ask for a document "as a PDF" (an LP's capital account statement, a report card 
 
 To give the fund a file larger than a chat can carry, the assistant asks for a signed upload link, uploads the file there, then registers it.
 
+## Your assistant's model or the fund's
+
+Some work needs a model: running the memo agent, answering a question from a data room, writing a company summary, reading an import, drafting or verifying a letter, reading a receipt or a company update. On a fund with no AI key, your assistant always does it with its own model, through the same tools ([AI without a server key](./DOCS.md#ai-without-a-server-key)). On a fund with a key, the key does it by default, and you can still ask the assistant to do it itself ("run the ingest on your own model"). It passes `runner: "assistant"`, the tool spends nothing on the key, and the work comes back to the assistant as it would on a keyless fund. For the memo agent the whole run stays with the assistant, follow-up stages included, and the fund's cost caps don't apply.
+
 ## Limits
 
 | Limit | Value |
@@ -112,21 +117,25 @@ To give the fund a file larger than a chat can carry, the assistant asks for a s
 | Download links | 1 hour, for the person who asked |
 | Tool list | Fetched once per conversation by Claude and ChatGPT; a tool added since then is found with `search_tools` and run with `call_tool` |
 
-Work that takes longer than a call (the memo agent, deal research, a long company update, a period close over many months) keeps running after the chat moves on. The tool returns a job, and the assistant checks on it when you ask. A long close stops at its time limit and says what remains; run it again to continue.
+Work that takes longer than a call (the memo agent, deal research, a long company update, a period close over many months) keeps running after the chat moves on. The tool returns a job, and the assistant checks on it when you ask; checking a memo-agent job that has sat queued starts it. A long close stops at its time limit and says what remains; run it again to continue.
 
 ## What it can do
 
 [MCP-TOOLS](./MCP-TOOLS.md) lists every tool by area, generated from the code, with whether it changes anything and what happens when a chat calls it. In short:
 
-- **Portfolio**: companies, investments and marks, KPIs, company updates (pass one in chat and it goes through the same pipeline as an emailed update), fund holdings, cost transfers.
-- **Books**: accounts, the journal (post, edit drafts, reverse), bank feed and reconciliation, periods and the close, statements as of any date, the waterfall, capital calls and distributions, vendors and the 1099 worksheet, LP closings, the management company and intercompany charges, the QuickBooks and Carta import.
-- **LPs**: the register, commitments, capital accounts, live reports and report cards, statements on each basis and publishing them to the portal, call and distribution notices (emailed too), call receipts, administrator figures, the portal, the LP inbox, onboarding and LP documents, letters.
+- **Portfolio**: companies, investments and marks, KPIs, company updates (pass one in chat and it goes through the same pipeline as an emailed update), fund holdings, cost transfers, in-kind proceeds.
+- **Monitoring**: company contacts, metric completeness and follow-ups, company news, unusual values in Review, valuation support and its pack, and your own mailbox reading (connect, check, read older mail).
+- **Digests and Slack**: your daily or weekly digest on request or since a date, your digest settings, sending one now, linking your Slack account; for admins, the Slack app's settings and Slack approvals.
+- **Wallets**: wallet accounts and their token ledgers, sync and CSV import, classifying and posting movements, tokens and asset groups, prices and marks, the cutover, stablecoin allocations.
+- **Books**: accounts, the journal (post, edit drafts, reverse), bank feed and reconciliation, periods and the close, statements as of any date, the waterfall, capital calls and distributions, vendors and the 1099 worksheet, LP closings, the management company and intercompany charges, the management fee schedule and its invoices, recurring entries, partnership invoices and their PDFs, entity mailing addresses, the QuickBooks and Carta import.
+- **LPs**: the register, commitments, capital accounts, live reports and report cards, statements on each basis and publishing them to the portal, call and distribution notices (emailed too), call receipts, administrator figures, the portal, the LP inbox, onboarding and LP documents, test sends to yourself, letters with their reconciliation, frozen figures and verification.
 - **GP economics**: carry payments and escrow, member weights, portfolio-company fees, deal-by-deal carry.
 - **Deals and diligence**: deal flow, the data room, the checklist, the memo agent, rounds, memos.
 - **Forecast and construction**: plans, scenarios, variance, the Excel model.
 - **Tax, compliance and admin**: book-to-tax adjustments, the tax-year lock, K-1 packages and their delivery (e-K-1 consent included), tax forms, realized gains, the state worklist, the compliance calendar, setup, the team.
 - **Dashboards and views**: the home dashboard, portfolio, company, statements, LP and capital-call dashboards, charts, saved dashboards and custom views.
 - **Questions across the data**: for questions no named tool answers ("which companies did we invest in last year below a $20M valuation?"), the query tools filter and total the fund's own data within your access.
+- **Checklists**: templates, starting and working a checklist with evidence, its automatic checks, and review.
 - **Audit**: outside firms' activity log, and notes filed into it.
 
 [PARITY](./PARITY.md) records what the app can do that MCP and the API can't yet, and why.

@@ -37,6 +37,9 @@ Designed as a single-tenant deployment per fund. You control your own data, your
 | [Google Cloud](https://console.cloud.google.com) (OAuth) | Google Drive archiving + Gmail sending | If you want to save emails/attachments to Drive or send via Gmail |
 | [Microsoft Entra](https://entra.microsoft.com) app registration | Outlook (Microsoft 365) sending | If you want to send asks, follow-ups or notices from a company Microsoft 365 mailbox. See [Optional: Outlook](#optional-outlook-microsoft-365) |
 | [Zerion](https://zerion.io/api) API key | Wallet history for EVM chains and Solana | If you track token holdings through wallet accounts. See [Optional: Wallet accounts](#optional-wallet-accounts) |
+| Gmail API or Microsoft Graph `Mail.Read` (same OAuth apps as sending) | Mailbox reading: members connect their own mailbox instead of forwarding | If members want mail with portfolio companies to reach Inbound by itself. Off by default. See [Optional: Mailbox reading](#optional-mailbox-reading) |
+| [Slack](https://api.slack.com/apps) app | Daily and weekly digests as Slack direct messages, and approving from Slack | If members want digests in Slack. See [Optional: Slack](#optional-slack) |
+| Anthropic key with web search | Company news: a weekly web lookup per company | If an admin turns on Company news (off by default) |
 
 ### The quick way: `npm run setup`
 
@@ -131,8 +134,11 @@ If you're using a custom domain, configure it in your hosting platform's domain 
 #### Background jobs
 
 Background work (OCR of scanned attachments, deal research, the memo agent, backfills) starts the
-moment it is queued: the app calls its own worker route at `NEXT_PUBLIC_SITE_URL`, authenticated
-with `CRON_SECRET`. One scheduled job, `/api/cron/tick`, is the safety net and runs the periodic
+moment it is queued. Memo-agent jobs run in the same request that queued them, after the response
+is sent; the rest call their own worker route at `NEXT_PUBLIC_SITE_URL`, authenticated with
+`CRON_SECRET`. Set `NEXT_PUBLIC_SITE_URL` to the deployment's https address with no trailing slash:
+the call follows one redirect to the same host, but no more. A memo-agent job still queued after a
+minute shows **Start now** on the deal page, which presses itself once. One scheduled job, `/api/cron/tick`, is the safety net and runs the periodic
 jobs. `vercel.json` runs it once a day at 13:00 UTC, which fits Vercel's free Hobby plan (Hobby only
 allows jobs that run at most once a day).
 
@@ -151,6 +157,13 @@ that has not turned a feature on pays nothing for it:
 | Ops reminders | Reminders are turned on (Settings → Reminders) |
 | Out-of-thesis digest | Mondays, when deal screening is turned on |
 | Document hashes | Company documents or update attachments have not been fingerprinted yet (a one-time backfill, in small batches) |
+| Company follow-ups | Follow-up emails to companies that haven't answered the data request are turned on |
+| Management fee periods | A vehicle's fee schedule drafts or posts its own periods, or a monthly fee spread does |
+| Recurring entries | A recurring journal entry drafts or posts on its own |
+| Wallet sync and token prices | An on-chain or exchange wallet syncs daily, or a holding is priced by a token provider (prices stored on the fund's schedule) |
+| Company news | Company news is turned on (each company looked at no more than once a week) |
+| Mailbox reading | A member has connected a mailbox for reading (also renews push) |
+| Digests | A member has a daily or weekly digest on (each sent on its day only) |
 
 On a paid plan you can add a faster safety net for the queues alone. It never runs the
 once-a-day jobs:
@@ -520,6 +533,33 @@ Slack lets members get their daily and weekly digests as direct messages, and, w
 5. Optional: turn on **Approve from Slack**. It needs the signing secret, so every button press can be checked as really coming from your Slack app. A press is decided as the linked member under the same rules as the Approvals page, and counts only while their Slack email still matches their account email. Publishing notices or statements to LPs is never approved from Slack; those buttons open the app instead. Approving from Slack skips the app's sign-in (and its two-factor check), so leave it off if your fund relies on that for approvals.
 
 Digests go out from the daily scheduled run (13:00 UTC by default), which starts the digest job only when some member has a digest on. Over MCP, admins can read the setup with `slack_settings` and turn approvals on or off with `set_slack_settings`; the token and secret are never taken through a chat.
+
+### Optional: Mailbox reading
+
+Instead of forwarding, a member can connect their own Gmail, Google Workspace or Microsoft 365
+mailbox with read access, and mail exchanged with portfolio companies reaches Inbound by itself. It
+is off for every fund until an admin turns it on in **Settings → Mailbox reading**; each member then
+connects, checks now, reads older mail (1 to 24 months) or disconnects. Only messages to or from a
+company contact, a company's own domain or an authorized sender are downloaded; everything else is
+left where it is.
+
+It uses the same OAuth apps as sending, with one more redirect URI and scope each:
+
+- **Google:** enable the Gmail API, add the redirect URI
+  `https://<your-domain>/api/mailbox/connect/google/callback`, and add the scope
+  `https://www.googleapis.com/auth/gmail.readonly` to the consent screen. It is a restricted scope:
+  a consent screen set to **Internal** (everyone in one Workspace) needs no Google verification; an
+  External app in testing works for up to 100 test users who reconnect weekly.
+- **Microsoft 365:** add the redirect URI `https://<your-domain>/api/mailbox/connect/microsoft/callback`
+  (Web platform) and the delegated Graph permission **Mail.Read**. Most tenants need an IT admin to
+  grant admin consent once.
+
+New mail is read by the daily run. For mail within minutes, Outlook push is automatic on an https
+deployment, and Gmail push needs a Pub/Sub topic (`GMAIL_PUBSUB_TOPIC`, `GMAIL_PUBSUB_TOKEN`).
+Over MCP: `mailbox_status`, `mailbox_check`, `mailbox_backfill`, `mailbox_disconnect` and, for
+admins, `set_mailbox_reading`. The full guide, including push, is
+[docs/spec/mailbox-reading.md](./docs/spec/mailbox-reading.md). Tables come from
+`20261209210000_mailbox_reading.sql`.
 
 ### Optional: Wallet accounts
 
@@ -899,13 +939,15 @@ The platform supports three AI providers, all optional (see [AI without a server
 | **OpenAI** | API key from [platform.openai.com](https://platform.openai.com) | Strong alternative with broad model selection |
 | **OpenRouter** | API key from [openrouter.ai](https://openrouter.ai) | Unified access to many model providers through one key |
 
-Each provider has a model selector in Settings: after saving your API key, choose a model from the provider's current list. **There is no default model.** Providers retire models on their own schedule, so a built-in default would break every fund on it the same day. Until a model is chosen for the provider in use, AI features stop with "Choose a model in Settings → AI providers". Settings, `setup_status` over MCP and the `/setup` page also flag a chosen model that the provider has retired, is retiring, or no longer lists for your key. Every memo-agent stage uses the fund's model unless you pick a different one for that stage in Settings → Memo agent (for example, a cheaper model for ingestion). The **Analyst** panel also has a model dropdown that shows models from all configured providers, with an "Auto" option that uses the fund's default.
+Each provider has a model selector in Settings: after saving your API key, choose a model from the provider's current list. **There is no default model.** Providers retire models on their own schedule, so a built-in default would break every fund on it the same day. Until a model is chosen for the provider in use, AI features stop with "Choose a model in Settings → AI providers". Settings, `setup_status` over MCP and the `/setup` page also flag a chosen model that the provider has retired, is retiring, or no longer lists for your key. Memo-agent steps that ask for a faster or mid-sized model take one from the provider's live list, in the fund model's family (on Anthropic, the newest Haiku or Sonnet; on OpenAI, the newest -mini), never larger than the fund's model and never one with an announced retirement; steps that need the strongest model use the fund's own. Pick a model for any step in Settings → Memo agent to override it, and the page shows what each unset step resolves to. The **Analyst** panel also has a model dropdown that shows models from all configured providers, with an "Auto" option that uses the fund's default.
 
 ### AI without a server key
 
 A server key is optional. Without one, your own assistant does the AI work: connect Claude, ChatGPT or Claude Code to `https://<your-domain>/api/mcp` (see [Connecting Claude, ChatGPT and other agents](#connecting-claude-chatgpt-and-other-agents)) and ask it. It reads the fund's data with the read tools, does the thinking with its own model, and writes the result back with the write tools, so the server needs no AI key at all. What it cannot replace is the web app's own AI buttons, which have no model of their own to borrow, and work that runs with nobody present, like parsing an email as it arrives.
 
 Choose in the onboarding wizard (**Use my own assistant**), in Settings → AI providers, with `npm run bootstrap -- --ai assistant`, or from chat with `setup_fund { "aiMode": "assistant" }`. Adding a key later switches the fund to the server key; your assistant can still do any of this either way. `setup_status` returns the same list as `ai.worksWithoutKey`, `ai.waitsForYou` and `ai.needsKey`.
+
+**Your assistant, even with a key.** A fund with a key can still hand a piece of work to your assistant instead of spending the key on it: ask, and the assistant passes `runner: "assistant"` to the tool. It works for the memo agent (`diligence_run_agent`, whole runs included), data-room questions, company summaries, imports, learning the memo voice, drafting and verifying a letter, receipts and company updates. The key stays the default for everything else.
 
 **Inbound email without a key.** Updates still arrive and are saved, but nothing reads them as they come in. Each waits on the Emails page as pending until you ask your assistant to **Process my inbox** (a prompt in the connector's menu): it lists them with `inbox_waiting`, reads each with `inbox_read`, records the figures with `record_metric_value` and files it under the company with `inbox_done`. A scanned PDF or image in an update waits the same way: `ocr_waiting` lists them, `ocr_page` shows your assistant each page as an image, and `ocr_save_text` saves what it read, which makes the file searchable like any other. A deal you add from chat (`deals_create_inbound`) is saved unanalysed, and `deals_inbound_detail` hands your assistant the pitch and the fund's thesis to write the analysis back with `deals_update_inbound`.
 

@@ -268,6 +268,19 @@ These behave differently on purpose and are not gaps.
 |---|---|---|---|
 | LP capital | Enter, verify or reveal partners' bank details | A person enters them, verifies them on a callback and can reveal them | `lp_bank_details` returns them masked, and `request_bank_details` asks partners to enter their own. Bank details are paid against, so they stay with a person on a callback |
 
+## Shipped with their tools since 2026-11-30
+
+These features arrived after the audit with app and MCP support together, so they add no rows above. Rows they touch (the Slack bot token, connecting Outlook) are listed as known differences.
+
+- **Checklists:** `checklist_templates`, `checklist_template_save`, `checklists`, `checklist_start`, `checklist_update_item`, `checklist_run_checks`, `checklist_review`.
+- **Digests and Slack:** `digest`, `digest_settings`, `set_digest_settings`, `send_digest_now`, `link_slack`, `slack_settings`, `set_slack_settings`, with `weekly_digest` and `set_weekly_digest`.
+- **Mailbox reading:** `mailbox_status`, `mailbox_check`, `mailbox_backfill`, `mailbox_disconnect`, `set_mailbox_reading`. Connecting a mailbox is a Google or Microsoft sign-in in the browser, as connecting Outlook for sending is.
+- **Monitoring:** `company_contacts`, `company_contacts_save`, `metric_completeness`, `company_news`, `valuation_support`, `valuation_support_pack`; unusual-value checks through `setup_fund`.
+- **Wallets and tokens:** the `crypto_*` tools listed under Portfolio above, plus `crypto_stablecoin_allocations` and `crypto_stablecoin_allocation_save`.
+- **Holdings:** `convert_to_basis_reclass`; in-kind links on `record_investment` and `update_investment`; refunds on `record_fund_notice` and `update_fund_notice`.
+- **Entities and invoices:** mailing addresses on `entity_profile` and `set_entity_profile`; `partnership_invoice_pdf`; `edit_partnership_invoice` with billed dates and `refreshAddresses`.
+- **Memo agent:** `diligence_job_status` starts a job left queued, as the deal page's Start now does. Tools that call the fund's model take `runner: "assistant"`, which has no app counterpart: it lets the assistant do the work instead of the fund's key.
+
 ## Closed on 2026-11-30 (this pass)
 
 Each tool calls the same `lib` function as its route (moved out of the route where it lived there), carries the route's domain and feature, and is admin-only where the route is. Each write, and each read that mirrors a GET, has its route/tool pair in `tests/three-door-parity.test.ts`.
