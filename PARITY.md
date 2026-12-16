@@ -267,7 +267,20 @@ Quick wins: each tool wraps the function its route already calls, with the route
 - **Statements:** `financial_statements_workbook` (the statement workpaper .xlsx as an hour-long download link, built by the same `lib/reports/statement-workbook-document.ts` the Statements export now uses).
 - **Company upkeep:** `edit_company_note` (author only), `delete_company_note` (author or admin), `company_summary`, `clear_company_summary`, through `lib/notes/edit.ts` and `lib/companies/summary-store.ts`, which the routes now share.
 
-## Closed on 2026-11-30
+## Shipped with their tools since 2026-11-30
+
+These features arrived after the audit with app and MCP support together, so they add no rows above. Rows they touch (the Slack bot token, connecting Outlook) are listed as known differences.
+
+- **Checklists:** `checklist_templates`, `checklist_template_save`, `checklists`, `checklist_start`, `checklist_update_item`, `checklist_run_checks`, `checklist_review`.
+- **Digests and Slack:** `digest`, `digest_settings`, `set_digest_settings`, `send_digest_now`, `link_slack`, `slack_settings`, `set_slack_settings`, with `weekly_digest` and `set_weekly_digest`.
+- **Mailbox reading:** `mailbox_status`, `mailbox_check`, `mailbox_backfill`, `mailbox_disconnect`, `set_mailbox_reading`. Connecting a mailbox is a Google or Microsoft sign-in in the browser, as connecting Outlook for sending is.
+- **Monitoring:** `company_contacts`, `company_contacts_save`, `metric_completeness`, `company_news`, `valuation_support`, `valuation_support_pack`; unusual-value checks through `setup_fund`.
+- **Wallets and tokens:** the `crypto_*` tools listed under Portfolio above, plus `crypto_stablecoin_allocations` and `crypto_stablecoin_allocation_save`.
+- **Holdings:** `convert_to_basis_reclass`; in-kind links on `record_investment` and `update_investment`; refunds on `record_fund_notice` and `update_fund_notice`.
+- **Entities and invoices:** mailing addresses on `entity_profile` and `set_entity_profile`; `partnership_invoice_pdf`; `edit_partnership_invoice` with billed dates and `refreshAddresses`.
+- **Memo agent:** `diligence_job_status` starts a job left queued, as the deal page's Start now does. Tools that call the fund's model take `runner: "assistant"`, which has no app counterpart: it lets the assistant do the work instead of the fund's key.
+
+## Closed on 2026-11-30 (this pass)
 
 Each tool calls the same `lib` function as its route (moved out of the route where it lived there), carries the route's domain and feature, and is admin-only where the route is. Each write, and each read that mirrors a GET, has its route/tool pair in `tests/three-door-parity.test.ts`.
 
