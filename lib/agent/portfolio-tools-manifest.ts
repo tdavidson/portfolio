@@ -496,6 +496,72 @@ export const PORTFOLIO_TOOL_MANIFEST: AgentToolMeta[] = [
     },
   },
   {
+    name: 'edit_company_note',
+    description:
+      "Change the text of one of your own notes on a portfolio company (company_notes gives each note's id). Only the author " +
+      'can edit a note.',
+    scope: 'write',
+    domain: 'portfolio',
+    accessDomain: 'relationships',
+    accessFeature: 'notes',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        company: COMPANY,
+        note_id: { type: 'string', description: "The note's id, from company_notes." },
+        content: { type: 'string', description: 'The new text, replacing the old.' },
+      },
+      required: ['company', 'note_id', 'content'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'delete_company_note',
+    description: 'Delete a note on a portfolio company: your own, or anyone\'s if you are an admin. company_notes gives each note\'s id.',
+    scope: 'write',
+    domain: 'portfolio',
+    accessDomain: 'relationships',
+    accessFeature: 'notes',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        company: COMPANY,
+        note_id: { type: 'string', description: "The note's id, from company_notes." },
+      },
+      required: ['company', 'note_id'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'company_summary',
+    description:
+      "A portfolio company's stored AI summary, as its page shows it: the latest one with its period and when it was made, " +
+      'and the earlier ones (history: true). Null when none has been made; company_generate_summary or company_save_summary make one.',
+    scope: 'read',
+    domain: 'portfolio',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        company: COMPANY,
+        history: { type: 'boolean', description: 'Also list earlier summaries (up to 50). Default false.' },
+      },
+      required: ['company'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'clear_company_summary',
+    description: "Delete every stored AI summary of a portfolio company (the page's Clear), so the next one starts fresh.",
+    scope: 'write',
+    domain: 'portfolio',
+    inputSchema: {
+      type: 'object',
+      properties: { company: COMPANY },
+      required: ['company'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'add_company_metric',
     description:
       'Start tracking a new KPI on a portfolio company (the metric definition, not a value): its name, unit, value type and ' +

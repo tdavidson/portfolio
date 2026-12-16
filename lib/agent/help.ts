@@ -105,13 +105,16 @@ const AREA_TOOLS: Partial<Record<HelpTopic, string>> = {
     'holding\'s terms, notices and NAV statements with the mark each booked; list_company_documents and read_company_document find ' +
     'and read a holding\'s files and update attachments. company_metrics lists a company\'s KPIs; add_company_metric, ' +
     'update_company_metric and delete_company_metric change which KPIs it tracks, and record_metric_value records a value. ' +
-    'company_notes reads the team\'s notes on a company; add_company_note adds one. mailbox_status says whether the person\'s own mailbox is connected for ' +
+    'company_notes reads the team\'s notes on a company; add_company_note adds one, edit_company_note and ' +
+    'delete_company_note change or remove one. company_summary reads its stored AI summary; clear_company_summary wipes it. mailbox_status says whether the person\'s own mailbox is connected for ' +
     'mailbox reading (off by default), and mailbox_check reads it now. Other read tools: search_tools finds them by keyword.',
-  books: 'entity_status lists what needs attention on one entity, each issue with a link to the page that fixes it; firm_drafts ' +
+  books: 'firm_overview shows every entity\'s books at a glance (closed through, drafts, open bank rows, tie-out); ' +
+    'firm_bank lists the open bank rows across them; entity_family gives an entity group\'s intercompany balances. ' +
+    'entity_status lists what needs attention on one entity, each issue with a link to the page that fixes it; firm_drafts ' +
     'lists the drafts waiting to post across every entity the person can see (post them with post_drafts per entity); ' +
     'close_status says where each entity stands for a quarter-end; preview_close shows what a close would allocate and what ' +
     'blocks it; create_suggested_drafts with dryRun lists the entries the Close page suggests for the open months, and with ' +
-    'their ids makes them as drafts. financial_statements, query_ledger and list_bank_transactions read the books. Other read ' +
+    'their ids makes them as drafts; period_entries reads back what a closed period allocated. financial_statements, query_ledger and list_bank_transactions read the books. Other read ' +
     'tools: search_tools finds them by keyword.',
 }
 

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### MCP: firm-wide reads, closed-period entries, note edits, stored summaries
+- **`firm_overview`, `firm_bank`, `entity_family`.** The firm landing (every entity's books at a glance), the firm-wide open bank rows, and an entity group's intercompany balances, each cut to the caller's entities and with management companies only for those who hold that access, as on the web.
+- **`period_entries`.** The allocation entries a closed period posted, by period id or end date.
+- **`edit_company_note`, `delete_company_note`.** Change your own note, or delete your own (any, for an admin). The rules moved to `lib/notes/edit.ts`, which the note route now calls; a note of an entity the caller cannot see is not found, as before through RLS.
+- **`company_summary`, `clear_company_summary`.** Read and wipe a company's stored AI summaries, through `lib/companies/summary-store.ts`, shared with the summary route.
+
 ### MCP: company notes and KPI definitions
 - **`company_notes`.** Read a company's notes as its page lists them, including notes on other companies that @mention it, each with author, date, entity and whether you have read it; cut to the entities you can see. The listing moved to `lib/notes/list.ts`, which the page's route now uses too.
 - **`add_company_metric`, `update_company_metric`, `delete_company_metric`.** Add, edit (or set inactive) and delete a company's KPI definitions, not just record values. The metric form's routes and the tools share `lib/metrics/definitions.ts`, which now also checks the value type on create and slug clashes on edit. A metric with values is deleted only with `delete_values: true`.

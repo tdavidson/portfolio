@@ -27,6 +27,8 @@ import { parseMetricPeriod } from '@/lib/metrics/period'
 import { createCompany } from '@/lib/companies/create'
 import { createCompanyNote } from '@/lib/notes/create'
 import { listCompanyNotes } from '@/lib/notes/list'
+import { deleteCompanyNote, editCompanyNote } from '@/lib/notes/edit'
+import { clearCompanySummaries, loadCompanySummaries } from '@/lib/companies/summary-store'
 import { createMetric, deleteMetric, metricSlug, updateMetric, type MetricFields } from '@/lib/metrics/definitions'
 import { EDITABLE_TXN_FIELDS, deleteInvestmentTransaction, updateInvestmentTransaction } from '@/lib/portfolio/transaction-edit'
 import { normalizeSecurityType, SECURITY_TYPES } from '@/lib/accounting/soi'
@@ -533,6 +535,48 @@ export const PORTFOLIO_HANDLERS: Record<string, AgentToolHandler> = {
         mentionedHere: n.companyId !== company.id, read: n.isRead,
       })),
     }
+  },
+
+  // Edit and delete a note (lib/notes/edit.ts), the same rules as the company page: only the author
+  // edits; the author or an admin deletes; another entity's note is not found.
+  edit_company_note: async ({ admin, fundId, userId, access }: AgentToolContext, input: any) => {
+    if (!userId) throw new Error('Editing a note needs a person behind the credential.')
+    const company = await resolveCompany(admin, fundId, String(input?.company ?? ''), access)
+    const note = unwrap(await editCompanyNote(admin, {
+      noteId: String(input?.note_id ?? ''), companyId: company.id, userId, content: input?.content, scope: await entityScopeFor(admin, access),
+    }))
+    return { company: company.name, note: { id: note.id, content: note.content, edited: note.edited } }
+  },
+
+  delete_company_note: async ({ admin, fundId, userId, access }: AgentToolContext, input: any) => {
+    if (!userId) throw new Error('Deleting a note needs a person behind the credential.')
+    const company = await resolveCompany(admin, fundId, String(input?.company ?? ''), access)
+    unwrap(await deleteCompanyNote(admin, {
+      noteId: String(input?.note_id ?? ''), companyId: company.id, userId, isAdmin: access.role === 'admin', scope: await entityScopeFor(admin, access),
+    }))
+    return { company: company.name, deleted: String(input?.note_id) }
+  },
+
+  // The company page's stored AI summary (lib/companies/summary-store.ts).
+  company_summary: async ({ admin, fundId, access }: AgentToolContext, input: any) => {
+    const company = await resolveCompany(admin, fundId, String(input?.company ?? ''), access)
+    const stored = await loadCompanySummaries(admin, company.id)
+    return {
+      company: company.name,
+      summary: stored.summary,
+      period: stored.period_label ?? null,
+      generatedAt: stored.generated_at,
+      ...(input?.history === true
+        ? { history: stored.history.slice(1).map(h => ({ summary: h.summary_text, period: h.period_label, generatedAt: h.created_at })) }
+        : { earlier: Math.max(0, stored.history.length - 1) }),
+    }
+  },
+
+  clear_company_summary: async ({ admin, fundId, access }: AgentToolContext, input: any) => {
+    const company = await resolveCompany(admin, fundId, String(input?.company ?? ''), access)
+    const { error, cleared } = await clearCompanySummaries(admin, company.id)
+    if (error) throw new Error('Could not clear the summaries.')
+    return { company: company.name, cleared }
   },
 
   // Metric definitions (lib/metrics/definitions.ts), the same functions the company page's metric

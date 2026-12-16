@@ -425,6 +425,22 @@ export const AGENT_TOOL_MANIFEST: AgentToolMeta[] = [
     inputSchema: EMPTY_SCHEMA,
   },
   {
+    name: 'period_entries',
+    description:
+      'The allocation entries a CLOSED period posted, read back from the ledger (the Periods page\'s entries for a period): ' +
+      'the close\'s own entries and the allocations made as entries were posted in the period, each with its lines by account ' +
+      'and partner. Name the period by period_id (list_periods) or by periodEnd, its last day.',
+    scope: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        period_id: { type: 'string', description: "The period's id, from list_periods." },
+        periodEnd: { type: 'string', description: 'YYYY-MM-DD: the last day of a closed period, instead of period_id.' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'preview_close',
     description: 'Preview closing a vehicle THROUGH a date without changing anything: the months the close would cover (it starts the day after the last closed period, so there are no gaps), what each month would allocate to each partner, and anything blocking it, such as drafts still sitting inside the window. Run this before close_period.',
     scope: 'read',

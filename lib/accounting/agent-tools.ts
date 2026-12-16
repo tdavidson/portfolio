@@ -49,7 +49,7 @@ import { auditTaxRun, missingAccountsMessage } from './tax-run-audit'
 import { unwrap } from '@/lib/service-outcome'
 import { exportLedgerTextPage, postLedgerText } from './text-ledger-run'
 import { listPeriods } from './periods'
-import { closeBudgetWithin, closeThrough, nextCloseStart, previewCloseThrough } from './close'
+import { closeBudgetWithin, closeThrough, loadCloseEntries, nextCloseStart, previewCloseThrough } from './close'
 import { createSuggestedDrafts, loadCloseEntrySuggestions } from './close-suggestions'
 import { reallocateVehicle } from './reallocate'
 import { cashTransferEntryIds, openingCashBefore, summarizeBankRec, type BankTxnState } from './bank'
@@ -427,6 +427,20 @@ const HANDLERS: Record<string, AgentToolHandler> = {
   run_waterfall: async (_ctx, input) => runWaterfall(Number(input.distributable), input.terms, input.state),
 
   list_periods: async ({ admin, fundId, portfolioGroup }) => listPeriods(admin, fundId, portfolioGroup),
+
+  // The Periods page's ?entriesFor=<periodId>: what a closed period allocated, from the ledger.
+  period_entries: async ({ admin, fundId, portfolioGroup }, input) => {
+    const periods = (await listPeriods(admin, fundId, portfolioGroup)) as any[]
+    const end = dateArg(input, 'periodEnd')
+    const period = input?.period_id
+      ? periods.find(p => p.id === String(input.period_id))
+      : end ? periods.find(p => p.period_end === end) : null
+    if (!input?.period_id && !end) throw new Error('Name the period: period_id (from list_periods) or periodEnd.')
+    if (!period) throw new Error(`No period ${input?.period_id ?? `ending ${end}`} on ${portfolioGroup}. list_periods shows them.`)
+    if (period.status !== 'closed') throw new Error(`${period.label ?? period.period_end} is not closed, so it has posted no allocation. preview_close shows what closing it would do.`)
+    const entries = await loadCloseEntries(admin, fundId, portfolioGroup, period.id)
+    return { vehicle: portfolioGroup, period: { id: period.id, label: period.label, start: period.period_start, end: period.period_end }, entries }
+  },
 
   // The Allocation terms page's fee schedule card, and the periods it charges with what is booked.
   fee_schedule: async ({ admin, fundId, portfolioGroup }) => {

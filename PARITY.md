@@ -20,13 +20,13 @@ The same answer from all three doors (web route, MCP, REST) is pinned by `tests/
 
 | Area | Gap | Partial | Rows |
 |---|---:|---:|---:|
-| Accounting: ledger, bank, close, statements | 13 | 10 | 23 |
+| Accounting: ledger, bank, close, statements | 13 | 6 | 19 |
 | LP capital, carry, tax, LP relations, management company | 7 | 9 | 16 |
-| Portfolio: companies, updates, metrics, emails, compliance | 23 | 16 | 39 |
+| Portfolio: companies, updates, metrics, emails, compliance | 22 | 15 | 37 |
 | Deal flow and diligence | 22 | 10 | 32 |
 | Settings, team, approvals, AI usage | 21 | 10 | 31 |
 | Investor portal (portal MCP) | 1 | 1 | 2 |
-| **Total** | **87** | **56** | **143** |
+| **Total** | **86** | **51** | **137** |
 
 A row can group related actions on one screen (view, add, edit and delete a metric definition, say), so these counts are not directly comparable with the earlier audit's 297 gaps and partials. Most of the drop comes from tools added since; a dozen rows are features added after that audit (carry escrow, portfolio-company fee offsets, engagements, fund connections, letter sync from Word or Google Docs, and others).
 
@@ -36,9 +36,9 @@ Ranked by how often each blocks a chat- or script-driven workflow, not by count.
 
 1. **Tax season.** The tax-year lock, K-1 packages and their delivery (e-K-1 consent included), tax forms, realized gains and the state worklist now have tools. Still app-only: a draft K-1 workbook, and recording a tax form outside onboarding.
 2. **LP relations and notices.** The inbox, onboarding, live report sharing, LP documents, emailed call notices, call receipts and publishing capital account statements now have tools. Still app-only: onboarding facts and history, previewing the portal as an investor, and the portal activity log.
-3. **The management company.** GP economics, carry escrow, portfolio-company fees, intercompany charges, the management company overview and deal-by-deal carry now have tools. Still app-only: the entity family's intercompany balances across the firm.
-4. **Books upkeep.** Vendors, the 1099 worksheet, journal filters, account edits and LP closings now have tools. Still app-only: the firm-wide bank, the entity's wire instructions and notice period, the statement workpaper, and posted bank rows (unpost, ignore).
-5. **Company upkeep.** Fund default metrics, notes (edit, delete, general notes), price feeds, crypto wallets attached to a holding (wallet accounts and their ledgers have tools), deleting documents and data points, and the compliance profile and filing status are app-only.
+3. **The management company.** GP economics, carry escrow, portfolio-company fees, intercompany charges, the management company overview, deal-by-deal carry and an entity family's intercompany balances now have tools.
+4. **Books upkeep.** Vendors, the 1099 worksheet, journal filters, account edits and LP closings now have tools. Still app-only: the entity's wire instructions and notice period, the statement workpaper, and posted bank rows (unpost, ignore).
+5. **Company upkeep.** Fund default metrics, general team notes, price feeds, crypto wallets attached to a holding (wallet accounts and their ledgers have tools), deleting documents and data points, and the compliance profile and filing status are app-only.
 6. **Inbound email.** There is no general inbox: an email that was not waiting for a keyless fund cannot be opened, assigned, rerouted, reprocessed or reviewed.
 7. **Team and access.** Per-member grants, fund default access, join requests, revoking an entity grant, removing a sender, the signup allow-list, engagements and turning a product off are app-only.
 8. **Diligence finishing.** The partner Q&A interview, deleting or reclassifying data-room documents, deleting notes and checklist items, replacing or reordering the checklist, overriding scores, memo paragraph order, draft history, and the Affinity and Drive imports have no tools.
@@ -55,13 +55,9 @@ Ranked by how often each blocks a chat- or script-driven workflow, not by count.
 | Bank feed with review kinds and duplicate candidates | `accounting/bank (GET)` | partial | `list_bank_transactions` | Review kind, QuickBooks and investment duplicate candidates |
 | Resolve a suspected duplicate bank row | `accounting/bank/duplicates (POST)` | gap | `ignore_bank_transaction` (drafted rows) | Link to the QuickBooks or investment entry, or keep separate |
 | Unpost a posted bank row; ignore a posted row with a reason | `accounting/bank (POST unpost, ignore)` | gap | `ignore_bank_transaction` refuses posted rows | Both actions on posted rows |
-| Firm overview (all entities, backlog) | `accounting/firm (GET)` | partial | `list_vehicles`, `close_status` | Wrap `loadFirmOverview` |
-| Firm-wide bank view | `accounting/bank/firm (GET)` | partial | `list_bank_transactions` per vehicle | Wrap `loadFirmBank` |
-| Entity family and intercompany balances | `accounting/firm/family (GET)` | partial | `partnership_invoices` | Wrap `loadFamilyIntercompany` |
 | Fund growth time series (quarterly, NAV composition) | `accounting/fund-timeseries (GET)` | gap | `query_funds` (monthly P&L and cash) | Wrap `fundTimeseries` |
 | Dated LP positions grid (tracking vehicles): view, edit one, import | `accounting/positions (GET/PUT)`, `positions/import (POST)` | gap | `lp_capital_summary`, `delete_lp_positions` | View, edit and import the grid |
 | Account register with balance carried in and running balance | `accounting/ledger (GET)` | partial | `query_ledger` | Carried-in and running balance |
-| Allocation entries a closed period posted | `accounting/periods (GET entriesFor)` | partial | `list_journal` by date | Direct lookup |
 | Seed the default chart onto an existing entity | `accounting/chart (POST)` | partial | `setup_fund` (new entities only) | `ensureVehicleAccounts` for an existing entity |
 | Book per-LP opening capital balances | `accounting/opening-balances (POST)` | partial | `post_entry` by hand | A tool that ensures capital accounts and books the cutover |
 | Statement workpaper (.xlsx) | `accounting/statements/export (GET)` | gap | `financial_statements_pdf` | The Excel workpaper |
@@ -107,10 +103,8 @@ Ranked by how often each blocks a chat- or script-driven workflow, not by count.
 | Edit one data point by id, move it to another period, delete it | `metric-values/[id] (PATCH/DELETE)` | partial | `record_metric_value` (overwrites a period) | Edit by id, delete |
 | Fund default metrics: view, add, edit, delete, apply to all | `default-metrics`, `default-metrics/apply` | gap | `create_company` (seeds on create) | |
 | A company's default metrics: see, opt out, seed missing ones | `companies/[id]/default-metrics` | gap | - | |
-| Edit or delete own note on a company | `companies/[id]/notes (PATCH/DELETE)` | partial | `company_notes` (read), `add_company_note` (add) | Edit and delete |
 | General team notes: read, post, edit, pin, move, delete | `dashboard/notes` | gap | `add_company_note` (needs a company) | |
 | Notes feed across companies | `notes (GET)` | gap | - | |
-| Read or clear a company's stored AI summary | `companies/[id]/summary (GET/DELETE)` | gap | `company_generate_summary`, `company_save_summary` | Read and clear |
 | Delete a company document | `companies/[id]/documents/[docId] (DELETE)` | gap | `read_company_document` | |
 | Original file of an update attachment or email attachment | `company-updates/[id]/artifacts`, `emails/[id]/attachment (GET)` | partial | `get_updates`, `inbox_read` (text only) | A download link |
 | Delete an email attachment | `emails/[id]/attachment/[index] (DELETE)` | gap | - | |
@@ -269,6 +263,9 @@ Quick wins: each tool wraps the function its route already calls, with the route
 
 - **Books:** `entity_status` (the status page's needs-attention list, each issue linked to the page that fixes it on that entity, with the administrator-review issue only for a caller who can see LP capital, as on the page), `firm_drafts` (every draft waiting to post across the entities the caller can see, management companies only with that grant), `create_suggested_drafts` (the Close page's suggested entries for the open months: a dry run lists them, ids make them as drafts).
 - **Portfolio:** `company_notes` (a company's notes as its page lists them, including notes elsewhere that @mention it, cut to the caller's entities), `add_company_metric`, `update_company_metric`, `delete_company_metric` (KPI definitions, through the same `lib/metrics/definitions.ts` the company page's metric form now uses; a metric with values is deleted only with `delete_values`). `company_metrics` now gives each metric's id, slug, value type, cadence and whether it is active.
+- **Firm-wide reads:** `firm_overview` (the firm landing, `backlog` for unbooked investment transactions), `firm_bank` (open bank rows across entities), `entity_family` (an entity group's members and intercompany balances; without a group, the groups), under the landings' rules: the caller's entities only, management companies only with that grant.
+- **Close:** `period_entries` (what a closed period allocated, read back from the ledger).
+- **Company upkeep:** `edit_company_note` (author only), `delete_company_note` (author or admin), `company_summary`, `clear_company_summary`, through `lib/notes/edit.ts` and `lib/companies/summary-store.ts`, which the routes now share.
 
 ## Closed on 2026-11-30
 
