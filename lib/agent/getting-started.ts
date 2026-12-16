@@ -50,6 +50,9 @@ export const AREAS: Area[] = [
       'What were our largest expenses this year?',
       'Does cash in the books tie to the bank?',
       'What does the management company owe the funds, and what do they owe it?',
+      'What needs attention on our main fund before the close?',
+      'Which drafts are waiting to be posted across all our entities?',
+      "Create the suggested entries for this month's close.",
     ],
   },
   {

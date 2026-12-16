@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### MCP: what needs attention, firm-wide drafts, suggested close entries
+- **`entity_status`.** An entity's status page over MCP: every issue needing attention (blocker, warning, info) with what to do and a link to the page that fixes it on that entity, plus where setup, the ledger, investments, the close and the bank stand. The administrator-review issue is added only for a caller who can see LP capital, as on the page; that check now lives in `lib/accounting/status-admin-review.ts` for both.
+- **`firm_drafts`.** Every draft journal entry waiting to post across the entities the caller can see, in one call, with a count per entity (the journal's firm-wide landing). Management companies only with that grant.
+- **`create_suggested_drafts`.** The Close page's suggested entries for the open months: a dry run lists them with their lines and why each is suggested, and ids make them as drafts. Runs at once from a chat, since it only makes drafts; posting them still waits for approval.
+
 ### Forecast: written-off holdings forecast nothing more
 - **No default exit multiple for a written-off company.** The portfolio forecast already treated an exited holding as finished; a written-off one was still forecast like an active holding, so with no saved assumptions it took the default exit multiple (3x invested) and inflated forecast proceeds, gross MOIC and the gross timeline. Written-off holdings now get no forecast proceeds, no planned follow-on, and their multiple is what they returned (`portfolio_construction`, the Forecast page, plan returns).
 

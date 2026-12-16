@@ -105,6 +105,12 @@ const AREA_TOOLS: Partial<Record<HelpTopic, string>> = {
     'holding\'s terms, notices and NAV statements with the mark each booked; list_company_documents and read_company_document find ' +
     'and read a holding\'s files and update attachments. mailbox_status says whether the person\'s own mailbox is connected for ' +
     'mailbox reading (off by default), and mailbox_check reads it now. Other read tools: search_tools finds them by keyword.',
+  books: 'entity_status lists what needs attention on one entity, each issue with a link to the page that fixes it; firm_drafts ' +
+    'lists the drafts waiting to post across every entity the person can see (post them with post_drafts per entity); ' +
+    'close_status says where each entity stands for a quarter-end; preview_close shows what a close would allocate and what ' +
+    'blocks it; create_suggested_drafts with dryRun lists the entries the Close page suggests for the open months, and with ' +
+    'their ids makes them as drafts. financial_statements, query_ledger and list_bank_transactions read the books. Other read ' +
+    'tools: search_tools finds them by keyword.',
 }
 
 /** One sentence: who is signed in, how, and whether they may change anything. */

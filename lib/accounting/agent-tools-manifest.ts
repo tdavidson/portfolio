@@ -437,6 +437,27 @@ export const AGENT_TOOL_MANIFEST: AgentToolMeta[] = [
     },
   },
   {
+    name: 'create_suggested_drafts',
+    description:
+      "Create the suggested draft entries the Close page offers for a vehicle's open months: occurrences of its recurring " +
+      'journal entries that are due and not yet booked, and entries that repeated in each of the last two months. Run it ' +
+      'first with dryRun: true (or no ids) to list the suggestions for the months from the first open one through ' +
+      'periodEnd, each with its id, date, memo, lines and why it is suggested; then call again with the ids to create ' +
+      'them as drafts. Only drafts are made: review and post them with post_drafts. If the suggestions changed since ' +
+      'the dry run, nothing is created and you are asked to run it again.',
+    scope: 'write',
+    inputSchema: {
+      type: 'object',
+      required: ['periodEnd'],
+      properties: {
+        periodEnd: { type: 'string', description: 'YYYY-MM-DD: the last date of the window, as for preview_close. The window starts at the first open month.' },
+        ids: { type: 'array', items: { type: 'string' }, description: 'The suggestions to create, by the ids a dry run returned.' },
+        dryRun: { type: 'boolean', description: 'List the suggestions and create nothing. The default when no ids are given.' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'close_period',
     description: 'Close the books THROUGH a date: every open month from the day after the last closed period up to periodEnd is closed in order, allocating its P&L to the partners and locking it against new postings. Stops at the first month that fails and leaves the earlier ones closed; calling again picks up from there. Run preview_close (or close_status) first. periodStart is ignored: a close cannot leave gaps.',
     scope: 'write',

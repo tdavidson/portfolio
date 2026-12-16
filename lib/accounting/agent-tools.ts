@@ -49,7 +49,8 @@ import { auditTaxRun, missingAccountsMessage } from './tax-run-audit'
 import { unwrap } from '@/lib/service-outcome'
 import { exportLedgerTextPage, postLedgerText } from './text-ledger-run'
 import { listPeriods } from './periods'
-import { closeBudgetWithin, closeThrough, previewCloseThrough } from './close'
+import { closeBudgetWithin, closeThrough, nextCloseStart, previewCloseThrough } from './close'
+import { createSuggestedDrafts, loadCloseEntrySuggestions } from './close-suggestions'
 import { reallocateVehicle } from './reallocate'
 import { cashTransferEntryIds, openingCashBefore, summarizeBankRec, type BankTxnState } from './bank'
 import { accountBalances } from './ledger'
@@ -208,6 +209,13 @@ function dateArg(input: any, key: string): string | undefined {
   if (v == null || v === '') return undefined
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(v))) throw new Error(`${key} must be an ISO date (YYYY-MM-DD)`)
   return String(v)
+}
+
+/** "1000 Cash" for each of the vehicle's account ids, so a listed entry reads without a chart lookup. */
+async function accountNames(admin: SupabaseClient, fundId: string, group: string): Promise<Map<string, string>> {
+  const vehicleId = await vehicleIdByName(admin, fundId, group)
+  const { data } = await admin.from('chart_of_accounts' as any).select('id, code, name').eq('fund_id', fundId).eq('vehicle_id', vehicleId)
+  return new Map(((data as any[]) ?? []).map(a => [a.id as string, [a.code, a.name].filter(Boolean).join(' ')]))
 }
 
 /** One page of a list tool: the rows, whether more remain, and — when they do — the cursor and a
@@ -494,6 +502,36 @@ const HANDLERS: Record<string, AgentToolHandler> = {
     const result = await previewCloseThrough(admin, fundId, portfolioGroup, through)
     if ('error' in result) throw new Error(result.error)
     return result
+  },
+
+  // The Periods page's suggested entries (lib/accounting/close-suggestions.ts), for the same window
+  // the page offers them for: the first open month through periodEnd. A dry run lists them; with
+  // ids it makes those drafts, refusing if the suggestions moved since they were listed.
+  create_suggested_drafts: async ({ admin, fundId, portfolioGroup, userId }, input) => {
+    const end = dateArg(input, 'periodEnd') ?? dateArg(input, 'through')
+    if (!end) throw new Error('periodEnd (YYYY-MM-DD, the end of the window) is required')
+    const start = await nextCloseStart(admin, fundId, portfolioGroup)
+    if (!start) throw new Error('Nothing is available to close, so there is nothing to suggest.')
+    if (end < start) throw new Error(`periodEnd ${end} is before the first open month, which starts ${start}.`)
+    const ids = Array.isArray(input?.ids) ? input.ids.filter((id: unknown): id is string => typeof id === 'string' && !!id) : []
+    if (input?.dryRun === true || ids.length === 0) {
+      const suggestions = await loadCloseEntrySuggestions(admin, fundId, portfolioGroup, start, end)
+      const names = await accountNames(admin, fundId, portfolioGroup)
+      return {
+        vehicle: portfolioGroup, window: { start, end }, dryRun: true,
+        suggestions: suggestions.map(s => ({
+          id: s.id, title: s.title, entryDate: s.entryDate, memo: s.memo, why: s.detail,
+          basis: s.basis, requiredForClose: s.required, sourceType: s.sourceType,
+          lines: s.postings.map(p => ({ account: names.get(p.accountId) ?? p.accountId, amount: p.amount, lpEntityId: p.lpEntityId ?? null })),
+        })),
+        next: suggestions.length === 0
+          ? 'Nothing to suggest for this window.'
+          : 'Call again with ids to create the ones to keep as drafts, then post them with post_drafts.',
+      }
+    }
+    const result = await createSuggestedDrafts(admin, fundId, portfolioGroup, userId, start, end, ids)
+    if ('error' in result) throw new Error(result.error)
+    return { vehicle: portfolioGroup, window: { start, end }, created: result.created, next: 'Review the drafts, then post them with post_drafts (ids).' }
   },
 
   // The Periods page's Reopen: the same lib function, reason and audit event (lib/accounting/reopen.ts).

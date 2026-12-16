@@ -105,6 +105,9 @@ const DRAFT_ONLY: Record<string, (input: Record<string, unknown>) => boolean> = 
   import_journal: () => true,
   categorize_bank_transactions: () => true,
   set_bank_transaction_account: () => true,
+  // The Close page's suggested entries are made as drafts, and a dry run only lists them; posting
+  // them is post_drafts, which stages.
+  create_suggested_drafts: () => true,
   // Editing a draft keeps it a draft; posting it is post_drafts, which stages.
   edit_draft_entry: () => true,
   // Settles only DRAFTED rows against declared calls and distributions, as drafts; posting them is

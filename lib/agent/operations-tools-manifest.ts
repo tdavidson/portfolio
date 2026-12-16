@@ -7,7 +7,7 @@
 // plan or chase a quarter-end works from the fund's records rather than from what the question
 // happened to say.
 //
-// Two lists, because two of the tools act on ONE entity's books and the dispatcher resolves (and
+// Two lists, because three of the tools act on ONE entity's books and the dispatcher resolves (and
 // access-checks) that entity for them: ENTITY_OPERATIONS are ledger tools, `vehicle` injected by
 // the registry. The rest are fund-wide reads with an optional entity filter.
 
@@ -105,6 +105,16 @@ export const ENTITY_OPERATIONS_TOOL_MANIFEST: AgentToolMeta[] = [
       },
       additionalProperties: false,
     },
+  },
+  {
+    name: 'entity_status',
+    description:
+      "An entity's status page: everything needing attention in its books, each issue with its level (blocker, warning, " +
+      'info), what is wrong, what to do and a link to the page where it is fixed, plus where setup, the ledger, investments ' +
+      'vs the tracker, the close and the bank stand. Use it to answer "what needs doing on this entity?" before a close or ' +
+      'a quarter-end. The administrator-review issue is included only for a caller who can see LP capital, as in the app.',
+    scope: 'read',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
 ]
 
@@ -231,5 +241,21 @@ export const OPERATIONS_TOOL_MANIFEST: AgentToolMeta[] = [
     domain: 'portfolio',
     accessDomain: 'compliance',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'firm_drafts',
+    description:
+      'Every draft journal entry waiting to be posted, across all the entities you can see, in one call: the count per ' +
+      'entity and each draft (entity, date, memo, source, size, number of lines, and any imbalance, which would stop it ' +
+      'posting). Management companies are included only for a caller who holds that access. Post or discard them per ' +
+      'entity with post_drafts or discard_drafts (vehicle and ids). At most 500 drafts are listed; truncated says when there are more.',
+    scope: 'read',
+    domain: 'portfolio',
+    accessDomain: 'accounting',
+    inputSchema: {
+      type: 'object',
+      properties: { vehicle: ENTITY_FILTER },
+      additionalProperties: false,
+    },
   },
 ]

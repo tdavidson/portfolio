@@ -15,6 +15,9 @@ import { loadLpScope, lpVisible, visibleLpItems } from '@/lib/access/lp-scope'
 import { vehicleIdByName } from '@/lib/accounting/vehicle-id'
 import { approveCloses } from '@/lib/accounting/close-approval'
 import { loadCloseStatus } from '@/lib/accounting/close-status'
+import { vehicleStatus } from '@/lib/accounting/status'
+import { adminReviewIssue, entityIssueLink } from '@/lib/accounting/status-admin-review'
+import { loadFirmDrafts } from '@/lib/accounting/drafts-firm'
 import { loadReconciliationStatus } from '@/lib/statement-review/status'
 import { complianceCalendar, loadComplianceData } from '@/lib/compliance/calendar'
 import { loadQuarterRequestStatus } from '@/lib/requests/quarter-status'
@@ -180,6 +183,46 @@ export const OPERATIONS_HANDLERS: Record<string, AgentToolHandler> = {
         },
       } : {}),
       note: 'A chain shows rows changed, removed or reordered anywhere before its head. Rows cut off the end only show against a pinned head, such as the one in a close bundle manifest.',
+    }
+  },
+
+  // The entity's status page (/api/accounting/status): the same issues, each with an absolute link
+  // to the page that fixes it on this entity.
+  entity_status: async ctx => {
+    const status = await vehicleStatus(ctx.admin, ctx.fundId, ctx.portfolioGroup)
+    const issue = await adminReviewIssue(ctx.admin, ctx.access, ctx.fundId, ctx.portfolioGroup).catch(() => null)
+    const issues = issue ? [...status.issues, issue] : status.issues
+    const vehicleId = await vehicleIdByName(ctx.admin, ctx.fundId, ctx.portfolioGroup)
+    const origin = ctx.origin ?? siteOrigin()
+    return {
+      ...status,
+      issues: issues.map(i => ({ level: i.level, title: i.title, detail: i.detail, action: i.action ?? null, link: entityIssueLink(i.href, vehicleId, origin) })),
+      counts: {
+        blocker: issues.filter(i => i.level === 'blocker').length,
+        warning: issues.filter(i => i.level === 'warning').length,
+        info: issues.filter(i => i.level === 'info').length,
+      },
+    }
+  },
+
+  // The journal's firm-wide drafts landing (/api/accounting/firm/drafts), under the same two rules:
+  // management companies only with that grant, and only the entities the caller may see.
+  firm_drafts: async (ctx, input) => {
+    const result = await loadFirmDrafts(ctx.admin, ctx.fundId, {
+      includeManco: hasAccess(ctx.access, 'management_company', 'read'),
+      visible: id => canSeeVehicle(ctx.access, id),
+    })
+    const wanted = typeof input?.vehicle === 'string' && input.vehicle.trim() ? input.vehicle.trim().toLowerCase() : null
+    const entities = wanted ? result.entities.filter(e => e.name.toLowerCase() === wanted) : result.entities
+    if (wanted && entities.length === 0) throw new Error(`No entity named "${input.vehicle}" that you can see. Use list_vehicles to see them.`)
+    const names = new Map(entities.map(e => [e.id, e.name]))
+    const drafts = result.drafts.filter(d => names.has(d.vehicleId))
+    return {
+      totalDrafts: entities.reduce((n, e) => n + e.drafts, 0),
+      entities: entities.filter(e => e.drafts > 0).map(e => ({ entity: e.name, kind: e.kind, drafts: e.drafts })),
+      drafts: drafts.map(({ vehicleId, ...d }) => ({ entity: names.get(vehicleId), ...d })),
+      truncated: result.truncated,
+      mancoOmitted: result.mancoOmitted,
     }
   },
 
