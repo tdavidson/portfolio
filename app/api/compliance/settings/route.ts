@@ -42,7 +42,13 @@ export async function POST(req: NextRequest) {
     if (denied) return NextResponse.json({ error: denied }, { status: 403 })
   }
 
-  const rows = settings.map(s => ({
+  // The page evaluates every rule it knows, and a rule can ship before the migration that seeds its
+  // item; a setting for an item the catalog lacks would break the foreign key and the whole upsert.
+  const { data: present, error: itemsError } = await admin.from('compliance_items').select('id')
+  if (itemsError) return dbError(itemsError, 'compliance-settings')
+  const known = new Set(((present as { id: string }[] | null) ?? []).map(r => r.id))
+
+  const rows = settings.filter(s => known.has(String(s.compliance_item_id))).map(s => ({
     fund_id: fundId,
     compliance_item_id: String(s.compliance_item_id).slice(0, 100),
     portfolio_group: s.portfolio_group ? String(s.portfolio_group).slice(0, 200) : '',
@@ -53,6 +59,8 @@ export async function POST(req: NextRequest) {
     dismissed_at: s.dismissed ? new Date().toISOString() : null,
     updated_at: new Date().toISOString(),
   }))
+
+  if (rows.length === 0) return NextResponse.json([])
 
   const { data, error } = await admin
     .from('compliance_fund_settings')
