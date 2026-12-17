@@ -1028,7 +1028,7 @@ function ItemDetail({
       )}
 
       {item.notes && (
-        <p className="text-sm text-muted-foreground mb-3">{item.notes}</p>
+        <p className="text-sm text-muted-foreground mb-3 whitespace-pre-line">{item.notes}</p>
       )}
 
       {/* The fund's own notes — e.g. who receives a vehicle's statements. Per vehicle, not per quarter. */}
