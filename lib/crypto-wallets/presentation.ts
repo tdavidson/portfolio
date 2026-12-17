@@ -5,7 +5,8 @@
 //     of inside the investment lines.
 //   - crypto_asset_groups.cash_equivalent: holdings whose tokens are in such a group (stablecoins)
 //     show as "Cash equivalents (stablecoins)". They stay on the schedule of investments, under
-//     their group, so the schedule still ties to the ledger.
+//     their group, so the schedule still ties to the ledger. Open stablecoin allocations split
+//     both the balance sheet line (own use / allocated) and the schedule rows (own use / held for).
 //
 // Presentation only: nothing is posted differently, so turning either off restores the old lines.
 
@@ -149,4 +150,136 @@ export function allocationFromRow(r: any): AllocationRow {
 /** The allocations to hand balanceSheet for a date. */
 export function balanceSheetAllocations(rows: AllocationRow[], asOf: string | null | undefined): StablecoinAllocation[] {
   return allocationsOpenOn(rows, asOf).map(r => ({ id: r.id, amount: r.amount, purpose: r.purpose, forCompanyId: r.for_company_id, forName: r.for_name }))
+}
+
+// ---------------------------------------------------------------------------
+// The same split on the schedule of investments
+// ---------------------------------------------------------------------------
+
+/** The fields of a schedule row this split reads and writes; every other field rides along. */
+type SoiLikeRow = {
+  name: string
+  companyId?: string
+  holdingType?: 'company' | 'fund' | 'crypto'
+  cost: number
+  fairValue: number
+  pctOfNetAssets: number
+  shares?: number | null
+  unrealized?: number
+  distributions?: number
+  totalValue?: number
+  ledgerCost?: number
+  ledgerFairValue?: number
+}
+
+/** What a split row is held for. Absent on every row the split did not touch. */
+export interface StablecoinRowAllocation {
+  kind: 'own_use' | 'allocated'
+  purpose?: string
+  forCompanyId?: string | null
+  forName?: string | null
+}
+
+/**
+ * Pure: split the stablecoin holdings' schedule rows the way the balance sheet splits its
+ * stablecoin line. Each open allocation takes its amount, at face, out of the stablecoin rows
+ * (largest first) and becomes a row of its own named for what it is held for; what is left of each
+ * row is its own-use row. Cost, units, unrealized and the ledger figures follow the value taken, so
+ * every subtotal and the ledger tie-out are unchanged; flows (invested, distributions) stay on the
+ * own-use row. No allocations, or no stablecoin rows, returns the schedule unchanged.
+ */
+export function splitStablecoinSoiRows<R extends SoiLikeRow>(
+  rows: R[],
+  stablecoinHoldings: Set<string>,
+  allocations: StablecoinAllocation[],
+): (R & { stablecoinAllocation?: StablecoinRowAllocation })[] {
+  if (allocations.length === 0 || stablecoinHoldings.size === 0) return rows
+  const isStable = (r: R) => r.holdingType === 'crypto' && !!r.companyId && stablecoinHoldings.has(r.companyId) && r.fairValue > 0
+  const order = rows.map((r, i) => ({ r, i })).filter(x => isStable(x.r)).sort((a, b) => b.r.fairValue - a.r.fairValue)
+  if (order.length === 0) return rows
+
+  // How much of each allocation each stablecoin row gives, largest rows first.
+  const left = new Map(order.map(x => [x.i, x.r.fairValue]))
+  const taken = new Map<number, { a: StablecoinAllocation; amount: number }[]>()
+  for (const a of allocations) {
+    let want = cents(a.amount)
+    for (const x of order) {
+      if (want <= 0) break
+      const avail = left.get(x.i) ?? 0
+      const part = cents(Math.min(avail, want))
+      if (part <= 0) continue
+      left.set(x.i, cents(avail - part))
+      want = cents(want - part)
+      taken.set(x.i, [...(taken.get(x.i) ?? []), { a, amount: part }])
+    }
+  }
+  if (taken.size === 0) return rows
+
+  const share = (n: number | undefined | null, f: number) => (n == null ? n : n * f)
+  const out: (R & { stablecoinAllocation?: StablecoinRowAllocation })[] = []
+  rows.forEach((r, i) => {
+    const parts = taken.get(i)
+    if (!parts) { out.push(r); return }
+    const pieces: (R & { stablecoinAllocation?: StablecoinRowAllocation })[] = []
+    let used = { cost: 0, pct: 0, shares: 0, unrealized: 0, ledgerCost: 0, ledgerFairValue: 0, fairValue: 0 }
+    for (const p of parts) {
+      const f = p.amount / r.fairValue
+      const piece = {
+        ...r,
+        name: `${r.name}, held for ${p.a.forName ?? p.a.purpose}`,
+        cost: cents(r.cost * f),
+        fairValue: p.amount,
+        pctOfNetAssets: Math.round(r.pctOfNetAssets * f * 1e6) / 1e6,
+        ...(r.shares != null ? { shares: share(r.shares, f) } : {}),
+        ...(r.unrealized != null ? { unrealized: cents(r.unrealized * f) } : {}),
+        ...(r.ledgerCost != null ? { ledgerCost: cents(r.ledgerCost * f) } : {}),
+        ...(r.ledgerFairValue != null ? { ledgerFairValue: cents(r.ledgerFairValue * f) } : {}),
+        stablecoinAllocation: { kind: 'allocated', purpose: p.a.purpose, forCompanyId: p.a.forCompanyId ?? null, forName: p.a.forName ?? null },
+      } as R & { stablecoinAllocation?: StablecoinRowAllocation }
+      // Flows belong to the holding, not to a slice of its balance.
+      delete (piece as any).invested
+      delete (piece as any).investedNew
+      delete (piece as any).investedFollowOn
+      delete (piece as any).distributions
+      delete (piece as any).totalValue
+      delete (piece as any).moic
+      used = {
+        cost: used.cost + piece.cost, pct: used.pct + piece.pctOfNetAssets,
+        shares: used.shares + (piece.shares ?? 0), unrealized: used.unrealized + (piece.unrealized ?? 0),
+        ledgerCost: used.ledgerCost + (piece.ledgerCost ?? 0), ledgerFairValue: used.ledgerFairValue + (piece.ledgerFairValue ?? 0),
+        fairValue: used.fairValue + piece.fairValue,
+      }
+      pieces.push(piece)
+    }
+    // The own-use row takes the remainder, so the pieces add back to the original to the cent.
+    const fairValue = cents(r.fairValue - used.fairValue)
+    if (fairValue > 0) {
+      out.push({
+        ...r,
+        name: `${r.name}, own use`,
+        cost: cents(r.cost - used.cost),
+        fairValue,
+        pctOfNetAssets: Math.round((r.pctOfNetAssets - used.pct) * 1e6) / 1e6,
+        ...(r.shares != null ? { shares: r.shares - used.shares } : {}),
+        ...(r.unrealized != null ? { unrealized: cents(r.unrealized - used.unrealized) } : {}),
+        ...(r.ledgerCost != null ? { ledgerCost: cents(r.ledgerCost - used.ledgerCost) } : {}),
+        ...(r.ledgerFairValue != null ? { ledgerFairValue: cents(r.ledgerFairValue - used.ledgerFairValue) } : {}),
+        ...(r.totalValue != null ? { totalValue: cents((r.distributions ?? 0) + fairValue) } : {}),
+        stablecoinAllocation: { kind: 'own_use' },
+      })
+    } else {
+      // Fully allocated: the flows still need a home, so the last piece keeps them.
+      const last = pieces[pieces.length - 1] as any
+      for (const k of ['invested', 'investedNew', 'investedFollowOn', 'distributions', 'moic'] as const) if ((r as any)[k] != null) last[k] = (r as any)[k]
+      if (r.totalValue != null) last.totalValue = cents((r.distributions ?? 0) + last.fairValue)
+      last.cost = cents(last.cost + (r.cost - used.cost))
+    }
+    out.push(...pieces)
+  })
+  return out
+}
+
+/** The stablecoin holdings, read off the holding lines the balance sheet already uses. */
+export function stablecoinHoldingIds(lines: HoldingLines | undefined | null): Set<string> {
+  return new Set(Object.entries(lines ?? {}).filter(([, l]) => l.code === STABLECOIN_LINE.code).map(([id]) => id))
 }

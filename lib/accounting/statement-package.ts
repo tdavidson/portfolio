@@ -6,7 +6,7 @@
 // export at all. Both callers pass the resolved `group` and the request's search
 // params; everything downstream is identical.
 
-import { loadHoldingLines, loadStablecoinAllocations, balanceSheetAllocations, type AllocationRow } from '@/lib/crypto-wallets/presentation'
+import { loadHoldingLines, loadStablecoinAllocations, balanceSheetAllocations, splitStablecoinSoiRows, stablecoinHoldingIds, type AllocationRow } from '@/lib/crypto-wallets/presentation'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   trialBalance, balanceSheet, incomeStatement, scheduleOfInvestments,
@@ -318,14 +318,20 @@ export function computePayload(data: LedgerData, period: StatementPeriod): State
   const bal = accountBalances(cumulative)
   const gpEnding = data.gpAccount ? normalBalance(data.gpAccount, bal.get(data.gpAccount.id) ?? 0) : 0
 
+  // The schedule splits its stablecoin rows by the same open allocations the balance sheet uses,
+  // so a balance held for an investment is never reported as an own-use stablecoin position.
+  const openAllocations = balanceSheetAllocations(data.stablecoinAllocations ?? [], period.end)
+  const soi = withAssetGroups(scheduleOfInvestments(data.accounts, cumulative, nav, positions, data.companies as SoiCompany[]), data.assetGroups ?? {})
+  const soiSplit = { ...soi, rows: splitStablecoinSoiRows(soi.rows, stablecoinHoldingIds(data.holdingLines), openAllocations) }
+
   return {
     period,
     asOf: period.end,
     trialBalance: trialBalance(data.accounts, cumulative),
-    balanceSheet: balanceSheet(data.accounts, cumulative, { equityLabel: equityLabel(data.kind), asOf: period.end, itemizeEquity: closesToOwnerEquity(data.kind), holdingLines: data.holdingLines, stablecoinAllocations: balanceSheetAllocations(data.stablecoinAllocations ?? [], period.end) }),
+    balanceSheet: balanceSheet(data.accounts, cumulative, { equityLabel: equityLabel(data.kind), asOf: period.end, itemizeEquity: closesToOwnerEquity(data.kind), holdingLines: data.holdingLines, stablecoinAllocations: openAllocations }),
     incomeStatement: incomeStatement(data.accounts, inPeriod),
     scheduleOfInvestments: {
-      ...withAssetGroups(scheduleOfInvestments(data.accounts, cumulative, nav, positions, data.companies as SoiCompany[]), data.assetGroups ?? {}),
+      ...soiSplit,
       realizedRows,
       ...(data.chainWarning ? { chainWarning: data.chainWarning } : {}),
       ...(data.levelWarning ? { levelWarning: data.levelWarning } : {}),
