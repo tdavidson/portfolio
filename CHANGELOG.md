@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### MCP: the compliance profile
+- **`compliance_profile`, `set_compliance_profile`.** Read and change the fund's compliance profile (SEC registration, regulatory AUM and the other Fund Profile answers) from chat. The setter changes only the answers it is given, then sets every item's fund-level applicability again from the whole profile, as the form's Update & Re-evaluate does (`reevaluate: false` saves the answers alone); entity-level settings are left alone. From a chat it waits for approval like any other change. The form's route and the tools now validate and save through `lib/compliance/profile.ts`; the tools refuse an answer that is not one of the options, where the form still clears it.
+
 ### Quarterly valuations: hold at the last round, or value it
 - **The quarter's choice.** On Valuation support, each company still held now has a **This quarter** column: held at the last round (the default) or valued. The choice is saved per holding, per entity and per quarter end (`holding_valuations`, migration `20261217120000_holding_valuations.sql`, service role only), so a company valued this quarter can be held at its round next quarter, and the other way round.
 - **The portfolio-company-valuation skill, in the app.** The skill is written first as a generic skill in the playbook and copied into `plugin/skills/portfolio-company-valuation/` with one added section naming this app's tools. Over MCP: `valuation_methods`, `set_valuation_method`, `valuation_skill`, `valuation_brief` (what the app holds for the holding and quarter, a check of each input the skill needs, and the message asking for the gaps), `save_valuation` (memo, workbook stored as a holding document, proposed value, range and method weights; posts nothing) and `propose_valuation_mark`. The in-app Analyst reads the same skill and brief and drafts `save_valuation` and `apply_valuation_mark`.
