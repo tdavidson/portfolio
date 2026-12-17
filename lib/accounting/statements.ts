@@ -272,6 +272,8 @@ export interface SoiRow {
   assetType?: string
   /** Digital assets only: the asset group the holding's tokens are in (the wallet ledger's groups). */
   assetGroup?: string | null
+  /** Stablecoins only, once allocations split the row: own use, or held for an investment. */
+  stablecoinAllocation?: { kind: 'own_use' | 'allocated'; purpose?: string; forCompanyId?: string | null; forName?: string | null }
   /** Digital assets only: what the entity's watched wallets say beside the recorded units. */
   chain?: ChainBalance | null
   shares?: number | null

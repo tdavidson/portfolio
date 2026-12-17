@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DIGITAL_ASSETS_LINE, STABLECOIN_ALLOCATED_LINE, STABLECOIN_LINE, STABLECOIN_OWN_USE_LINE, allocationsOpenOn, cashEquivalentHoldings, holdingLines, splitStablecoinRows } from './presentation'
+import { DIGITAL_ASSETS_LINE, STABLECOIN_ALLOCATED_LINE, STABLECOIN_LINE, STABLECOIN_OWN_USE_LINE, allocationsOpenOn, cashEquivalentHoldings, holdingLines, splitStablecoinRows, splitStablecoinSoiRows, stablecoinHoldingIds } from './presentation'
 import { balanceSheet } from '@/lib/accounting/statements'
 
 describe('cashEquivalentHoldings', () => {
@@ -107,5 +107,49 @@ describe('stablecoin allocations', () => {
     expect(bs.check).toBe(0)
     expect(bs.stablecoins).toMatchObject({ allocated: 400, ownUse: 500 })
     expect(balanceSheet(accounts as any, postings, { holdingLines: { s1: STABLECOIN_LINE } }).stablecoins).toBeUndefined()
+  })
+})
+
+describe('splitStablecoinSoiRows', () => {
+  const usdc = { name: 'USDC', companyId: 's1', holdingType: 'crypto' as const, cost: 80_000, fairValue: 80_000, pctOfNetAssets: 0.4, shares: 80_000, unrealized: 0, invested: 90_000, distributions: 10_000, totalValue: 90_000, ledgerCost: 80_000, ledgerFairValue: 80_000, tiesOut: true }
+  const usdt = { name: 'USDT', companyId: 's2', holdingType: 'crypto' as const, cost: 2_000, fairValue: 2_000, pctOfNetAssets: 0.01 }
+  const eth = { name: 'ETH', companyId: 'e1', holdingType: 'crypto' as const, cost: 50_000, fairValue: 10_000, pctOfNetAssets: 0.05 }
+  const acme = { name: 'Acme', companyId: 'c1', holdingType: 'company' as const, cost: 100_000, fairValue: 100_000, pctOfNetAssets: 0.5 }
+  const stables = new Set(['s1', 's2'])
+  const sum = (rows: { cost: number; fairValue: number }[], k: 'cost' | 'fairValue') => Math.round(rows.reduce((a, r) => a + r[k], 0) * 100) / 100
+
+  it('leaves the schedule alone with no allocations', () => {
+    const rows = [acme, usdc, eth]
+    expect(splitStablecoinSoiRows(rows, stables, [])).toBe(rows)
+  })
+
+  it('splits the largest stablecoin row into a held-for row and an own-use row, keeping every total', () => {
+    const rows = [acme, usdc, usdt, eth]
+    const out = splitStablecoinSoiRows(rows, stables, [{ amount: 60_000, purpose: 'Proceeds', forCompanyId: 'x1', forName: 'Example Fund I' }])
+    expect(out.map(r => r.name)).toEqual(['Acme', 'USDC, own use', 'USDC, held for Example Fund I', 'USDT', 'ETH'])
+    const held = out[2] as any
+    expect(held).toMatchObject({ fairValue: 60_000, cost: 60_000, shares: 60_000, ledgerCost: 60_000, stablecoinAllocation: { kind: 'allocated', forCompanyId: 'x1' } })
+    expect(held.invested).toBeUndefined()
+    expect(held.distributions).toBeUndefined()
+    const own = out[1] as any
+    expect(own).toMatchObject({ fairValue: 20_000, cost: 20_000, invested: 90_000, totalValue: 30_000, stablecoinAllocation: { kind: 'own_use' } })
+    expect(sum(out, 'cost')).toBe(sum(rows, 'cost'))
+    expect(sum(out, 'fairValue')).toBe(sum(rows, 'fairValue'))
+    expect(out[3]).toBe(usdt)
+  })
+
+  it('spills an allocation larger than one row into the next stablecoin row, and never past them', () => {
+    const out = splitStablecoinSoiRows([usdc, usdt, eth], stables, [{ amount: 81_000, purpose: 'Held for a deal' }])
+    expect(out.map(r => r.name)).toEqual(['USDC, held for Held for a deal', 'USDT, own use', 'USDT, held for Held for a deal', 'ETH'])
+    expect((out[0] as any).invested).toBe(90_000)
+    expect(sum(out, 'fairValue')).toBe(92_000)
+    const over = splitStablecoinSoiRows([usdc, eth], stables, [{ amount: 500_000, purpose: 'Too much' }])
+    expect(sum(over, 'fairValue')).toBe(90_000)
+    expect(over.find(r => r.companyId === 'e1')).toBe(eth)
+  })
+
+  it('reads the stablecoin holdings off the holding lines', () => {
+    expect(Array.from(stablecoinHoldingIds({ s1: STABLECOIN_LINE, d1: DIGITAL_ASSETS_LINE }))).toEqual(['s1'])
+    expect(stablecoinHoldingIds(undefined).size).toBe(0)
   })
 })
