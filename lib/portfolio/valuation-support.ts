@@ -9,8 +9,9 @@ import { canSeeVehicle } from '@/lib/access/scope'
 import { entityScopeFor } from '@/lib/access/entity-scope'
 import { vehicleIdByName } from '@/lib/accounting/vehicle-id'
 import { PORTFOLIO_HANDLERS } from '@/lib/agent/portfolio-tools'
+import { loadValuations, METHOD_LABEL, STATUS_LABEL } from './valuations'
 import { holdingTypeLabel, loadHoldingMarks, markSourceOf, type MarkTxn } from './mark-status'
-import { flagsFor, isRoundDocument, markSupported, metricPeriodEnd, quarterStart, type ReportedFigure, type SupportDocument, type ValuationFlag, type ValuationSupport, type ValuationSupportRow, ISO_DATE } from './valuation-support-rules'
+import { flagsFor, isRoundDocument, type SupportValuation, markSupported, metricPeriodEnd, quarterStart, type ReportedFigure, type SupportDocument, type ValuationFlag, type ValuationSupport, type ValuationSupportRow, ISO_DATE } from './valuation-support-rules'
 
 export * from './valuation-support-rules'
 
@@ -123,6 +124,23 @@ export async function loadValuationSupport(
     docsByCompany.set(d.company_id, list)
   }
 
+  // Each company's quarterly valuation choice, only at a quarter end (the choice is quarterly).
+  const valuationsByCompany = new Map<string, SupportValuation[]>()
+  if (/-(03-31|06-30|09-30|12-31)$/.test(periodEnd)) {
+    const saved = await loadValuations(ctx, { periodEnd, vehicleId, companyIds: ids })
+    for (const v of saved) {
+      const list = valuationsByCompany.get(v.companyId) ?? []
+      list.push({
+        valuationId: v.id, vehicle: v.vehicle, method: v.method, methodLabel: METHOD_LABEL[v.method],
+        status: v.status, statusLabel: v.status ? STATUS_LABEL[v.status] : null,
+        proposedValue: v.proposedValue, rangeLow: v.rangeLow, rangeHigh: v.rangeHigh, weights: v.weightsText,
+        summary: v.summary, memo: v.memo, skillVersion: v.skillVersion, preparedAt: v.preparedAt,
+        workbook: v.workbook ? { id: v.workbook.id, filename: v.workbook.filename, uploadedAt: String(v.preparedAt ?? '').slice(0, 10), sizeBytes: 0, storagePath: v.workbook.storagePath } : null,
+      })
+      valuationsByCompany.set(v.companyId, list)
+    }
+  }
+
   const rows: ValuationSupportRow[] = held.map(p => {
     const id = p.companyId as string
     const m = marks.get(id)
@@ -164,6 +182,7 @@ export async function loadValuationSupport(
         : null,
       figures,
       periodDocuments,
+      valuations: holdingType === 'company' ? (valuationsByCompany.get(id) ?? []) : [],
       ...base,
       flags: flagsFor({
         ...base,

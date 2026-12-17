@@ -411,7 +411,9 @@ export const HOLDING_TOOL_MANIFEST: AgentToolMeta[] = [
       'each, the latest figures the company reported at or before the period end (and the email they came from), a fund holding\'s ' +
       'latest NAV statement, round documents on file, documents added in the period, and flags: stale_figures (nothing dated within six ' +
       'months), mark_before_period, mark_change_unsupported, no_round_document. ask_lines lists what to ask each flagged company for; ' +
-      'pass them to the Asks tools to send a request. valuation_support_pack gives the same as a PDF plus the files.',
+      'pass them to the Asks tools to send a request. At a quarter end, each company also carries its method for the quarter ' +
+      '(method: held at last round or valued) and, per entity, a valued holding\'s memo, proposal, method weights and workbook ' +
+      '(valuations). valuation_support_pack gives the same as a PDF plus the files.',
     scope: 'read',
     domain: 'portfolio',
     accessFeature: 'investments',
@@ -429,7 +431,8 @@ export const HOLDING_TOOL_MANIFEST: AgentToolMeta[] = [
     name: 'valuation_support_pack',
     description:
       'A one-hour download link to the valuation support pack: a ZIP with one PDF (cover, summary table, a page per holding) and each ' +
-      'holding\'s round documents and documents added in the period. Same holdings and figures as valuation_support.',
+      'holding\'s round documents, documents added in the period, and a valued holding\'s memo and workbook; each holding\'s page ' +
+      'states its method for the quarter. Same holdings and figures as valuation_support.',
     scope: 'read',
     domain: 'portfolio',
     accessFeature: 'investments',

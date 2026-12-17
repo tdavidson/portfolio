@@ -149,6 +149,11 @@ const DRAFT_ONLY: Record<string, (input: Record<string, unknown>) => boolean> = 
   // as the daily run does, and a backfill only sets how far back that reading goes.
   mailbox_check: () => true,
   mailbox_backfill: () => true,
+  // Quarterly valuations (lib/portfolio/valuations.ts): choosing to value a holding this quarter, and
+  // saving the memo, workbook and proposal, post nothing. The mark itself always stages
+  // (propose_valuation_mark) and is posted only on a person's approval.
+  set_valuation_method: () => true,
+  save_valuation: () => true,
 }
 
 export function isDraftOnlyCall(tool: Pick<AgentTool, 'name'>, input: Record<string, unknown>): boolean {

@@ -43,6 +43,8 @@ import {
   previewApplyAdminFigures, executeApplyAdminFigures, previewSetVehicleRecordSource, executeSetVehicleRecordSource,
 } from './admin-figures'
 import { ADMIN_FIGURES_PROPERTIES, RECORD_SOURCE_PROPERTIES } from '@/lib/agent/admin-reporting-tools-manifest'
+import { APPLY_VALUATION_MARK_SCHEMA, executeApplyValuation, executeSaveValuationDraft, previewApplyValuation, previewSaveValuationDraft } from './valuation-mark'
+import { VALUATION_TOOL_MANIFEST } from '@/lib/agent/valuation-tools-manifest'
 
 /**
  * One write action the Analyst may DRAFT. Each maps to the access `domain` (+ optional feature)
@@ -613,6 +615,33 @@ export const WRITE_ACTIONS: Record<ActionType, WriteAction> = {
     },
     preview: previewSetVehicleRecordSource as any,
     execute: executeSetVehicleRecordSource as any,
+  },
+  apply_valuation_mark: {
+    entity: 'required',
+    domain: 'portfolio',
+    accessFeature: 'investments',
+    description:
+      'Post the mark a quarterly valuation proposes (lib/portfolio/valuations.ts): the holding is set to be valued for the quarter, ' +
+      'and save_valuation has saved the memo, workbook and proposed value. Posts the change in value as a mark dated the quarter end.',
+    inputSchema: APPLY_VALUATION_MARK_SCHEMA,
+    preview: previewApplyValuation as any,
+    execute: executeApplyValuation as any,
+  },
+  save_valuation: {
+    entity: 'required',
+    domain: 'portfolio',
+    accessFeature: 'investments',
+    description:
+      'Save a quarterly valuation prepared with the portfolio-company-valuation skill (read it with valuation_skill; the facts come ' +
+      'from valuation_brief): the memo, the proposed value of the fund\'s position, its range and the method weights. Posts ' +
+      'nothing; once saved, draft apply_valuation_mark to stage the mark.',
+    inputSchema: (() => {
+      const schema = VALUATION_TOOL_MANIFEST.find(t => t.name === 'save_valuation')!.inputSchema
+      const { workbook: _w, ...properties } = schema.properties
+      return { ...schema, required: [...schema.required, 'vehicle'], properties }
+    })(),
+    preview: previewSaveValuationDraft as any,
+    execute: executeSaveValuationDraft as any,
   },
 }
 

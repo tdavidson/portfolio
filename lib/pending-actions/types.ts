@@ -28,6 +28,8 @@ export type ActionType =
   | 'remove_facility_event'
   | 'apply_admin_figures'
   | 'set_vehicle_record_source'
+  | 'apply_valuation_mark'
+  | 'save_valuation'
 
 export type PendingActionStatus = 'pending' | 'approved' | 'applied' | 'rejected' | 'failed'
 

@@ -115,6 +115,7 @@ export const TABLE_RULES: Record<string, TableRule> = {
   parsing_reviews: { scope: 'fund', domain: 'portfolio' },
   ask_response_overrides: { scope: 'fund', domain: 'portfolio', feature: 'asks' },
   investment_transactions: { scope: 'fund', domain: 'portfolio', feature: 'investments' },
+  holding_valuations: { scope: 'service', note: "Each holding's quarterly choice (held at the last round or valued) and a valued holding's memo, workbook and proposed mark; read and written only by the valuation routes and tools (service role, lib/portfolio/valuations.ts), which check portfolio / investments." },
   // The mailbox is portfolio INTAKE, not deal flow — ROUTE_DOMAINS says so for every api/emails*
   // route, with a comment about the 403 that taught them. Filing it under dealflow here meant a
   // fund with `deals: off` served /emails/[id] and then showed nothing in it.
