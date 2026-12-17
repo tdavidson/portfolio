@@ -13,6 +13,7 @@
 
 import type { AgentToolMeta } from '@/lib/accounting/agent-tools-manifest'
 import { STRATEGIES } from '@/lib/vehicle-profile'
+import { CA_NEXUS_OPTIONS, PROFILE_OPTIONS } from '@/lib/compliance/profile'
 
 const QUARTER_END = {
   type: 'string',
@@ -282,6 +283,51 @@ export const OPERATIONS_TOOL_MANIFEST: AgentToolMeta[] = [
       properties: {
         backlog: { type: 'boolean', description: 'Also count investment transactions not yet booked (slower). Default false.' },
         vehicle: ENTITY_FILTER,
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'compliance_profile',
+    description:
+      "The fund's compliance profile: the answers on the compliance page's Fund Profile (SEC registration, regulatory AUM, " +
+      'fund structure, fundraising, Reg D exemption, investor states, California nexus, public equity, CFTC activity, ' +
+      'access persons, foreign entities and investors), and what they decide for each compliance item: applies, ' +
+      'not_applicable or needs_review, with the reason. A question that is null has not been answered. Change it with ' +
+      'set_compliance_profile.',
+    scope: 'read',
+    domain: 'portfolio',
+    accessDomain: 'compliance',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'set_compliance_profile',
+    description:
+      "Change the fund's compliance profile, as the compliance page's Fund Profile form does. Send only the answers to " +
+      'change; the rest keep their current value, and null clears one. Then, unless reevaluate is false, every compliance ' +
+      "item's fund-level applicability is set again from the whole profile, as the form's Update & Re-evaluate does: an " +
+      'item that applies is marked so, one that does not is dismissed with the reason, and the rest go back to ' +
+      'undecided, which replaces any fund-level decision made by hand. Entity-level settings are not touched. ' +
+      'For example registration_status era makes Form ADV and the IARD renewal apply; not_registered dismisses them.',
+    scope: 'write',
+    domain: 'portfolio',
+    accessDomain: 'compliance',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        registration_status: { type: ['string', 'null'], enum: [...PROFILE_OPTIONS.registration_status, null], description: 'How the firm is registered with the SEC: ria (SEC-registered investment adviser), era (exempt reporting adviser), not_registered (or the venture capital fund adviser exemption only), unsure.' },
+        aum_range: { type: ['string', 'null'], enum: [...PROFILE_OPTIONS.aum_range, null], description: 'Regulatory AUM band, per the Form ADV instructions.' },
+        fund_structure: { type: ['string', 'null'], enum: [...PROFILE_OPTIONS.fund_structure, null], description: 'lp, llc_partnership (LLC taxed as a partnership), llc_corp (LLC taxed as a corporation), other.' },
+        fundraising_status: { type: ['string', 'null'], enum: [...PROFILE_OPTIONS.fundraising_status, null], description: 'actively_raising, closed_recent (closed in the last 12 months), closed_over_12m, evergreen.' },
+        reg_d_exemption: { type: ['string', 'null'], enum: [...PROFILE_OPTIONS.reg_d_exemption, null], description: 'The Regulation D exemption the fund raised under: 506b, 506c, no, unsure.' },
+        investor_state_count: { type: ['string', 'null'], enum: [...PROFILE_OPTIONS.investor_state_count, null], description: 'How many U.S. states the fund\'s investors live in.' },
+        california_nexus: { type: ['array', 'null'], items: { type: 'string', enum: [...CA_NEXUS_OPTIONS] }, description: 'Every California tie that applies: hq_ca, investors_ca, investments_ca, fundraising_ca; or ["none"].' },
+        public_equity: { type: ['string', 'null'], enum: [...PROFILE_OPTIONS.public_equity, null], description: 'yes_over_100m, yes_under_100m, yes_5pct_single (5%+ of one public company), no, unsure.' },
+        cftc_activity: { type: ['string', 'null'], enum: [...PROFILE_OPTIONS.cftc_activity, null], description: 'Commodity interests: yes_with_exemption, yes_no_exemption, no, unsure.' },
+        access_person_count: { type: ['string', 'null'], enum: [...PROFILE_OPTIONS.access_person_count, null], description: 'Access persons under the code of ethics.' },
+        has_foreign_entities: { type: ['string', 'null'], enum: [...PROFILE_OPTIONS.has_foreign_entities, null], description: 'Any fund entity formed under foreign law and registered to do business in the U.S.' },
+        has_foreign_investors: { type: ['string', 'null'], enum: [...PROFILE_OPTIONS.has_foreign_investors, null], description: 'Any non-U.S. investors or foreign financial accounts.' },
+        reevaluate: { type: 'boolean', description: 'Default true: set every item\'s fund-level applicability again from the profile. false saves the answers only.' },
       },
       additionalProperties: false,
     },

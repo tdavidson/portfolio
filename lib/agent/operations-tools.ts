@@ -27,6 +27,8 @@ import { loadFamilyIntercompany } from '@/lib/accounting/intercompany-firm'
 import { loadVehicleGroups } from '@/lib/vehicle-groups-server'
 import { loadReconciliationStatus } from '@/lib/statement-review/status'
 import { complianceCalendar, loadComplianceData } from '@/lib/compliance/calendar'
+import { evaluateAll } from '@/lib/compliance/applicability'
+import { applyProfileEvaluation, loadComplianceProfile, parseProfilePatch as parseComplianceProfilePatch, profileAnswers, saveComplianceProfile } from '@/lib/compliance/profile'
 import { loadQuarterRequestStatus } from '@/lib/requests/quarter-status'
 import { listRecentDeliveries, type DeliveryKind } from '@/lib/lp-deliveries'
 import { collectReminders } from '@/lib/reminders/collect'
@@ -362,6 +364,31 @@ export const OPERATIONS_HANDLERS: Record<string, AgentToolHandler> = {
     const counts = { open: 0, overdue: 0, filed: 0, not_applicable: 0 }
     for (const r of rows) counts[r.state] += 1
     return { year, counts, filings: rows }
+  },
+
+  // The profile is fund-wide (one per fund), so it is not cut to entities: whoever may read or
+  // change compliance reads or changes it, as on the compliance page.
+  compliance_profile: async ctx => {
+    const row = await loadComplianceProfile(ctx.admin, ctx.fundId)
+    const profile = profileAnswers(row)
+    const items = Object.entries(evaluateAll(profile)).map(([item, r]) => ({ item, result: r.result, reason: r.reason }))
+    return { profile, completedAt: (row?.completed_at as string | undefined) ?? null, updatedAt: (row?.updated_at as string | undefined) ?? null, items }
+  },
+
+  set_compliance_profile: async (ctx, input) => {
+    const { reevaluate, ...fields } = (input ?? {}) as Record<string, unknown>
+    if (reevaluate !== undefined && typeof reevaluate !== 'boolean') throw new Error('reevaluate must be true or false')
+    const parsed = parseComplianceProfilePatch(fields)
+    if ('error' in parsed) throw new Error(parsed.error)
+    if (Object.keys(parsed.patch).length === 0 && reevaluate === false) throw new Error('Nothing to change: send at least one profile answer.')
+    const before = profileAnswers(await loadComplianceProfile(ctx.admin, ctx.fundId))
+    const profile = { ...before, ...parsed.patch }
+    const saved = await saveComplianceProfile(ctx.admin, ctx.fundId, ctx.userId ?? null, profile)
+    if ('error' in saved) throw new Error(saved.error.message)
+    const changed = Object.keys(parsed.patch).filter(k => JSON.stringify((before as any)[k]) !== JSON.stringify((profile as any)[k]))
+    if (reevaluate === false) return { profile, changed, reevaluated: false }
+    const items = await applyProfileEvaluation(ctx.admin, ctx.fundId, ctx.userId ?? null, profile)
+    return { profile, changed, reevaluated: true, items }
   },
 
   lp_delivery_log: async (ctx, input) => {
