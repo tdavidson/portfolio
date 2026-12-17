@@ -31,6 +31,15 @@ const rules: Record<string, Rule> = {
     return { result: 'needs_review', reason: 'Registration status is unclear' }
   },
 
+  // Every RIA and ERA has an IARD account, and FINRA bills the account's renewal every December.
+  'iard-renewal': (p) => {
+    if (p.registration_status === 'ria' || p.registration_status === 'era')
+      return { result: 'applies', reason: `Firm has an IARD account as ${p.registration_status === 'ria' ? 'an RIA' : 'an ERA'}` }
+    if (p.registration_status === 'not_registered')
+      return { result: 'not_applicable', reason: 'Auto-dismissed: Firm is not registered with the SEC' }
+    return { result: 'needs_review', reason: 'Registration status is unclear' }
+  },
+
   'form-pf': (p) => {
     if (p.registration_status === 'era')
       return { result: 'not_applicable', reason: 'Auto-dismissed: ERAs are exempt from Form PF' }
