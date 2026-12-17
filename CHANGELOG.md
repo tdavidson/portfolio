@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Compliance: re-evaluating no longer fails on an item the catalog lacks
+- Saving the Fund Profile (the form's Update & Re-evaluate, or `set_compliance_profile`) wrote a setting for every applicability rule, so a rule whose item had not been seeded yet (its migration not pushed) broke the foreign key and nothing was saved. Both now write settings only for items in `compliance_items`; `set_compliance_profile` lists the ones it skipped.
+
 ### MCP: the compliance profile
 - **`compliance_profile`, `set_compliance_profile`.** Read and change the fund's compliance profile (SEC registration, regulatory AUM and the other Fund Profile answers) from chat. The setter changes only the answers it is given, then sets every item's fund-level applicability again from the whole profile, as the form's Update & Re-evaluate does (`reevaluate: false` saves the answers alone); entity-level settings are left alone. From a chat it waits for approval like any other change. The form's route and the tools now validate and save through `lib/compliance/profile.ts`; the tools refuse an answer that is not one of the options, where the form still clears it.
 

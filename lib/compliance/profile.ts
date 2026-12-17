@@ -119,8 +119,14 @@ export function settingsFromEvaluation(results: Record<string, { result: Applica
  */
 export async function applyProfileEvaluation(admin: SupabaseClient, fundId: string, userId: string | null, profile: ComplianceProfile) {
   const results = evaluateAll(profile)
+  // A rule can ship before the migration that seeds its item (the catalog is reference data each
+  // install pushes itself), and a setting for an item the table lacks breaks the foreign key and
+  // with it the whole upsert. Write settings only for items the database has, and say which not.
+  const { data: present, error: itemsError } = await (admin as any).from('compliance_items').select('id')
+  if (itemsError) throw new Error(itemsError.message)
+  const known = new Set(((present as { id: string }[] | null) ?? []).map(r => r.id))
   const now = new Date().toISOString()
-  const rows = settingsFromEvaluation(results).map(s => ({
+  const rows = settingsFromEvaluation(results).filter(s => known.has(s.compliance_item_id)).map(s => ({
     fund_id: fundId,
     portfolio_group: '',
     ...s,
@@ -128,9 +134,14 @@ export async function applyProfileEvaluation(admin: SupabaseClient, fundId: stri
     dismissed_at: s.dismissed ? now : null,
     updated_at: now,
   }))
-  const { error } = await (admin as any)
-    .from('compliance_fund_settings')
-    .upsert(rows, { onConflict: 'fund_id,compliance_item_id,portfolio_group' })
-  if (error) throw new Error(error.message)
-  return Object.entries(results).map(([item, r]) => ({ item, result: r.result, reason: r.reason }))
+  if (rows.length) {
+    const { error } = await (admin as any)
+      .from('compliance_fund_settings')
+      .upsert(rows, { onConflict: 'fund_id,compliance_item_id,portfolio_group' })
+    if (error) throw new Error(error.message)
+  }
+  return {
+    items: Object.entries(results).filter(([item]) => known.has(item)).map(([item, r]) => ({ item, result: r.result, reason: r.reason })),
+    skipped: Object.keys(results).filter(item => !known.has(item)),
+  }
 }

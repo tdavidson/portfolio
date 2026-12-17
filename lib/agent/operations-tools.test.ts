@@ -202,12 +202,16 @@ describe('compliance_profile / set_compliance_profile', () => {
   it('changes only the answers given, then re-evaluates the fund-level settings', async () => {
     const { admin, tables } = memoryAdmin({
       fund_compliance_profile: [{ id: 'p1', fund_id: 'f1', registration_status: 'unsure', fund_structure: 'lp', has_foreign_investors: 'no' }],
+      compliance_items: ['form-adv', 'iard-renewal', 'partnership-expenses'].map(id => ({ id })),
       compliance_fund_settings: [
         { fund_id: 'f1', compliance_item_id: 'form-adv', portfolio_group: 'Fund I', applies: 'yes', dismissed: false },
       ],
     })
     const out: any = await OPERATIONS_HANDLERS.set_compliance_profile(ctx(admin), { registration_status: 'not_registered', aum_range: 'under_25m' })
     expect(out.changed).toEqual(['registration_status', 'aum_range'])
+    // Only items the catalog holds get a setting; the rest are named, not written.
+    expect(out.skipped).toContain('form-pf')
+    expect(tables.compliance_fund_settings.some((s: any) => s.compliance_item_id === 'form-pf')).toBe(false)
     expect(out.profile).toMatchObject({ registration_status: 'not_registered', aum_range: 'under_25m', fund_structure: 'lp', has_foreign_investors: 'no' })
     expect(tables.fund_compliance_profile).toHaveLength(1)
     const fundLevel = (id: string) => tables.compliance_fund_settings.find((s: any) => s.compliance_item_id === id && s.portfolio_group === '')
@@ -223,7 +227,7 @@ describe('compliance_profile / set_compliance_profile', () => {
   })
 
   it('saves answers alone when reevaluate is false, and refuses an answer that is not an option', async () => {
-    const { admin, tables } = memoryAdmin({ fund_compliance_profile: [], compliance_fund_settings: [] })
+    const { admin, tables } = memoryAdmin({ fund_compliance_profile: [], compliance_items: [], compliance_fund_settings: [] })
     const out: any = await OPERATIONS_HANDLERS.set_compliance_profile(ctx(admin), { registration_status: 'era', reevaluate: false })
     expect(out.reevaluated).toBe(false)
     expect(tables.compliance_fund_settings).toHaveLength(0)

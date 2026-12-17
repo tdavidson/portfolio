@@ -387,8 +387,11 @@ export const OPERATIONS_HANDLERS: Record<string, AgentToolHandler> = {
     if ('error' in saved) throw new Error(saved.error.message)
     const changed = Object.keys(parsed.patch).filter(k => JSON.stringify((before as any)[k]) !== JSON.stringify((profile as any)[k]))
     if (reevaluate === false) return { profile, changed, reevaluated: false }
-    const items = await applyProfileEvaluation(ctx.admin, ctx.fundId, ctx.userId ?? null, profile)
-    return { profile, changed, reevaluated: true, items }
+    const { items, skipped } = await applyProfileEvaluation(ctx.admin, ctx.fundId, ctx.userId ?? null, profile)
+    return {
+      profile, changed, reevaluated: true, items,
+      ...(skipped.length ? { skipped, skipped_note: 'These items have an applicability rule but are not in this database\'s compliance catalog yet, so nothing was saved for them. Push the pending compliance migrations, then run this again.' } : {}),
+    }
   },
 
   lp_delivery_log: async (ctx, input) => {
