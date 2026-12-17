@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### MCP: the compliance profile
+- **`compliance_profile`, `set_compliance_profile`.** Read and change the fund's compliance profile (SEC registration, regulatory AUM and the other Fund Profile answers) from chat. The setter changes only the answers it is given, then sets every item's fund-level applicability again from the whole profile, as the form's Update & Re-evaluate does (`reevaluate: false` saves the answers alone); entity-level settings are left alone. From a chat it waits for approval like any other change. The form's route and the tools now validate and save through `lib/compliance/profile.ts`; the tools refuse an answer that is not one of the options, where the form still clears it.
+
 ### Compliance: the annual IARD renewal
 - **IARD Annual Renewal** is a new compliance item (`iard-renewal`, SEC Filings, due December 7). Every RIA and ERA with an IARD account pays FINRA's renewal statement each December for state notice filings, IAR and branch registrations, and until now only Form ADV was in the catalog. The item's notes walk through the whole cycle: save the Preliminary Statement reports in November before they are replaced, pay by the December deadline, file terminations before the year-end CRD/IARD shutdown, then review and pay the Final Statement in January. It applies automatically to RIAs and ERAs and is dismissed for unregistered firms.
 - An item's notes on the compliance page keep their line breaks, so numbered steps read as steps.

@@ -187,3 +187,48 @@ describe('whats_due', () => {
     await expect(OPERATIONS_HANDLERS.whats_due(ctx(admin, fundIOnly), {})).rejects.toThrow(/some of them only/)
   })
 })
+
+describe('compliance_profile / set_compliance_profile', () => {
+  it('are fund-wide compliance tools, the setter a write', () => {
+    for (const name of ['compliance_profile', 'set_compliance_profile']) {
+      const tool = getTool(name)!
+      expect(isLedgerTool(tool), name).toBe(false)
+      expect(accessDomainFor(tool), name).toBe('compliance')
+    }
+    expect(getTool('compliance_profile')!.scope).toBe('read')
+    expect(getTool('set_compliance_profile')!.scope).toBe('write')
+  })
+
+  it('changes only the answers given, then re-evaluates the fund-level settings', async () => {
+    const { admin, tables } = memoryAdmin({
+      fund_compliance_profile: [{ id: 'p1', fund_id: 'f1', registration_status: 'unsure', fund_structure: 'lp', has_foreign_investors: 'no' }],
+      compliance_fund_settings: [
+        { fund_id: 'f1', compliance_item_id: 'form-adv', portfolio_group: 'Fund I', applies: 'yes', dismissed: false },
+      ],
+    })
+    const out: any = await OPERATIONS_HANDLERS.set_compliance_profile(ctx(admin), { registration_status: 'not_registered', aum_range: 'under_25m' })
+    expect(out.changed).toEqual(['registration_status', 'aum_range'])
+    expect(out.profile).toMatchObject({ registration_status: 'not_registered', aum_range: 'under_25m', fund_structure: 'lp', has_foreign_investors: 'no' })
+    expect(tables.fund_compliance_profile).toHaveLength(1)
+    const fundLevel = (id: string) => tables.compliance_fund_settings.find((s: any) => s.compliance_item_id === id && s.portfolio_group === '')
+    expect(fundLevel('iard-renewal')).toMatchObject({ applies: 'no', dismissed: true })
+    expect(fundLevel('form-adv')).toMatchObject({ applies: 'no', dismissed: true })
+    expect(fundLevel('partnership-expenses')).toMatchObject({ applies: 'yes', dismissed: false })
+    // An entity's own setting is not the profile's to change.
+    expect(tables.compliance_fund_settings.find((s: any) => s.portfolio_group === 'Fund I')).toMatchObject({ applies: 'yes', dismissed: false })
+
+    const read: any = await OPERATIONS_HANDLERS.compliance_profile(ctx(admin), {})
+    expect(read.profile.registration_status).toBe('not_registered')
+    expect(read.items.find((i: any) => i.item === 'iard-renewal').result).toBe('not_applicable')
+  })
+
+  it('saves answers alone when reevaluate is false, and refuses an answer that is not an option', async () => {
+    const { admin, tables } = memoryAdmin({ fund_compliance_profile: [], compliance_fund_settings: [] })
+    const out: any = await OPERATIONS_HANDLERS.set_compliance_profile(ctx(admin), { registration_status: 'era', reevaluate: false })
+    expect(out.reevaluated).toBe(false)
+    expect(tables.compliance_fund_settings).toHaveLength(0)
+    await expect(OPERATIONS_HANDLERS.set_compliance_profile(ctx(admin), { registration_status: 'registered' })).rejects.toThrow(/must be one of/)
+    await expect(OPERATIONS_HANDLERS.set_compliance_profile(ctx(admin), { colour: 'blue' })).rejects.toThrow(/Unknown profile field/)
+    await expect(OPERATIONS_HANDLERS.set_compliance_profile(ctx(admin), { reevaluate: false })).rejects.toThrow(/Nothing to change/)
+  })
+})
