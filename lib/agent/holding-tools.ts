@@ -17,7 +17,7 @@ import { documentIdInput, holdingDocument, linkDocument } from '@/lib/portfolio/
 import { canSeeVehicle } from '@/lib/access/scope'
 import { describeFundRegister, loadFundRegister } from '@/lib/portfolio/fund-register-read'
 import { holdingTypeLabel, lastQuarterEnd, loadHoldingMarks, staleness } from '@/lib/portfolio/mark-status'
-import { askLines, FLAG_LABEL, loadValuationSupport } from '@/lib/portfolio/valuation-support'
+import { askLines, FLAG_LABEL, loadValuationSupport, methodText } from '@/lib/portfolio/valuation-support'
 import { linkNote, reportLinkUrl, signReportLink } from '@/lib/agent/report-links'
 import { siteOrigin } from '@/lib/site-links'
 import { PORTFOLIO_HANDLERS, resolveCompany } from './portfolio-tools'
@@ -295,6 +295,8 @@ export const HOLDING_HANDLERS: Record<string, AgentToolHandler> = {
       ...r,
       roundDocuments: r.roundDocuments.map(({ storagePath: _s, ...d }) => d),
       periodDocuments: r.periodDocuments.map(({ storagePath: _s, ...d }) => d),
+      valuations: r.valuations.map(v => ({ ...v, workbook: v.workbook ? { id: v.workbook.id, filename: v.workbook.filename } : null })),
+      method: methodText(r),
       flag_text: r.flags.map(f => FLAG_LABEL[f]),
     }))
     return { ...data, rows, ask_lines: askLines(data.rows) }

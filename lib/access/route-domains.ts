@@ -450,6 +450,7 @@ export const ROUTE_DOMAINS: Record<string, RouteAccess> = {
   'api/portfolio/cost-transfers': { domain: 'portfolio', feature: 'investments' },
   'api/portfolio/valuation-support': { domain: 'portfolio', feature: 'investments' },
   'api/portfolio/valuation-support/pack': { domain: 'portfolio', feature: 'investments' },
+  'api/portfolio/valuations': { domain: 'portfolio', feature: 'investments' },
   'api/portfolio/news': { domain: 'portfolio' },
   'api/portfolio/news/[itemId]': { domain: 'portfolio' },
   'api/requests': { domain: 'portfolio', feature: 'asks' },

@@ -101,7 +101,7 @@ export function helpTopic(raw: unknown): HelpTopic {
 /** Per area, the tools worth naming to the assistant; the rest it finds with search_tools. */
 const AREA_TOOLS: Partial<Record<HelpTopic, string>> = {
   portfolio: 'portfolio_summary and query_portfolio (whose positions carry each holding\'s last mark date, source and age) answer ' +
-    'what is held and its value; mark_status says which holdings have current marks and which are stale; valuation_support says what stands behind each mark at a period end (figures, round documents, flags) and valuation_support_pack hands it over as a PDF plus files; fund_register reads a fund ' +
+    'what is held and its value; mark_status says which holdings have current marks and which are stale; valuation_support says what stands behind each mark at a period end (figures, round documents, flags, the quarter\'s method and a valued holding\'s memo) and valuation_support_pack hands it over as a PDF plus files; valuation_methods and set_valuation_method hold a company at its last round or value it for a quarter, and a valued one is valued with the portfolio-company-valuation skill (valuation_skill, valuation_brief, save_valuation, then propose_valuation_mark, which stages the mark for approval); fund_register reads a fund ' +
     'holding\'s terms, notices and NAV statements with the mark each booked; list_company_documents and read_company_document find ' +
     'and read a holding\'s files and update attachments. company_metrics lists a company\'s KPIs; add_company_metric, ' +
     'update_company_metric and delete_company_metric change which KPIs it tracks, and record_metric_value records a value. ' +

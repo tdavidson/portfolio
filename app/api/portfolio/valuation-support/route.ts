@@ -13,6 +13,7 @@ export async function GET(req: NextRequest) {
       ...r,
       roundDocuments: r.roundDocuments.map(({ storagePath: _s, ...d }) => d),
       periodDocuments: r.periodDocuments.map(({ storagePath: _s, ...d }) => d),
+      valuations: r.valuations.map(v => ({ ...v, workbook: v.workbook ? { ...v.workbook, storagePath: null } : null })),
     }))
     return NextResponse.json({ ...data, rows })
   } catch (e) {

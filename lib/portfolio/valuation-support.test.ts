@@ -87,7 +87,7 @@ describe('valuation support pack', () => {
       rows: [{
         companyId: 'c1', company: 'Acme <Labs>', holdingType: 'company' as const, fairValue: 250_000, cost: 100_000,
         lastMarkDate: '2026-09-30', lastMarkSource: 'manual' as const, periodMarks: [], latestFiguresDate: null, latestFiguresSource: null,
-        figures: [], lastNavStatementDate: null, roundDocuments: [], periodDocuments: [], flags: ['stale_figures' as const],
+        figures: [], lastNavStatementDate: null, roundDocuments: [], periodDocuments: [], flags: ['stale_figures' as const], valuations: [],
       }],
     }
     const html = buildValuationSupportHtml(s, { fundName: 'Example Fund', currency: 'USD', generatedAt: '2026-10-05T12:00:00Z' })

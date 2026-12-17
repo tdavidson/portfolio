@@ -57,7 +57,7 @@ describe('agent tools that stage a pending action', () => {
     const { AGENT_TOOLS } = await import('@/lib/accounting/agent-tools')
     const staged = AGENT_TOOLS.filter(t => t.stagesAs)
     expect(staged.map(t => t.name).sort()).toEqual([
-      'declare_distribution', 'issue_capital_call', 'publish_call_notices', 'publish_distribution_notices', 'publish_lp_statements', 'record_facility_event', 'record_recycling', 'remove_facility_event', 'remove_recycling', 'request_bank_details',
+      'declare_distribution', 'issue_capital_call', 'propose_valuation_mark', 'publish_call_notices', 'publish_distribution_notices', 'publish_lp_statements', 'record_facility_event', 'record_recycling', 'remove_facility_event', 'remove_recycling', 'request_bank_details',
       'send_call_receipts', 'set_credit_facility', 'set_recycling_terms', 'set_vehicle_record_source', 'set_waterfall_terms', 'stage_admin_figures', 'void_distribution',
     ])
     for (const tool of staged) {

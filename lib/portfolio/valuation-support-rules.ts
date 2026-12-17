@@ -59,6 +59,40 @@ export interface ValuationSupportRow {
   /** Documents added to the holding during the period or the month after (evidence for a mark). */
   periodDocuments: SupportDocument[]
   flags: ValuationFlag[]
+  /**
+   * How the holding is carried this quarter, per entity that holds it (valuations.ts): held at the
+   * last round, or valued, with the memo, workbook and proposal behind a valued one. Empty for a
+   * company with no saved choice (held at the last round) and for fund holdings and digital assets.
+   */
+  valuations: SupportValuation[]
+}
+
+/** A holding's quarterly valuation, as the support page and pack show it. */
+export interface SupportValuation {
+  valuationId: string
+  vehicle: string | null
+  method: 'last_round' | 'valued'
+  methodLabel: string
+  status: string | null
+  statusLabel: string | null
+  proposedValue: number | null
+  rangeLow: number | null
+  rangeHigh: number | null
+  weights: string | null
+  summary: string | null
+  memo: string | null
+  skillVersion: string | null
+  preparedAt: string | null
+  workbook: SupportDocument | null
+}
+
+/** The method line for a row: held at the last round unless some entity values it. */
+export function methodText(row: Pick<ValuationSupportRow, 'holdingType' | 'valuations'>): string {
+  if (row.holdingType !== 'company') return row.holdingType === 'fund' ? 'Manager NAV' : 'Market price'
+  const valued = row.valuations.filter(v => v.method === 'valued')
+  if (valued.length === 0) return 'Held at last round'
+  const label = valued.map(v => [v.vehicle, v.statusLabel].filter(Boolean).join(': ')).filter(Boolean).join('; ')
+  return `Valued${label ? ` (${label})` : ''}`
 }
 
 export interface ValuationSupport {

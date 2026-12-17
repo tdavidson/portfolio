@@ -24,7 +24,7 @@ export const REPLACEABLE = new Set([
   'create_forecast_plan', 'update_forecast_plan', 'publish_forecast_plan',
   'update_portfolio_construction', 'update_company', 'issue_capital_call', 'declare_distribution', 'void_distribution', 'request_bank_details',
   'set_waterfall_terms', 'set_recycling_terms', 'set_credit_facility',
-  'apply_admin_figures', 'set_vehicle_record_source',
+  'apply_admin_figures', 'set_vehicle_record_source', 'apply_valuation_mark',
 ])
 
 /** A draft still waiting in this conversation. */
@@ -40,7 +40,7 @@ export interface OpenProposal {
 export function proposalSubject(args: unknown): string | null {
   const a = (args ?? {}) as Record<string, unknown>
   // as_of: a revised pull for the same vehicle and date replaces the earlier draft; another date doesn't.
-  for (const key of ['planId', 'companyId', 'callId', 'as_of']) {
+  for (const key of ['planId', 'companyId', 'callId', 'as_of', 'valuation_id']) {
     if (typeof a[key] === 'string' && a[key]) return `${key}:${a[key]}`
   }
   return null
