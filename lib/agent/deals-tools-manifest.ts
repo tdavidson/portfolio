@@ -222,6 +222,49 @@ export const DEALS_TOOL_MANIFEST: AgentToolMeta[] = [
     },
   },
   {
+    name: 'deals_intake_sources',
+    description:
+      'Admin: the fund\'s intake webhooks (Settings → Deal screening → Intake webhooks), URLs another tool posts deals to as JSON. ' +
+      'Each with its field map, the keys it leaves out, default owner, whether it is on, its last posts (deal made, repeat ignored, ' +
+      'or failed and why) and last_post_keys, the key names of its latest post (a form\'s question titles), to map fields from. ' +
+      'The URLs themselves are shown only when made or rotated (deals_intake_source_save).',
+    scope: 'read',
+    domain: 'deals',
+    accessDomain: 'admin',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'deals_intake_source_save',
+    description:
+      'Admin: make, change, rotate, switch off or delete an intake webhook. With no source, makes one (name required) and returns ' +
+      'its URL, shown this once. field_map says which payload field holds each deal field: a key as written (a form question\'s full ' +
+      'title) or a path such as company.name or answers[0].value. Unset ones are looked for under common names, then by the words ' +
+      'of the keys (a question asking for the company name, website, email, name or a description). Everything else in a post is ' +
+      'kept on the deal as its report, except exclude: top-level keys dropped before anything is stored or screened (for example ' +
+      'a form\'s questions the fund does not screen on). ' +
+      'default_owner is a team member\'s email or id, or "" for the fund\'s default deal owner. rotate: true gives a new URL and ' +
+      'stops the old one; active: false switches it off; delete: true removes it.',
+    scope: 'write',
+    domain: 'deals',
+    accessDomain: 'admin',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        source: { type: 'string', description: 'The source id or name, to change one. Leave out to make a new one.' },
+        name: { type: 'string' },
+        field_map: {
+          type: 'object',
+          description: 'Keys or paths for company_name, company_url, founder_name, founder_email, pitch, referrer_name, referrer_email, owner_email, external_id. Replaces the whole map.',
+        },
+        exclude: { type: 'array', items: { type: 'string' }, description: 'Top-level keys to leave out of every post (replaces the list; [] clears it).' },
+        default_owner: { type: 'string', description: 'Team member email or id; "" for the fund\'s default deal owner.' },
+        active: { type: 'boolean' },
+        rotate: { type: 'boolean' },
+        delete: { type: 'boolean' },
+      },
+    },
+  },
+  {
     name: 'deals_save_screen',
     description:
       'Save a screen you ran yourself with the fund\'s screening skill (deals_screening_skill) on an INBOUND deal. It shows on the ' +

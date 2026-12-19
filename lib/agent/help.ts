@@ -124,6 +124,7 @@ const AREA_TOOLS: Partial<Record<HelpTopic, string>> = {
     'pitch and attachments as text). Every new deal is screened with the fund\'s own screening skill if it has one: ' +
     'deals_screen_status reads the screen, deals_screen runs it again on the app\'s worker, and to run it yourself (a fund with no ' +
     'server key, or the user asks) read the skill with deals_screening_skill and save the result with deals_save_screen. ' +
+    'Intake webhooks (URLs other tools post deals to) are deals_intake_sources and deals_intake_source_save (admins). ' +
     'deals_research_inbound queues web research; deals_promote_to_diligence opens a deal room. Other read tools: search_tools finds them by keyword.',
 }
 

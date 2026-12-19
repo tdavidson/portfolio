@@ -160,6 +160,8 @@ export const TABLE_RULES: Record<string, TableRule> = {
   style_anchor_memos: { scope: 'fund', domain: 'diligence' },
   diligence_memo_voice: { scope: 'service', note: "A fund's memo voice, house rules and examples; read and written only by gated routes and agent tools." },
   deal_screening_skills: { scope: 'service', note: "A fund's deal screening skill; read and written only by gated routes and agent tools." },
+  deal_intake_sources: { scope: 'service', note: 'Intake webhook sources (hashed URL token, field map); read and written only by gated routes, the public intake route and agent tools.' },
+  deal_intake_events: { scope: 'service', note: 'Posts an intake webhook received; read and written only by gated routes, the public intake route and agent tools.' },
   deal_screens: { scope: 'service', note: 'Screens of inbound deals with the fund\'s skill; read and written only by gated routes, the deal-screen worker and agent tools.' },
   memo_agent_prompts: { scope: 'fund', domain: 'diligence' },
   fund_memo_presets: { scope: 'fund', domain: 'diligence' },

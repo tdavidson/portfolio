@@ -18,6 +18,10 @@ import { unwrap } from '@/lib/service-outcome'
 import { loadActiveSkill, loadDealScreen, queueDealScreen, saveDealScreen, saveScreeningSkill, setDefaultDealOwner, turnOffScreeningSkill } from '@/lib/deals/screening/service'
 import { loadDealMaterials } from '@/lib/deals/screening/run'
 import { OUTPUT_CONTRACT, parseScreenResult } from '@/lib/deals/screening/skill'
+import {
+  createIntakeSource, deleteIntakeSource, intakeUrl, lastPostKeys, listIntakeSources, recentIntakeEvents, rotateIntakeToken, updateIntakeSource,
+} from '@/lib/deals/intake/service'
+import { cronBaseUrl } from '@/lib/cron/kick'
 import { fundMemberId, visibleVehicleId } from './refs'
 import { jobHandle, jobRecordId } from './jobs'
 
@@ -303,6 +307,46 @@ export const DEALS_HANDLERS: Record<string, AgentToolHandler> = {
     }
     if (Object.keys(out).length === 0) throw new Error('Pass skill_md, turn_off or default_owner.')
     return out
+  },
+
+  deals_intake_sources: async ({ admin, fundId }: AgentToolContext) => {
+    const sources = await listIntakeSources(admin, fundId)
+    return {
+      sources: await Promise.all(sources.map(async s => ({
+        id: s.id, name: s.name, active: s.active, field_map: s.fieldMap, exclude: s.exclude, default_owner_user_id: s.defaultOwnerId,
+        last_received_at: s.lastReceivedAt, recent: await recentIntakeEvents(admin, fundId, s.id, 10),
+        last_post_keys: await lastPostKeys(admin, fundId, s.id),
+      }))),
+    }
+  },
+
+  deals_intake_source_save: async ({ admin, fundId, userId }: AgentToolContext, input: any) => {
+    const by = requireUser(userId)
+    const url = (token: string) => intakeUrl(cronBaseUrl() ?? '', token)
+    const owner = typeof input?.default_owner === 'string'
+      ? (input.default_owner.trim() ? await fundMemberId(admin, fundId, input.default_owner) : null)
+      : undefined
+    const ref = str(input?.source)
+    if (!ref) {
+      const out = unwrap(await createIntakeSource(admin, { fundId, userId: by }, { name: str(input?.name), fieldMap: input?.field_map, exclude: input?.exclude, defaultOwnerId: owner ?? null }))
+      return { source: out.source, url: url(out.token), note: 'Give this URL to the sending tool as its webhook. It is not shown again.' }
+    }
+    const all = await listIntakeSources(admin, fundId)
+    const source = all.find(s => s.id === ref) ?? all.find(s => s.name.toLowerCase() === ref.toLowerCase())
+    if (!source) throw new Error(`No intake webhook "${ref}". Sources: ${all.map(s => s.name).join(', ') || 'none'}.`)
+    if (input?.delete === true) return unwrap(await deleteIntakeSource(admin, fundId, source.id))
+    const result: Record<string, unknown> = {}
+    if (input?.name !== undefined || input?.field_map !== undefined || input?.exclude !== undefined || owner !== undefined || typeof input?.active === 'boolean') {
+      result.source = unwrap(await updateIntakeSource(admin, fundId, source.id, {
+        name: input?.name, fieldMap: input?.field_map, exclude: input?.exclude, defaultOwnerId: owner, active: input?.active,
+      })).source
+    }
+    if (input?.rotate === true) {
+      result.url = url(unwrap(await rotateIntakeToken(admin, fundId, source.id)).token)
+      result.note = 'The old URL has stopped working. Give the sending tool this one; it is not shown again.'
+    }
+    if (Object.keys(result).length === 0) throw new Error('Nothing to change: pass name, field_map, exclude, default_owner, active, rotate or delete.')
+    return result
   },
 
   deals_save_screen: async ({ admin, fundId, access, userId }: AgentToolContext, input: any) => {

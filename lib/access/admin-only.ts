@@ -208,6 +208,8 @@ export const ADMIN_ONLY_TOOLS: Record<string, { label: string; when?: (input: an
   // As api/settings/deal-screening-skill (admin-only in its handler): the skill runs, and spends the
   // fund's AI budget, on every inbound deal.
   deals_screening_skill_save: { label: 'change the deal screening skill' },
+  // As api/settings/deal-intake-sources: a source's URL puts deals into the fund.
+  deals_intake_source_save: { label: 'change an intake webhook' },
 
   // As api/accounting/closings POST and DELETE.
   add_lp_closing: { label: 'add a closing' },
