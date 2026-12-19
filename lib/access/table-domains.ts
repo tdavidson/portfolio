@@ -162,6 +162,8 @@ export const TABLE_RULES: Record<string, TableRule> = {
   deal_screening_skills: { scope: 'service', note: "A fund's deal screening skill; read and written only by gated routes and agent tools." },
   deal_intake_sources: { scope: 'service', note: 'Intake webhook sources (hashed URL token, field map); read and written only by gated routes, the public intake route and agent tools.' },
   deal_intake_events: { scope: 'service', note: 'Posts an intake webhook received; read and written only by gated routes, the public intake route and agent tools.' },
+  affinity_write_settings: { scope: 'service', note: 'Per-fund Affinity write-back settings (list, field map, switches); read and written only by an admin-gated route and agent tools.' },
+  affinity_writes: { scope: 'service', note: 'What screened deals write to Affinity, proposed then posted; read and written only by gated routes, the deal-screen worker and agent tools.' },
   deal_screens: { scope: 'service', note: 'Screens of inbound deals with the fund\'s skill; read and written only by gated routes, the deal-screen worker and agent tools.' },
   memo_agent_prompts: { scope: 'fund', domain: 'diligence' },
   fund_memo_presets: { scope: 'fund', domain: 'diligence' },

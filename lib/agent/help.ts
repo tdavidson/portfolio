@@ -125,6 +125,8 @@ const AREA_TOOLS: Partial<Record<HelpTopic, string>> = {
     'deals_screen_status reads the screen, deals_screen runs it again on the app\'s worker, and to run it yourself (a fund with no ' +
     'server key, or the user asks) read the skill with deals_screening_skill and save the result with deals_save_screen. ' +
     'Intake webhooks (URLs other tools post deals to) are deals_intake_sources and deals_intake_source_save (admins). ' +
+    'When the fund records screens in Affinity, each screen proposes a note and field values: deals_affinity_writes lists them and ' +
+    'deals_affinity_write_decide approves (posts) or rejects one; deals_affinity_settings and deals_affinity_settings_save are the settings (admins). ' +
     'deals_research_inbound queues web research; deals_promote_to_diligence opens a deal room. Other read tools: search_tools finds them by keyword.',
 }
 
