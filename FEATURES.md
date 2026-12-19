@@ -80,6 +80,8 @@ Inbound is open to every member by default. An admin can set it to **Admins only
 
 **Mailbox reading** (off by default). Instead of forwarding, a member can connect their own Gmail, Google Workspace or Microsoft 365 mailbox with read access. Mail exchanged with portfolio companies then reaches Inbound by itself: only messages to or from a company contact, a company's own domain or an authorized sender are downloaded; for everything else only the sender and recipients are looked at, and nothing is kept. Mail a member sent counts as theirs (interactions); mail they received goes through the same pipeline as forwarded mail. A message in several members' mailboxes is taken once. An admin turns it on for the fund in Settings → Mailbox reading, then each member connects, checks now, reads up to 24 months back, or disconnects there. New mail is read daily, or within minutes with push set up. Over MCP: `mailbox_status`, `mailbox_check`, `mailbox_backfill`, `mailbox_disconnect`, `set_mailbox_reading`. Setup: [docs/spec/mailbox-reading.md](docs/spec/mailbox-reading.md).
 
+**Deal intake mailbox.** An admin connects one mailbox on the fund's own domain, such as `deals@`, in Settings → Deal intake mailbox, and every pitch that arrives there goes through deal intake without a forward or a DNS change. The Deals page shows that address. Over MCP: `mailbox_intake_check`, `mailbox_intake_backfill`, `mailbox_intake_disconnect` (admins).
+
 ![Inbound](public/screenshots/inbound.png)
 
 ![Email Detail](public/screenshots/email-detail.png)

@@ -1,5 +1,7 @@
 // Read new portfolio mail from connected mailboxes. Headers come first; a message is downloaded
-// only when keepReason (filter.ts) says it is mail with a portfolio company. Runs from the daily
+// only when keepReason (filter.ts) says it is mail with a portfolio company. The fund's deal intake
+// mailbox (purpose 'intake') is the exception: every message received in it is taken, as mail sent
+// to the inbound address is, and its Sent folder is never read. Runs from the daily
 // worker, from push notifications, and on demand ("Check now" in Settings, the MCP tool).
 //
 // Every run has a deadline. A cursor moves only past messages that were looked at, so a run that
@@ -9,9 +11,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getGoogleCredentials } from '@/lib/google/credentials'
 import { getMicrosoftCredentials } from '@/lib/microsoft/oauth'
-import { buildIndex, keepReason, type PortfolioMailIndex } from './filter'
+import { buildIndex, keepReason, takeForIntake, type PortfolioMailIndex } from './filter'
 import { gmailAccessToken, gmailHeaders, gmailHistory, gmailMessage, gmailProfile, gmailSearch } from './gmail'
-import { GRAPH_FOLDERS, graphDelta, graphMessage, graphTokens } from './graph'
+import { GRAPH_FOLDERS, graphDelta, graphMailboxPath, graphMessage, graphScopesFor, graphTokens } from './graph'
 import { alreadyTaken, ingestMessage, messageKey } from './ingest'
 import { mailboxReadingEnabled, storeRotatedToken, updateConnection } from './connections'
 import { ensurePush } from './push'
@@ -67,7 +69,7 @@ const outOfTime = (ctx: Ctx) => Date.now() > ctx.deadline
 /** Look at one message's headers and take it when it is portfolio mail. */
 async function consider(ctx: Ctx, h: MessageHeaders, read: () => Promise<import('@/lib/pipeline/normalizePayload').NormalizedEmailPayload | null>, sent: boolean) {
   ctx.result.looked++
-  if (!keepReason(h, ctx.index)) return
+  if (ctx.conn.purpose === 'intake' ? !takeForIntake(h, ctx.conn, sent) : !keepReason(h, ctx.index)) return
   if (await alreadyTaken(ctx.admin, ctx.conn.fundId, messageKey(ctx.conn, h.messageId, h.id))) return
   const payload = await read()
   if (!payload) return
@@ -136,19 +138,23 @@ async function syncOutlook(ctx: Ctx): Promise<void> {
   const { admin, conn } = ctx
   const creds = await getMicrosoftCredentials(admin, conn.fundId)
   if (!creds) throw new Error('Microsoft sign-in is not set up for this fund. An admin adds the Microsoft app in Settings.')
-  const { accessToken, refreshToken } = await graphTokens(conn.refreshToken, creds)
+  const { accessToken, refreshToken } = await graphTokens(conn.refreshToken, creds, graphScopesFor(conn.purpose))
   if (refreshToken) await storeRotatedToken(admin, conn, refreshToken)
   const cursor: Record<string, string> = { ...(conn.cursor ?? {}) }
   // A first run reads from the backfill date (or today); later runs follow each folder's delta link.
   const since = (conn.backfillFrom ?? new Date().toISOString()).slice(0, 10)
 
-  for (const folder of GRAPH_FOLDERS) {
+  const mailbox = graphMailboxPath(conn.mailboxAddress)
+  const read = conn.mailboxAddress || conn.email
+  // The intake mailbox reads its inbox only.
+  const folders = conn.purpose === 'intake' ? GRAPH_FOLDERS.filter(f => f === 'inbox') : GRAPH_FOLDERS
+  for (const folder of folders) {
     if (outOfTime(ctx)) { ctx.result.done = false; break }
-    const { headers, deltaLink } = await graphDelta(accessToken, folder, { deltaLink: cursor[folder] || null, since })
+    const { headers, deltaLink } = await graphDelta(accessToken, folder, { deltaLink: cursor[folder] || null, since, mailbox })
     let complete = true
     for (const h of headers) {
       if (outOfTime(ctx)) { complete = false; break }
-      await consider(ctx, h, () => graphMessage(accessToken, h.id, conn.email), folder === 'sentitems')
+      await consider(ctx, h, () => graphMessage(accessToken, h.id, read, mailbox), folder === 'sentitems')
     }
     if (complete && deltaLink) cursor[folder] = deltaLink
     else ctx.result.done = false
@@ -171,7 +177,9 @@ export async function syncConnection(
 ): Promise<SyncResult> {
   const result: SyncResult = { mailbox: conn.email, provider: conn.provider, looked: 0, taken: 0, done: true }
   try {
-    if (!(await mailboxReadingEnabled(admin, conn.fundId))) {
+    // The fund switch governs members' own mailboxes. The intake mailbox is the fund's own, connected
+    // by an admin in Settings > Deal intake mailbox, and is read whenever it is connected.
+    if (conn.purpose !== 'intake' && !(await mailboxReadingEnabled(admin, conn.fundId))) {
       return { ...result, error: 'Mailbox reading is turned off for this fund.' }
     }
     const index = opts.index ?? await loadIndex(admin, conn.fundId)

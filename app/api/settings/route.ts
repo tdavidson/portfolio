@@ -55,11 +55,14 @@ export async function GET() {
   // is a few unread columns on the wire, which is the right trade for a settings page
   // that can't silently blank itself. Anything genuinely secret is stored encrypted and
   // exposed here only as a `!!has…` boolean, as before.
-  const [{ data: fund }, { data: settings }, { data: senders }] = await Promise.all([
+  const [{ data: fund }, { data: settings }, { data: senders }, { data: intake }] = await Promise.all([
     // Star for the same reason: contact_email ships in 20261013160000_letterhead_email.sql.
     (admin as any).from('funds').select('*').eq('id', membership.fund_id).single(),
     (admin as any).from('fund_settings').select('*').eq('fund_id', membership.fund_id).maybeSingle(),
     admin.from('authorized_senders').select('id, email, label, created_at').eq('fund_id', membership.fund_id).order('email'),
+    // The deal intake mailbox's address (lib/mailbox, purpose 'intake'): where pitches go, shown on Deals.
+    (admin as any).from('mailbox_connections').select('email, mailbox_address').eq('fund_id', membership.fund_id).eq('purpose', 'intake').maybeSingle()
+      .then((r: any) => r, () => ({ data: null })),
   ])
 
   // Decrypt webhook token if encrypted; fall back to plaintext for legacy
@@ -92,6 +95,7 @@ export async function GET() {
     signInLogo: settings?.sign_in_logo ?? null,
     signInTitle: settings?.sign_in_title ?? null,
     postmarkInboundAddress: settings?.postmark_inbound_address ?? '',
+    dealIntakeAddress: intake ? (intake.mailbox_address || intake.email) : '',
     postmarkWebhookToken: webhookToken,
     hasClaudeKey: hasCredential(settings, 'anthropic'),
     claudeModel: settings?.claude_model ?? '',

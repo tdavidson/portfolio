@@ -11,7 +11,7 @@ import { randomBytes, timingSafeEqual } from 'crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { appBaseUrl } from '@/lib/microsoft/oauth'
 import { gmailStop, gmailWatch } from './gmail'
-import { graphRenew, graphSubscribe, graphUnsubscribe } from './graph'
+import { graphMailboxPath, graphRenew, graphSubscribe, graphUnsubscribe } from './graph'
 import { updateConnection } from './connections'
 import type { MailboxConnection } from './types'
 
@@ -54,7 +54,7 @@ export async function ensurePush(admin: SupabaseClient, conn: MailboxConnection,
     if (renewed) { await updateConnection(admin, conn.id, { push_expires_at: renewed }); return }
   }
   const clientState = randomBytes(24).toString('base64url')
-  const s = await graphSubscribe(accessToken, url, clientState)
+  const s = await graphSubscribe(accessToken, url, clientState, graphMailboxPath(conn.mailboxAddress))
   await updateConnection(admin, conn.id, { push_id: s.id, push_client_state: clientState, push_expires_at: s.expiresAt })
 }
 

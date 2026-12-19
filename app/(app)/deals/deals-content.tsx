@@ -72,7 +72,9 @@ export function DealsContent({ initialDeals }: { initialDeals: Deal[] }) {
 
   useEffect(() => {
     fetch('/api/settings').then(r => r.ok ? r.json() : null).then(s => {
-      if (s?.postmarkInboundAddress) setInboundAddress(s.postmarkInboundAddress)
+      // The fund's deal intake mailbox when one is connected, else the inbound address.
+      const address = s?.dealIntakeAddress || s?.postmarkInboundAddress
+      if (address) setInboundAddress(address)
     }).catch(() => {})
   }, [])
 
@@ -207,7 +209,7 @@ export function DealsContent({ initialDeals }: { initialDeals: Deal[] }) {
               type="text"
               readOnly
               value={inboundAddress}
-              title="Forward inbound pitches to this address"
+              title="Send or forward pitches to this address"
               className="h-9 w-64 text-sm bg-muted text-muted-foreground cursor-default"
               tabIndex={-1}
             />

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Deal intake mailbox: pitches to a mailbox on the fund's own domain
+- **Settings → Deal intake mailbox** (admins). Connect one mailbox for the fund, such as `deals@` on the fund's own domain, and every message it receives goes through deal intake like mail sent to the inbound address. No forward and no change to the domain's MX records. Google: sign in as the intake account itself. Microsoft 365: name a shared mailbox (no licence needed) and sign in as someone with access to it, or sign in as the mailbox.
+- Unlike a member's own mailbox, the intake mailbox is read in full (pitches come from people the fund doesn't know yet), its Sent folder is never read, and it does not depend on the members' *Mailbox reading* switch. It reuses the mailbox reading sign-ins and callbacks; a Microsoft shared mailbox needs the extra delegated permission **Mail.Read.Shared**.
+- The Deals page shows the intake address in place of the inbound address once one is connected.
+- Over MCP: `mailbox_status` names the intake mailbox (members see only its address); admins get `mailbox_intake_check`, `mailbox_intake_backfill` and `mailbox_intake_disconnect`.
+- Migration `20261219170000_mailbox_intake.sql` adds `mailbox_connections.purpose` and `mailbox_address`, and allows one intake mailbox per fund.
+
 ### Compliance: re-evaluating no longer fails on an item the catalog lacks
 - Saving the Fund Profile (the form's Update & Re-evaluate, or `set_compliance_profile`) wrote a setting for every applicability rule, so a rule whose item had not been seeded yet (its migration not pushed) broke the foreign key and nothing was saved. Both now write settings only for items in `compliance_items`; `set_compliance_profile` lists the ones it skipped.
 

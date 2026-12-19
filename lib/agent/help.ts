@@ -107,7 +107,9 @@ const AREA_TOOLS: Partial<Record<HelpTopic, string>> = {
     'update_company_metric and delete_company_metric change which KPIs it tracks, and record_metric_value records a value. ' +
     'company_notes reads the team\'s notes on a company; add_company_note adds one, edit_company_note and ' +
     'delete_company_note change or remove one. company_summary reads its stored AI summary; clear_company_summary wipes it. mailbox_status says whether the person\'s own mailbox is connected for ' +
-    'mailbox reading (off by default), and mailbox_check reads it now. review_queue given an email\'s id lists that inbound email\'s reviews; ' +
+    'mailbox reading (off by default), and mailbox_check reads it now. It also names the fund\'s deal intake mailbox (such as deals@ on ' +
+    'the fund\'s own domain, connected by an admin in Settings), which is read in full; admins use mailbox_intake_check, mailbox_intake_backfill ' +
+    'and mailbox_intake_disconnect. review_queue given an email\'s id lists that inbound email\'s reviews; ' +
     'resolve_email_reviews approves or dismisses all of them at once. Other read tools: search_tools finds them by keyword.',
   books: 'firm_overview shows every entity\'s books at a glance (closed through, drafts, open bank rows, tie-out); ' +
     'firm_bank lists the open bank rows across them; entity_family gives an entity group\'s intercompany balances. ' +

@@ -561,6 +561,17 @@ admins, `set_mailbox_reading`. The full guide, including push, is
 [docs/spec/mailbox-reading.md](./docs/spec/mailbox-reading.md). Tables come from
 `20261209210000_mailbox_reading.sql`.
 
+**Deal intake mailbox.** An admin can also connect one mailbox for the fund, such as `deals@` on
+the fund's own domain, in **Settings → Deal intake mailbox**. Every message it receives goes through
+deal intake, as mail sent to the inbound address does, with no forward and no MX change. It does not
+need the *Mailbox reading* switch, uses the same redirect URIs, and is read in full (its Sent folder
+is never read), so use a mailbox that only receives pitches. On Google, sign in as the intake
+account itself (a Google Group has no mailbox to read). On Microsoft 365, a shared mailbox needs no
+licence: name it, sign in as someone with Full Access to it, and add the delegated Graph permission
+**Mail.Read.Shared** to the app. Over MCP, admins use `mailbox_intake_check`,
+`mailbox_intake_backfill` and `mailbox_intake_disconnect`. Columns come from
+`20261219170000_mailbox_intake.sql`.
+
 ### Optional: Wallet accounts
 
 The Wallets page keeps each on-chain address or exchange account as a ledger of token movements
