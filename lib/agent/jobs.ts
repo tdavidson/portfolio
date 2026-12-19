@@ -8,6 +8,7 @@
 export const JOB_KINDS = {
   diligence: 'diligence_job_status',
   deal_research: 'deals_research_status',
+  deal_screen: 'deals_screen_status',
   company_update: 'company_update_status',
 } as const
 export type JobKind = keyof typeof JOB_KINDS

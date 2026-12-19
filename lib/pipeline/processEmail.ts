@@ -133,7 +133,7 @@ export async function runPipeline(
     try {
       const { processDeal } = await import('@/lib/pipeline/processDeal')
       const da = await getFeatureProvider(supabase, fundId, 'deal_analysis')
-      await processDeal({ supabase, emailId, fundId, payload, extracted, provider: da.provider, providerType: da.providerType, model: da.model })
+      await processDeal({ supabase, emailId, fundId, payload, extracted, provider: da.provider, providerType: da.providerType, model: da.model, ownerUserId: fundMember?.userId ?? null })
       await supabase.from('inbound_emails').update({ routed_to: 'deals' }).eq('id', emailId)
       await finalizeEmail(supabase, emailId, { status: 'success' })
     } catch (err) {

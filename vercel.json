@@ -50,6 +50,9 @@
     "app/api/cron/deal-research/route.ts": {
       "maxDuration": 300
     },
+    "app/api/cron/deal-screen/route.ts": {
+      "maxDuration": 300
+    },
     "app/api/cron/company-updates-ocr/route.ts": {
       "maxDuration": 300
     },

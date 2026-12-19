@@ -10,6 +10,7 @@ export const CRON_WORKERS = [
   'company-updates-ocr',
   'entity-documents-ocr',
   'deal-research',
+  'deal-screen',
   'company-updates-backfill',
   'document-hashes',
   'affinity-sync',

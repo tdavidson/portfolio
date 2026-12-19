@@ -54,6 +54,12 @@ export const GATES: Gate[] = [
     due: admin => exists(admin.from('inbound_deals').select('id').in('research_status', ['pending', 'running']).limit(1)),
   },
   {
+    // Deals waiting on the fund's screening skill; running too, so the worker's reaper runs.
+    worker: 'deal-screen',
+    daily: false,
+    due: admin => exists(admin.from('inbound_deals').select('id').in('screen_status', ['pending', 'running']).limit(1)),
+  },
+  {
     worker: 'company-updates-backfill',
     daily: false,
     due: admin => exists(admin.from('company_update_backfill_jobs').select('id').eq('status', 'running').limit(1)),

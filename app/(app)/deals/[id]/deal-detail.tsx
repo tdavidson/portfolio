@@ -12,6 +12,7 @@ import { AnalystPanel } from '@/components/analyst-panel'
 import { useAnalystContext } from '@/components/analyst-context'
 import { PortfolioNotesProvider, PortfolioNotesButton, PortfolioNotesPanel } from '@/components/portfolio-notes'
 import { DealResearchCard } from '@/components/deals/research-card'
+import { DealScreenCard } from '@/components/deals/screen-card'
 import { EntityPicker } from '@/components/entity-picker'
 
 type DealStatus = 'new' | 'reviewing' | 'advancing' | 'met' | 'diligence' | 'invested' | 'passed'
@@ -317,6 +318,9 @@ export function DealDetail({ deal: initial, email, priorDeal }: { deal: Deal; em
           {deal.thesis_fit_analysis || <span className="text-sm text-muted-foreground">No analysis yet.</span>}
         </CardContent>
       </Card>
+
+      {/* The fund's own screening skill, run on every new deal. */}
+      <DealScreenCard dealId={deal.id} />
 
       {/* External research sits right after thesis fit: it exists to corroborate
           (or contradict) the pitch that fit was scored on. */}
