@@ -120,6 +120,11 @@ const AREA_TOOLS: Partial<Record<HelpTopic, string>> = {
     'set_entity_call_settings read and set an entity\'s wire instructions and call-notice period; financial_statements_workbook ' +
     'hands over the statement workpapers as an .xlsx link. Other read ' +
     'tools: search_tools finds them by keyword.',
+  deals: 'deals_list_inbound and deals_inbound_detail read deal flow (a deal\'s detail carries its owner, latest screen, and its ' +
+    'pitch and attachments as text). Every new deal is screened with the fund\'s own screening skill if it has one: ' +
+    'deals_screen_status reads the screen, deals_screen runs it again on the app\'s worker, and to run it yourself (a fund with no ' +
+    'server key, or the user asks) read the skill with deals_screening_skill and save the result with deals_save_screen. ' +
+    'deals_research_inbound queues web research; deals_promote_to_diligence opens a deal room. Other read tools: search_tools finds them by keyword.',
 }
 
 /** One sentence: who is signed in, how, and whether they may change anything. */

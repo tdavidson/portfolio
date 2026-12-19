@@ -205,6 +205,10 @@ export const ADMIN_ONLY_TOOLS: Record<string, { label: string; when?: (input: an
     when: (input: any) => input?.call_notice_days !== undefined || input?.call_notice_basis !== undefined || input?.wire_instructions === undefined,
   },
 
+  // As api/settings/deal-screening-skill (admin-only in its handler): the skill runs, and spends the
+  // fund's AI budget, on every inbound deal.
+  deals_screening_skill_save: { label: 'change the deal screening skill' },
+
   // As api/accounting/closings POST and DELETE.
   add_lp_closing: { label: 'add a closing' },
   delete_lp_closing: { label: 'delete a closing' },

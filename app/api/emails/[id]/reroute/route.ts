@@ -12,6 +12,7 @@ import { assertDomainAccess } from '@/lib/access/gate'
 import { domainForRerouteTarget, isRerouteTarget, type RerouteTarget } from '@/lib/access/reroute-targets'
 import { removeCompanyUpdate } from '@/lib/company-updates/capture'
 import { loadEntityScopeForUser } from '@/lib/access/entity-scope'
+import { checkFundMember } from '@/lib/pipeline/checkFundMember'
 import { canSeeVehicle } from '@/lib/access/scope'
 
 export async function POST(req: NextRequest, props: { params: Promise<{ id: string }> }) {
@@ -123,7 +124,10 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
     const extracted = await extractAttachmentText(hydrated)
     const { provider, model, providerType } = await createFundAIProvider(admin, fundId)
     try {
-      await processDeal({ supabase: admin, emailId, fundId, payload: hydrated, extracted, provider, providerType, model })
+      // The member who forwarded it owns the deal, as on first arrival.
+      const sender = ((hydrated as any).FromFull?.Email ?? (hydrated as any).From ?? '').trim()
+      const member = sender ? await checkFundMember(admin as any, fundId, sender) : null
+      await processDeal({ supabase: admin, emailId, fundId, payload: hydrated, extracted, provider, providerType, model, ownerUserId: member?.user_id ?? null })
       await admin
         .from('inbound_emails')
         .update({ processing_status: 'success', routed_to: 'deals' })

@@ -194,6 +194,14 @@ export const AI_CAPABILITIES: AICapability[] = [
     prompt: 'Research the founders of Acme and save what you find.',
     tools: ['deals_inbound_detail', 'deals_update_inbound'],
   },
+  {
+    key: 'deal_screening',
+    label: 'Screening inbound deals with the fund\'s screening skill',
+    keyless: 'assistant',
+    why: 'With no server key, new deals are not screened on arrival; your assistant reads the fund\'s skill and the deal, runs the screen, and saves it to the deal.',
+    prompt: 'Screen the new deals with our screening skill.',
+    tools: ['deals_screening_skill', 'deals_inbound_detail', 'deals_save_screen'],
+  },
 ]
 
 /** How AI runs for this fund. */

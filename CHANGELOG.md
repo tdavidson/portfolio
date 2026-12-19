@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Deals: the fund's own screening skill, on every new deal
+- **Screening skill.** An admin uploads the screening skill the team uses in Claude (a SKILL.md, or the skill folder as a .zip) in Settings → Deal screening → Screening skill. Each upload is a new version (`deal_screening_skills`, service role only). Every new inbound deal is screened with the newest one, whatever door it came in by: a forwarded email, the submission form, a deal added in the app or with `deals_create_inbound`. Screens run on a new `deal-screen` worker, started when the deal arrives and swept by the daily tick, retried twice and then marked failed with the reason. A skill with scripts runs through the Anthropic Skills API with code execution when deal analysis uses Anthropic; otherwise its instructions and reference files are the prompt.
+- **One shape for every screen.** The app adds an output contract to the skill: a verdict (advance, maybe, pass), a fit score on the usual scale, a summary, the full report, the skill's own fields, and any values it would record in the CRM (kept for the coming Affinity write-back; nothing is written to Affinity yet). Screens are stored in `deal_screens` (service role only) and shown on a new **Screen** card on the deal page, with **Run screen**; the fit score files the deal as before.
+- **MCP.** `deals_screen` and `deals_screen_status` run and read a screen; `deals_screening_skill` and `deals_save_screen` let an assistant run the skill itself (a fund with no server key, or from a Claude project) and save the result the same way; `deals_screening_skill_save` (admin) uploads a version, turns screening off or sets the default owner. `deals_inbound_detail` now carries the deal's owner, its latest screen, and the text of the pitch and its attachments.
+- **Deal owner.** A deal belongs to the team member it came to: whoever forwarded the email, or added it. Pitches with no member behind them go to the **Default deal owner** picked in Settings, or stay unassigned. The owner is also the deal's assignee.
+- Migration `20261219120000_deal_screening_skill.sql`.
+
 ### Compliance: re-evaluating no longer fails on an item the catalog lacks
 - Saving the Fund Profile (the form's Update & Re-evaluate, or `set_compliance_profile`) wrote a setting for every applicability rule, so a rule whose item had not been seeded yet (its migration not pushed) broke the foreign key and nothing was saved. Both now write settings only for items in `compliance_items`; `set_compliance_profile` lists the ones it skipped.
 

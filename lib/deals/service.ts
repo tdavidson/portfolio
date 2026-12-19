@@ -15,6 +15,7 @@ import { getFeatureProvider } from '@/lib/ai/feature-provider'
 import { fundHasAIKey, noKeyMessage } from '@/lib/ai/keyless'
 import { extractAttachmentText, type PostmarkPayload } from '@/lib/parsing/extractAttachmentText'
 import { processDeal } from '@/lib/pipeline/processDeal'
+import { resolveDealOwner } from '@/lib/deals/screening/service'
 import type { PostmarkPayload as PipelinePayload } from '@/lib/pipeline/processEmail'
 import { scanFileAsync } from '@/lib/security/scan-file'
 import { STATUS_OPTIONS, type DealStatus } from './statuses'
@@ -194,8 +195,13 @@ export async function createManualDeal(
       await db.from('inbound_emails').update({ processing_status: 'failed', processing_error: 'Could not save the deal.' }).eq('id', emailId)
       return dbFail(dealErr, 'deals-manual')
     }
+    // The owner is the person who added it; no key, so no automatic screen (an assistant can run
+    // the skill with deals_screening_skill and save it with deals_save_screen).
+    const keylessDealId = (deal as any).id as string
+    const ownerUserId = await resolveDealOwner(admin as any, fundId, ctx.userId)
+    if (ownerUserId) await db.from('inbound_deals').update({ owner_user_id: ownerUserId, assigned_to: ownerUserId }).eq('id', keylessDealId).eq('fund_id', fundId)
     await db.from('inbound_emails').update({ processing_status: 'success' }).eq('id', emailId)
-    return done({ emailId, dealId: (deal as any).id as string, analysed: false })
+    return done({ emailId, dealId: keylessDealId, analysed: false })
   }
 
   // On failure the email row is marked failed, and its id still returned so it can be retried.
@@ -205,6 +211,7 @@ export async function createManualDeal(
     const extracted = await extractAttachmentText(payload)
     const result = await processDeal({
       supabase: admin as any, emailId, fundId, payload: payload as PipelinePayload, extracted, provider, providerType, model,
+      ownerUserId: ctx.userId,
     })
     dealId = (result as any)?.dealId ?? null
     // The owning entity the submitter chose; the analyzer does not know it.

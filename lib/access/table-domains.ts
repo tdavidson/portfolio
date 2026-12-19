@@ -159,6 +159,8 @@ export const TABLE_RULES: Record<string, TableRule> = {
   firm_schemas: { scope: 'fund', domain: 'diligence' },
   style_anchor_memos: { scope: 'fund', domain: 'diligence' },
   diligence_memo_voice: { scope: 'service', note: "A fund's memo voice, house rules and examples; read and written only by gated routes and agent tools." },
+  deal_screening_skills: { scope: 'service', note: "A fund's deal screening skill; read and written only by gated routes and agent tools." },
+  deal_screens: { scope: 'service', note: 'Screens of inbound deals with the fund\'s skill; read and written only by gated routes, the deal-screen worker and agent tools.' },
   memo_agent_prompts: { scope: 'fund', domain: 'diligence' },
   fund_memo_presets: { scope: 'fund', domain: 'diligence' },
 

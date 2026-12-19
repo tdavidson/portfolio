@@ -15,6 +15,9 @@ import { parseUpdateFiles } from '@/lib/company-updates/submit'
 import { createManualDeal, MAX_DEAL_FILE_BYTES, MAX_DEAL_FILES, promoteInboundDeal, queueDealResearch, updateInboundDeal } from '@/lib/deals/service'
 import { readStagedUploads, removeStaged } from '@/lib/uploads/signed-upload'
 import { unwrap } from '@/lib/service-outcome'
+import { loadActiveSkill, loadDealScreen, queueDealScreen, saveDealScreen, saveScreeningSkill, setDefaultDealOwner, turnOffScreeningSkill } from '@/lib/deals/screening/service'
+import { loadDealMaterials } from '@/lib/deals/screening/run'
+import { OUTPUT_CONTRACT, parseScreenResult } from '@/lib/deals/screening/skill'
 import { fundMemberId, visibleVehicleId } from './refs'
 import { jobHandle, jobRecordId } from './jobs'
 
@@ -125,9 +128,14 @@ export const DEALS_HANDLERS: Record<string, AgentToolHandler> = {
       }
     }
 
+    // The pitch and its attachments as text (a deck's text included), so the caller can screen it.
+    const materials = await loadDealMaterials(admin, fundId, deal.id, { withBinary: false }).catch(() => null)
+    const screen = await loadDealScreen(admin, fundId, deal.id).catch(() => null)
+
     return {
       id: deal.id,
       company: deal.company_name,
+      owner_user_id: deal.owner_user_id ?? null,
       url: deal.company_url,
       domain: deal.company_domain,
       founder: deal.founder_name,
@@ -157,6 +165,12 @@ export const DEALS_HANDLERS: Record<string, AgentToolHandler> = {
         ? { from: (email as any).from_address, subject: (email as any).subject, received_at: (email as any).received_at }
         : null,
       created_at: deal.created_at,
+      screen: screen?.screen ? { status: screen.status, ...screen.screen } : screen?.status ? { status: screen.status, error: screen.error } : null,
+      attachments: materials?.attachments.map(a => ({
+        filename: a.filename, content_type: a.contentType,
+        text: a.skipped ? null : a.text.slice(0, 30_000) || null,
+        ...(a.skipped ? { note: 'Not readable as text.' } : !a.text && a.contentType === 'application/pdf' ? { note: 'A scanned PDF with no text layer.' } : {}),
+      })) ?? [],
       ...(toAnalyse ? { to_analyse: toAnalyse } : {}),
     }
   },
@@ -235,6 +249,75 @@ export const DEALS_HANDLERS: Record<string, AgentToolHandler> = {
       error: job.status === 'failed' ? deal.research_error ?? null : null,
       research: job.status === 'done' ? deal.research_output ?? null : null,
     }
+  },
+
+  deals_screen: async ({ admin, fundId, access, userId }: AgentToolContext, input: any) => {
+    const deal = await resolveInboundDeal(admin, fundId, str(input?.deal), access)
+    const out = unwrap(await queueDealScreen(admin, fundId, deal.id, { door: 'mcp', requestedBy: requireUser(userId), force: true }))
+    return { dealId: deal.id, company: deal.company_name, ...out, job: jobHandle('deal_screen', deal.id, out.screen_status ?? 'pending') }
+  },
+
+  deals_screen_status: async ({ admin, fundId, access }: AgentToolContext, input: any) => {
+    const ref = input?.job_id ? jobRecordId('deal_screen', input.job_id) : str(input?.deal)
+    const deal = await resolveInboundDeal(admin, fundId, ref, access)
+    const state = await loadDealScreen(admin, fundId, deal.id)
+    if (!state?.status && !state?.screen) {
+      return { dealId: deal.id, company: deal.company_name, job: null, note: 'This deal has not been screened. Start it with deals_screen, or run the skill yourself (deals_screening_skill).' }
+    }
+    const job = jobHandle('deal_screen', deal.id, state.status ?? 'done')
+    return {
+      dealId: deal.id, company: deal.company_name, job,
+      error: state.status === 'failed' || state.status === 'skipped' ? state.error : null,
+      screen: state.screen,
+    }
+  },
+
+  deals_screening_skill: async ({ admin, fundId }: AgentToolContext) => {
+    const skill = await loadActiveSkill(admin, fundId)
+    if (!skill) return { skill: null, note: 'This fund has no screening skill. An admin uploads one in Settings → Deal screening.' }
+    const { data: settings } = await (admin as any).from('fund_settings').select('deal_thesis').eq('fund_id', fundId).maybeSingle()
+    const { data: owner } = await (admin as any).from('fund_settings').select('deal_default_owner_id').eq('fund_id', fundId).maybeSingle()
+    return {
+      default_owner_user_id: (owner as any)?.deal_default_owner_id ?? null,
+      skill: { name: skill.name, version: skill.version, description: skill.description, skill_md: skill.skillMd, files: skill.files, has_scripts: skill.hasScripts },
+      fund_thesis: (settings as any)?.deal_thesis ?? null,
+      output_contract: OUTPUT_CONTRACT,
+      then: 'Read the deal with deals_inbound_detail, follow the skill, then save with deals_save_screen (verdict, fit_score, summary, report_markdown, fields, affinity).',
+    }
+  },
+
+  deals_screening_skill_save: async ({ admin, fundId, userId }: AgentToolContext, input: any) => {
+    const by = requireUser(userId)
+    const out: Record<string, unknown> = {}
+    if (input?.turn_off === true) out.turned_off = unwrap(await turnOffScreeningSkill(admin, fundId)).off
+    if (typeof input?.skill_md === 'string' && input.skill_md.trim()) {
+      const files = Array.isArray(input.files)
+        ? input.files.filter((f: any) => f && typeof f.path === 'string' && typeof f.content === 'string').map((f: any) => ({ path: f.path, content: f.content }))
+        : []
+      out.saved = unwrap(await saveScreeningSkill(admin, { fundId, userId: by }, { skillMd: input.skill_md, files }))
+    }
+    if (typeof input?.default_owner === 'string') {
+      const ref = input.default_owner.trim()
+      const id = ref ? await fundMemberId(admin, fundId, ref) : null
+      out.default_owner_user_id = unwrap(await setDefaultDealOwner(admin, fundId, id)).defaultOwnerId
+    }
+    if (Object.keys(out).length === 0) throw new Error('Pass skill_md, turn_off or default_owner.')
+    return out
+  },
+
+  deals_save_screen: async ({ admin, fundId, access, userId }: AgentToolContext, input: any) => {
+    const deal = await resolveInboundDeal(admin, fundId, str(input?.deal), access)
+    const parsed = parseScreenResult({
+      verdict: input?.verdict, fit_score: input?.fit_score, summary: input?.summary,
+      report_markdown: input?.report_markdown, fields: input?.fields, affinity: input?.affinity,
+    })
+    if (!parsed.ok) throw new Error(parsed.error)
+    const skill = await loadActiveSkill(admin, fundId)
+    const out = unwrap(await saveDealScreen(admin, fundId, deal.id, {
+      result: parsed.result, door: 'assistant', runBy: requireUser(userId), runner: 'assistant',
+      skill: skill ? { id: skill.id, version: skill.version } : null, model: null,
+    }))
+    return { dealId: deal.id, company: deal.company_name, screenId: out.screenId, verdict: parsed.result.verdict, fit_score: parsed.result.fitScore }
   },
 
   deals_promote_to_diligence: async ({ admin, fundId, access, userId }: AgentToolContext, input: any) => {

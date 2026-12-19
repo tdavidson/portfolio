@@ -43,8 +43,9 @@ export const DEALS_TOOL_MANIFEST: AgentToolMeta[] = [
   {
     name: 'deals_inbound_detail',
     description:
-      'One inbound deal in full: the company, the founders, how it reached us, the thesis-fit analysis, any automated research ' +
-      'that has run on it, and whether it was promoted into diligence.',
+      'One inbound deal in full: the company, the founders, how it reached us, who owns it, the thesis-fit analysis, the latest ' +
+      'screen with the fund\'s screening skill, any automated research, whether it was promoted into diligence, and the text of ' +
+      'the pitch and its attachments (decks included), so an assistant can screen it itself.',
     scope: 'read',
     domain: 'deals',
     inputSchema: {
@@ -159,6 +160,86 @@ export const DEALS_TOOL_MANIFEST: AgentToolMeta[] = [
     inputSchema: {
       type: 'object',
       properties: { job_id: { type: 'string', description: 'The job id a tool returned (its job.id).' }, deal: { type: 'string', description: 'Inbound deal id, or the company name.' } },
+    },
+  },
+  {
+    name: 'deals_screen',
+    description:
+      'Screen an INBOUND deal with the fund\'s own screening skill (the one uploaded in Settings → Deal screening), on the app\'s ' +
+      'worker with the fund\'s AI key. New deals are screened automatically on arrival; use this to screen one again (after the ' +
+      'skill changed, say). Runs in the background: read it with deals_screen_status. With no server AI key, run the skill ' +
+      'yourself instead: deals_screening_skill, then deals_save_screen.',
+    scope: 'write',
+    domain: 'deals',
+    inputSchema: {
+      type: 'object',
+      properties: { deal: { type: 'string', description: 'Inbound deal id, or the company name.' } },
+      required: ['deal'],
+    },
+  },
+  {
+    name: 'deals_screen_status',
+    description:
+      'Whether the screen of an inbound deal has finished (queued, running, done or failed), and the screen once done: verdict ' +
+      '(advance | maybe | pass), fit score, summary, report and the skill\'s fields. Pass the job_id deals_screen returned, or the deal.',
+    scope: 'read',
+    domain: 'deals',
+    inputSchema: {
+      type: 'object',
+      properties: { job_id: { type: 'string', description: 'The job id a tool returned (its job.id).' }, deal: { type: 'string', description: 'Inbound deal id, or the company name.' } },
+    },
+  },
+  {
+    name: 'deals_screening_skill',
+    description:
+      'The fund\'s deal screening skill: its SKILL.md, its other files, and the output the app expects back. Use it to screen a deal ' +
+      'yourself (read the deal with deals_inbound_detail, follow the skill, then save the result with deals_save_screen), so the ' +
+      'screen in chat is the same one the app runs.',
+    scope: 'read',
+    domain: 'deals',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'deals_screening_skill_save',
+    description:
+      'Admin: change the fund\'s deal screening, as Settings → Deal screening does. Pass skill_md (and any other files of the ' +
+      'skill) to save a new version, used for every new deal from then on; turn_off: true to stop screening new deals; ' +
+      'default_owner (a team member\'s email or id, or "" for nobody) for the owner of pitches no team member sent on.',
+    scope: 'write',
+    domain: 'deals',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        skill_md: { type: 'string', description: 'The skill\'s SKILL.md, frontmatter included.' },
+        files: {
+          type: 'array',
+          description: 'Other text files of the skill, by path inside the skill folder (e.g. references/rubric.md).',
+          items: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'] },
+        },
+        turn_off: { type: 'boolean', description: 'Stop screening new deals.' },
+        default_owner: { type: 'string', description: 'Team member email or id; "" clears it.' },
+      },
+    },
+  },
+  {
+    name: 'deals_save_screen',
+    description:
+      'Save a screen you ran yourself with the fund\'s screening skill (deals_screening_skill) on an INBOUND deal. It shows on the ' +
+      'deal page like the app\'s own screens, and its fit_score files the deal on the usual scale.',
+    scope: 'write',
+    domain: 'deals',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        deal: { type: 'string', description: 'Inbound deal id, or the company name.' },
+        verdict: { type: 'string', enum: ['advance', 'maybe', 'pass'], description: 'advance = take a first meeting; maybe = needs more; pass = no.' },
+        fit_score: { type: 'string', enum: ['strong', 'moderate', 'weak', 'out_of_thesis', 'spam'], description: 'The call on the fund\'s usual scale. Optional: defaults from the verdict.' },
+        summary: { type: 'string', description: 'Two to four sentences a partner reads first.' },
+        report_markdown: { type: 'string', description: 'The full screen as the skill writes it, in Markdown.' },
+        fields: { type: 'object', description: 'Scores, ratings or tags the skill produces, as flat key/value pairs.' },
+        affinity: { type: 'object', description: 'Only if the skill says what to record in the CRM: the values it would write. Nothing is written to the CRM by this tool.' },
+      },
+      required: ['deal', 'verdict'],
     },
   },
   {

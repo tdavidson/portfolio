@@ -278,6 +278,7 @@ These features arrived after the audit with app and MCP support together, so the
 - **Wallets and tokens:** the `crypto_*` tools listed under Portfolio above, plus `crypto_stablecoin_allocations` and `crypto_stablecoin_allocation_save`.
 - **Holdings:** `convert_to_basis_reclass`; in-kind links on `record_investment` and `update_investment`; refunds on `record_fund_notice` and `update_fund_notice`.
 - **Entities and invoices:** mailing addresses on `entity_profile` and `set_entity_profile`; `partnership_invoice_pdf`; `edit_partnership_invoice` with billed dates and `refreshAddresses`.
+- **Deal screening skill:** `deals_screen` (the deal page's Run screen), `deals_screen_status` (its Screen card), `deals_screening_skill_save` (Settings → Deal screening: upload, turn off, default owner; admin-only on both), plus `deals_screening_skill` and `deals_save_screen`, which let an assistant run the skill itself and have no app counterpart.
 - **Memo agent:** `diligence_job_status` starts a job left queued, as the deal page's Start now does. Tools that call the fund's model take `runner: "assistant"`, which has no app counterpart: it lets the assistant do the work instead of the fund's key.
 
 ## Closed on 2026-11-30 (this pass)

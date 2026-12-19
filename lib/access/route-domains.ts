@@ -508,6 +508,7 @@ export const ROUTE_DOMAINS: Record<string, RouteAccess> = {
   'api/deals/[id]': { domain: 'dealflow' },
   'api/deals/[id]/regenerate': { domain: 'dealflow' },
   'api/deals/[id]/research': { domain: 'dealflow' },
+  'api/deals/[id]/screen': { domain: 'dealflow' },
   'api/deals/manual': { domain: 'dealflow' },
   'api/deals/preview': { domain: 'dealflow' },
   'api/known-referrers': { domain: 'dealflow' },
@@ -584,6 +585,7 @@ export const ROUTE_DOMAINS: Record<string, RouteAccess> = {
 
   // ── Administration ────────────────────────────────────────────────────────
   'api/settings/deal-research': { domain: 'admin' },
+  'api/settings/deal-screening-skill': { domain: 'admin' },
   'api/settings/deal-submission-token': { domain: 'admin' },
   'api/settings/drive': { domain: 'admin' },
   'api/settings/drive/folders': { domain: 'admin' },
@@ -766,6 +768,7 @@ export const UNGATED_ROUTES: Record<string, string> = {
   'api/cron/fee-periods': 'Cron: CRON_SECRET.',
   'api/cron/recurring-entries': 'Cron: CRON_SECRET.',
   'api/cron/deal-research': 'Cron: CRON_SECRET.',
+  'api/cron/deal-screen': 'Cron: CRON_SECRET.',
   'api/cron/deals-digest': 'Cron: CRON_SECRET.',
   'api/cron/memo-agent-worker': 'Cron: CRON_SECRET.',
   'api/cron/company-updates-ocr': 'Cron: CRON_SECRET.',

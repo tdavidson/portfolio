@@ -49,7 +49,7 @@ describe('cron tick dispatch', () => {
     const all = Object.fromEntries(['memo_agent_jobs', 'company_update_artifacts', 'entity_documents', 'inbound_deals',
       'company_update_backfill_jobs', 'diligence_deals', 'fund_members', 'fund_settings'].map(t => [t, true]))
     expect(await dueWorkers(fakeAdmin(all), { scope: 'queues', now: MONDAY })).toEqual([
-      'memo-agent-worker', 'company-updates-ocr', 'entity-documents-ocr', 'deal-research', 'company-updates-backfill',
+      'memo-agent-worker', 'company-updates-ocr', 'entity-documents-ocr', 'deal-research', 'deal-screen', 'company-updates-backfill',
       'document-hashes',
     ])
   })

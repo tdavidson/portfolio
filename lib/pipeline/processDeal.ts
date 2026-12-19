@@ -5,6 +5,7 @@ import type { ExtractionResult } from '@/lib/parsing/extractAttachmentText'
 import type { PostmarkPayload } from '@/lib/pipeline/processEmail'
 import { analyzeDeal, DEFAULT_SCREENING_PROMPT, type DealAnalysis } from '@/lib/claude/analyzeDeal'
 import { loadDealResearchSettings, shouldResearchDeal } from '@/lib/deals/research'
+import { queueDealScreen, resolveDealOwner } from '@/lib/deals/screening/service'
 
 type Supabase = ReturnType<typeof createAdminClient>
 
@@ -17,6 +18,12 @@ export interface ProcessDealParams {
   provider: AIProvider
   providerType: string
   model: string
+  /**
+   * The team member the deal came to: the forwarder of an email, the person who added it. Null for
+   * a pitch with no member behind it (straight to the inbound address, the public form), which goes
+   * to the fund's default owner.
+   */
+  ownerUserId?: string | null
 }
 
 export interface ProcessDealResult {
@@ -133,6 +140,19 @@ export async function processDeal(params: ProcessDealParams): Promise<ProcessDea
   const dealId = (insertResult.data as { id: string }).id
   // Research starts now rather than waiting for the daily tick.
   if (researchStatus === 'pending') await kickCron('deal-research')
+
+  // The owner and the screen are written after the insert, so a deployment whose migration has
+  // not run yet still records the deal; neither may fail the pipeline.
+  try {
+    const ownerUserId = await resolveDealOwner(supabase as any, fundId, params.ownerUserId ?? null)
+    if (ownerUserId) {
+      await supabase.from('inbound_deals').update({ owner_user_id: ownerUserId, assigned_to: ownerUserId } as any)
+        .eq('id', dealId).eq('fund_id', fundId)
+    }
+    await queueDealScreen(supabase as any, fundId, dealId, { door: 'automatic' })
+  } catch (err) {
+    console.error('[processDeal] owner/screen step failed:', err)
+  }
 
   // Flag missing critical fields for human review.
   const reviewFlagged = await maybeFlagForReview(supabase, fundId, emailId, dealId, analysis)
