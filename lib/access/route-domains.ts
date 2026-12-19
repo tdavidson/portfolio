@@ -586,6 +586,7 @@ export const ROUTE_DOMAINS: Record<string, RouteAccess> = {
   // ── Administration ────────────────────────────────────────────────────────
   'api/settings/deal-research': { domain: 'admin' },
   'api/settings/deal-screening-skill': { domain: 'admin' },
+  'api/settings/deal-intake-sources': { domain: 'admin' },
   'api/settings/deal-submission-token': { domain: 'admin' },
   'api/settings/drive': { domain: 'admin' },
   'api/settings/drive/folders': { domain: 'admin' },
@@ -789,6 +790,7 @@ export const UNGATED_ROUTES: Record<string, string> = {
   'api/inbound-email/resend': 'Inbound email webhook (Resend).',
   'api/slack/interactions': 'Slack button presses: verified with the fund\'s Slack signing secret, then decided as the linked member through the pending-action service (lib/slack/interactions.ts).',
   'api/public/submit/[token]': 'Public deal-submission form; path token.',
+  'api/public/intake/[token]': 'Intake webhook for deals; path token (stored hashed), per-source rate limit.',
 
   // A separate identity model: LP portal accounts, scoped per investor entity by resolveLpAccess.
   // Deliberately NOT merged into fund-member domains — see plans/plan-access-control.md.

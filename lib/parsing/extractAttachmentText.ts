@@ -172,6 +172,12 @@ async function extractSingle(attachment: PostmarkAttachment): Promise<Attachment
       return { filename, contentType, extractedText: truncate(text, filename), skipped: false }
     }
 
+    // Plain text and Markdown (a .txt attachment, or the report an intake webhook posted).
+    if (isPlainText(contentType, ext)) {
+      const text = Buffer.from(base64, 'base64').toString('utf8')
+      return { filename, contentType, extractedText: truncate(text, filename), skipped: false }
+    }
+
     return {
       filename,
       contentType,
@@ -326,6 +332,10 @@ function isXlsx(ct: string, ext: string): boolean {
     ext === 'xlsx' ||
     ext === 'xls'
   )
+}
+
+function isPlainText(ct: string, ext: string): boolean {
+  return ct === 'text/plain' || ct === 'text/markdown' || ext === 'txt' || ext === 'md'
 }
 
 function isCsv(ct: string, ext: string): boolean {

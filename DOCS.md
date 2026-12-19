@@ -752,6 +752,21 @@ They call the same code as the app's own pages, under the same access checks.
 
 **The fund's screening skill.** An admin uploads the screening skill the team uses in Claude (a SKILL.md, or the skill folder as a .zip) under Settings → Deal screening → Screening skill. Each upload is a new version; the newest is used. It runs on every new inbound deal, whatever door it came in by (a forwarded email, the submission form, a deal added in the app or over MCP), on the `deal-screen` worker, started when the deal arrives and swept by the daily tick. The app adds an output contract to the skill (verdict advance, maybe or pass; a fit score on the usual strong to spam scale; a summary; the full report; the skill's own fields; and any values it would record in the CRM), so a screen run by the worker, by `deals_screen`, or by an assistant through `deals_save_screen` lands in one shape on the deal page's **Screen** card, and the fit score files the deal as before. A skill with scripts runs through the Anthropic Skills API with code execution when deal analysis uses Anthropic; otherwise the skill's instructions and reference files are the prompt. With no server key, new deals are not screened automatically. Skills and screens are stored in `deal_screening_skills` and `deal_screens` (service role only), never in the repository.
 
+**Intake webhooks.** An admin can give another tool a URL to post deals to, under Settings → Deal screening → Intake webhooks (or with `deals_intake_source_save`): a form's script, an analysis tool, another CRM. Each post (JSON, or a form post) becomes a deal like a forwarded pitch: analysed, screened with the fund's skill, and owned by the team member it names (an `owner_email` field) or the source's default owner. A field map says which payload field holds the company, website, founder, pitch, referrer, owner and a unique id; any field left unset is looked for under common names (`company`, `website`, `email`, `summary`, `id` and so on). The whole post, mapped or not, is attached to the deal as the source's report, so an analysis the sender wrote is read by the screen like a deck. A post with the same unique id as an earlier one is acknowledged and ignored, so a sender's retries make no second deal. The endpoint answers at once (`202`) and makes the deal afterwards; a `GET` on the URL says whether it is active. The URL's token is shown only when the source is made or rotated (only its hash is stored); **New URL** stops the old one, **Turn off** stops a source without losing its settings, and each source lists its last posts. Sources are in `deal_intake_sources` and posts in `deal_intake_events` (service role only).
+
+For a Google Form, add this to the form's Apps Script (Extensions → Apps Script) and set it to run on form submit:
+
+```js
+function onFormSubmit(e) {
+  const answers = {}
+  e.response.getItemResponses().forEach(r => { answers[r.getItem().getTitle()] = r.getResponse() })
+  answers.id = e.response.getId()
+  UrlFetchApp.fetch('<the intake URL>', { method: 'post', contentType: 'application/json', payload: JSON.stringify(answers) })
+}
+```
+
+Then map the form's question titles (for example `Company name`) to the deal fields under **Fields**.
+
 **Deal owner.** A deal belongs to the team member it came to: whoever forwarded the email, or added it in the app or over MCP. A pitch with no member behind it (sent straight to the inbound address, or through the submission form) goes to the **Default deal owner** picked in Settings → Deal screening, or stays unassigned.
 - The deal room: `diligence_create_deal` and `diligence_update_deal`, `diligence_add_checklist_item` and `diligence_update_checklist_item` (status, notes, a fact the partner learned), `diligence_add_note`, `diligence_add_documents` (files uploaded with `diligence_document_upload_url`, up to 100 MB each, or up to five of 3 MB inline), `diligence_resolve_attention`, `diligence_document_text` (a data-room document's text, for answering questions yourself), `diligence_run_agent` (analyze the data room, research, draft or score, within the fund's cost caps; with no AI key, your assistant runs the stage with `diligence_stage_next`, `diligence_stage_read` and `diligence_stage_submit`), `diligence_write_memo` (rewrite a paragraph, or write in a section such as the recommendation) and `diligence_finalize_memo`.
 

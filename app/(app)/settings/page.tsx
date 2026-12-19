@@ -54,6 +54,7 @@ import { AffinityConnect } from '@/components/settings/affinity-connect'
 import { McpConnectors } from '@/components/settings/mcp-connector-card'
 import { DealResearchSettings } from '@/components/settings/deal-research-settings'
 import { DealScreeningSkillSettings } from '@/components/settings/deal-screening-skill-settings'
+import { DealIntakeSourcesSettings } from '@/components/settings/deal-intake-sources-settings'
 import { AdminSectionContext, Section } from '@/components/settings/section'
 import type { SettingsData } from './_sections/types'
 
@@ -290,6 +291,7 @@ export default function SettingsPage() {
               onSaved={load}
             />
             <DealScreeningSkillSettings />
+            <DealIntakeSourcesSettings />
             <DealResearchSettings />
             <KnownReferrersSection />
             <Section title="AI">
