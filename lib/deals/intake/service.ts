@@ -17,7 +17,10 @@ import { extractAttachmentText, type PostmarkPayload } from '@/lib/parsing/extra
 import { checkFundMember } from '@/lib/pipeline/checkFundMember'
 import type { PostmarkPayload as PipelinePayload } from '@/lib/pipeline/processEmail'
 import { dbFail, done, fail, type Outcome } from '@/lib/service-outcome'
-import { cleanFieldMap, mapPayload, payloadToMarkdown, type FieldMap, type MappedDeal } from './mapping'
+import {
+  cleanFieldMap, excludedKeys, fieldMapRow, mapPayload, payloadKeys, payloadToMarkdown, stripExcluded,
+  type FieldMap, type MappedDeal,
+} from './mapping'
 
 type Db = SupabaseClient
 
@@ -25,6 +28,8 @@ export interface IntakeSource {
   id: string
   name: string
   fieldMap: FieldMap
+  /** Top-level keys of a post dropped before anything is stored or screened. */
+  exclude: string[]
   defaultOwnerId: string | null
   active: boolean
   lastReceivedAt: string | null
@@ -33,7 +38,7 @@ export interface IntakeSource {
 
 function toSource(r: any): IntakeSource {
   return {
-    id: r.id, name: r.name, fieldMap: cleanFieldMap(r.field_map), defaultOwnerId: r.default_owner_id ?? null,
+    id: r.id, name: r.name, fieldMap: cleanFieldMap(r.field_map), exclude: excludedKeys(r.field_map), defaultOwnerId: r.default_owner_id ?? null,
     active: !!r.active, lastReceivedAt: r.last_received_at ?? null, createdAt: r.created_at,
   }
 }
@@ -57,6 +62,19 @@ export async function recentIntakeEvents(admin: Db, fundId: string, sourceId: st
   return (data as any[]) ?? []
 }
 
+/** The keys of the source's latest stored post, to map fields from (names only, no values). */
+export async function lastPostKeys(admin: Db, fundId: string, sourceId: string): Promise<string[]> {
+  const db = admin as any
+  const { data: ev } = await db.from('deal_intake_events').select('email_id')
+    .eq('fund_id', fundId).eq('source_id', sourceId).not('email_id', 'is', null)
+    .order('received_at', { ascending: false }).limit(1).maybeSingle()
+  const emailId = (ev as any)?.email_id
+  if (!emailId) return []
+  const { data: email } = await db.from('inbound_emails').select('raw_payload').eq('id', emailId).eq('fund_id', fundId).maybeSingle()
+  const keys = (email as any)?.raw_payload?.Intake?.keys
+  return Array.isArray(keys) ? keys.filter((k: unknown): k is string => typeof k === 'string') : []
+}
+
 async function checkOwner(admin: Db, fundId: string, ownerId: string | null): Promise<Outcome<null>> {
   if (!ownerId) return done(null)
   const { data } = await (admin as any).from('fund_members').select('user_id').eq('fund_id', fundId).eq('user_id', ownerId).maybeSingle()
@@ -66,7 +84,7 @@ async function checkOwner(admin: Db, fundId: string, ownerId: string | null): Pr
 /** Make a source. The token is returned this once; only its hash is kept. */
 export async function createIntakeSource(
   admin: Db, ctx: { fundId: string; userId: string },
-  input: { name: string; fieldMap?: unknown; defaultOwnerId?: string | null },
+  input: { name: string; fieldMap?: unknown; exclude?: unknown; defaultOwnerId?: string | null },
 ): Promise<Outcome<{ source: IntakeSource; token: string }>> {
   const name = (input.name ?? '').trim().slice(0, 80)
   if (!name) return fail(400, 'Name the source (for example, "Report webhook" or "Intake form").')
@@ -74,7 +92,7 @@ export async function createIntakeSource(
   if (!owner.ok) return owner
   const token = newToken()
   const { data, error } = await (admin as any).from('deal_intake_sources').insert({
-    fund_id: ctx.fundId, name, token_hash: hashSubmissionToken(token), field_map: cleanFieldMap(input.fieldMap),
+    fund_id: ctx.fundId, name, token_hash: hashSubmissionToken(token), field_map: fieldMapRow(input.fieldMap, input.exclude),
     default_owner_id: input.defaultOwnerId ?? null, active: true, created_by: ctx.userId,
   }).select('*').single()
   if (error || !data) return dbFail(error, 'intake-source-create')
@@ -84,7 +102,7 @@ export async function createIntakeSource(
 /** Rename, remap, switch on or off, or change the default owner. */
 export async function updateIntakeSource(
   admin: Db, fundId: string, sourceId: string,
-  input: { name?: string; fieldMap?: unknown; defaultOwnerId?: string | null; active?: boolean },
+  input: { name?: string; fieldMap?: unknown; exclude?: unknown; defaultOwnerId?: string | null; active?: boolean },
 ): Promise<Outcome<{ source: IntakeSource }>> {
   const patch: Record<string, unknown> = { updated_at: new Date().toISOString() }
   if (typeof input.name === 'string') {
@@ -92,7 +110,14 @@ export async function updateIntakeSource(
     if (!name) return fail(400, 'The name cannot be empty.')
     patch.name = name
   }
-  if (input.fieldMap !== undefined) patch.field_map = cleanFieldMap(input.fieldMap)
+  if (input.fieldMap !== undefined || input.exclude !== undefined) {
+    // Either half alone keeps the other as stored.
+    const { data: cur } = await (admin as any).from('deal_intake_sources').select('field_map').eq('id', sourceId).eq('fund_id', fundId).maybeSingle()
+    patch.field_map = fieldMapRow(
+      input.fieldMap !== undefined ? input.fieldMap : (cur as any)?.field_map,
+      input.exclude !== undefined ? input.exclude : excludedKeys((cur as any)?.field_map),
+    )
+  }
   if (input.defaultOwnerId !== undefined) {
     const owner = await checkOwner(admin, fundId, input.defaultOwnerId)
     if (!owner.ok) return owner
@@ -145,6 +170,9 @@ export async function receiveIntake(
   if (!row || !row.active) return fail(404, 'This intake URL is not active.')
   const source = toSource(row)
   const fundId = row.fund_id as string
+  const keys = payloadKeys(payload)
+  // Left-out keys go before anything is stored, mapped or screened.
+  payload = stripExcluded(payload, source.exclude)
   const mapped = mapPayload(payload, source.fieldMap)
   const now = new Date().toISOString()
   await db.from('deal_intake_sources').update({ last_received_at: now }).eq('id', source.id)
@@ -167,7 +195,7 @@ export async function receiveIntake(
   }
   const eventId = (event as any).id as string
 
-  const email = await storeAsEmail(admin, fundId, source, mapped, payload)
+  const email = await storeAsEmail(admin, fundId, source, mapped, payload, keys)
   if (!email.ok) {
     await db.from('deal_intake_events').update({ status: 'failed', error: email.error }).eq('id', eventId)
     return email
@@ -186,7 +214,7 @@ function composeBody(m: MappedDeal): string {
   ].filter(v => v !== null) as string[]).join('\n').trim()
 }
 
-async function storeAsEmail(admin: Db, fundId: string, source: IntakeSource, m: MappedDeal, payload: Record<string, unknown>): Promise<Outcome<{ emailId: string }>> {
+async function storeAsEmail(admin: Db, fundId: string, source: IntakeSource, m: MappedDeal, payload: Record<string, unknown>, keys: string[]): Promise<Outcome<{ emailId: string }>> {
   const db = admin as any
   const founderEmail = EMAIL_RE.test(m.founder_email) ? m.founder_email.toLowerCase() : ''
   const subject = `${source.name}: ${m.company_name || 'new deal'}`.slice(0, 300)
@@ -201,8 +229,9 @@ async function storeAsEmail(admin: Db, fundId: string, source: IntakeSource, m: 
     TextBody: composeBody(m) || `A deal from ${source.name}. The full report is attached.`,
     HtmlBody: '',
     MessageID: `<intake-${crypto.randomUUID()}@hemrock.local>`,
-    // The fields read from the post, for making the deal without a model and for its owner.
-    Intake: { sourceId: source.id, deal: m },
+    // The fields read from the post, for making the deal without a model and for its owner, and the
+    // post's keys (names only, left-out ones included) to pick fields from in Settings.
+    Intake: { sourceId: source.id, deal: m, keys },
   }
   const { data: emailRow, error } = await db.from('inbound_emails').insert({
     fund_id: fundId,

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { Copy, Loader2, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Section } from '@/components/settings/section'
-import { INTAKE_FIELDS, INTAKE_FIELD_LABELS, type FieldMap } from '@/lib/deals/intake/mapping'
+import { INTAKE_FIELDS, INTAKE_FIELD_LABELS, guessKey, type FieldMap } from '@/lib/deals/intake/mapping'
 
 /**
  * Intake webhooks: a URL another tool posts deals to (a form's script, an analysis tool, another
@@ -16,9 +16,11 @@ interface Source {
   id: string
   name: string
   fieldMap: FieldMap
+  exclude: string[]
   defaultOwnerId: string | null
   active: boolean
   lastReceivedAt: string | null
+  lastKeys: string[]
   recent: Array<{ id: string; status: string; error: string | null; company_name: string | null; deal_id: string | null; received_at: string }>
 }
 interface Member { userId: string; email: string }
@@ -35,6 +37,7 @@ export function DealIntakeSourcesSettings() {
   const [shownUrl, setShownUrl] = useState<{ id: string; url: string } | null>(null)
   const [openMap, setOpenMap] = useState<string | null>(null)
   const [draftMap, setDraftMap] = useState<FieldMap>({})
+  const [draftExclude, setDraftExclude] = useState<string[]>([])
 
   async function load() {
     const [s, m] = await Promise.all([
@@ -94,7 +97,7 @@ export function DealIntakeSourcesSettings() {
                   {s.active ? 'Turn off' : 'Turn on'}
                 </Button>
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => rotate(s.id)}>New URL</Button>
-                <Button size="sm" variant="outline" disabled={busy} onClick={() => { setOpenMap(openMap === s.id ? null : s.id); setDraftMap(s.fieldMap) }}>
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => { setOpenMap(openMap === s.id ? null : s.id); setDraftMap(s.fieldMap); setDraftExclude(s.exclude ?? []) }}>
                   Fields
                 </Button>
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => { if (confirm(`Delete ${s.name}? Its URL stops working.`)) call('DELETE', undefined, `?id=${s.id}`) }}>
@@ -127,27 +130,59 @@ export function DealIntakeSourcesSettings() {
               </select>
             </div>
 
-            {openMap === s.id && (
-              <div className="space-y-2 border-t pt-2">
-                <p className="text-xs text-muted-foreground">
-                  Which field of the post holds each value, as a path such as <code>company.name</code> or <code>answers[0].value</code>.
-                  Leave one blank to look for it under common names (company, website, email, summary, id…).
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {INTAKE_FIELDS.map(f => (
-                    <label key={f} className="text-xs space-y-1">
-                      <span>{INTAKE_FIELD_LABELS[f]}</span>
-                      <input
-                        className="w-full rounded-md border bg-background px-2 py-1 text-sm"
-                        value={draftMap[f] ?? ''}
-                        onChange={e => setDraftMap(d => ({ ...d, [f]: e.target.value }))}
-                      />
-                    </label>
-                  ))}
+            {openMap === s.id && (() => {
+              const keys = [...new Set([...(s.lastKeys ?? []), ...draftExclude])]
+              const live = keys.filter(k => !draftExclude.includes(k))
+              return (
+                <div className="space-y-3 border-t pt-2">
+                  <p className="text-xs text-muted-foreground">
+                    Which field of the post holds each value: a key as it arrives (a form question&apos;s full title) or a path
+                    such as <code>company.name</code>. Leave one blank to find it by its name or wording (company name,
+                    website, email, a description, an id).
+                    {keys.length === 0 && ' Send one test post and its fields are listed here to pick from.'}
+                  </p>
+                  <datalist id={`keys-${s.id}`}>{live.map(k => <option key={k} value={k} />)}</datalist>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {INTAKE_FIELDS.map(f => {
+                      const auto = live.length ? guessKey(live, f) : undefined
+                      return (
+                        <label key={f} className="text-xs space-y-1">
+                          <span>{INTAKE_FIELD_LABELS[f]}</span>
+                          <input
+                            className="w-full rounded-md border bg-background px-2 py-1 text-sm"
+                            list={`keys-${s.id}`}
+                            placeholder={auto ? `Found: ${auto}` : live.length ? 'Not found in the last post' : ''}
+                            value={draftMap[f] ?? ''}
+                            onChange={e => setDraftMap(d => ({ ...d, [f]: e.target.value }))}
+                          />
+                        </label>
+                      )
+                    })}
+                  </div>
+                  {keys.length > 0 && (
+                    <div className="space-y-1">
+                      <p className="text-xs text-muted-foreground">
+                        Leave out: these fields are dropped from every post before it is stored, shown or screened.
+                      </p>
+                      <div className="max-h-48 overflow-y-auto space-y-0.5">
+                        {keys.map(k => (
+                          <label key={k} className="flex items-start gap-2 text-xs">
+                            <input
+                              type="checkbox"
+                              className="mt-0.5"
+                              checked={draftExclude.includes(k)}
+                              onChange={e => setDraftExclude(x => (e.target.checked ? [...x, k] : x.filter(y => y !== k)))}
+                            />
+                            <span>{k}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <Button size="sm" disabled={busy} onClick={async () => { if (await call('PATCH', { id: s.id, fieldMap: draftMap, exclude: draftExclude })) setOpenMap(null) }}>Save fields</Button>
                 </div>
-                <Button size="sm" disabled={busy} onClick={async () => { if (await call('PATCH', { id: s.id, fieldMap: draftMap })) setOpenMap(null) }}>Save fields</Button>
-              </div>
-            )}
+              )
+            })()}
 
             <div className="text-xs text-muted-foreground">
               {s.lastReceivedAt ? <>Last post {new Date(s.lastReceivedAt).toLocaleString()}</> : 'No posts yet.'}

@@ -1,9 +1,12 @@
 // Reading a deal out of whatever JSON an intake webhook source posts.
 //
-// Each source has a field map: for each deal field, the path of the payload field that holds it
-// (`company.name`, `answers[0].value`, `Company`). A field with no path set is looked for under a few
-// common names, so a simple payload needs no map at all. Everything in the payload, mapped or not,
-// becomes the source's report on the deal, so an analysis the source sent is read by the screen.
+// Each source has a field map: for each deal field, the key or path of the payload field that holds
+// it (`company.name`, `answers[0].value`, or a form question's full wording). A field with no path set
+// is looked for under a few common names, then by the words of the keys, so a form's questions
+// ("What is your company's name?") are found without a map. Everything in the payload, mapped or
+// not, becomes the source's report on the deal, so an analysis the source sent is read by the
+// screen, except the keys the source leaves out (`exclude`), which are dropped before anything is
+// stored: a form's questions the fund does not want kept or screened on.
 //
 // Pure: no server imports.
 
@@ -42,8 +45,17 @@ const COMMON_NAMES: Record<IntakeField, string[]> = {
 export const MAX_INTAKE_BYTES = 1_000_000
 const MAX_REPORT_CHARS = 200_000
 
-/** Read `a.b[0].c` (or `a.b.0.c`) from a value; undefined if any step is missing. */
+/**
+ * Read a key or a path from a value. A key the object has, as written or ignoring case, spaces and
+ * punctuation, wins: form questions hold dots and brackets. Otherwise `a.b[0].c` (or `a.b.0.c`).
+ */
 export function getPath(obj: unknown, path: string): unknown {
+  if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+    const o = obj as Record<string, unknown>
+    if (Object.prototype.hasOwnProperty.call(o, path)) return o[path]
+    const key = findKey(o, path)
+    if (key !== undefined) return o[key]
+  }
   const steps = path.trim().replace(/\[(\d+)\]/g, '.$1').split('.').filter(Boolean)
   let cur: any = obj
   for (const step of steps) {
@@ -54,6 +66,61 @@ export function getPath(obj: unknown, path: string): unknown {
 }
 
 const norm = (k: string) => k.toLowerCase().replace(/[^a-z0-9]/g, '')
+
+/** The object's key that matches, ignoring case, spaces and punctuation. */
+function findKey(o: Record<string, unknown>, wanted: string): string | undefined {
+  const w = norm(wanted)
+  if (!w) return undefined
+  return Object.keys(o).find(k => norm(k) === w)
+}
+
+const words = (k: string) => k.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean)
+
+/**
+ * Whether a key reads like a question asking for the field, by its words: "What is your company's
+ * name?", "Please share your company website.", "Briefly describe what you do". Order matters only
+ * between fields; the first key that fits a field is used.
+ */
+function keyAsks(key: string, field: IntakeField): boolean {
+  const w = words(key)
+  const has = (...xs: string[]) => xs.some(x => w.includes(x))
+  const starts = (...xs: string[]) => xs.some(x => w.some(y => y.startsWith(x)))
+  const aboutReferral = starts('refer', 'introduc', 'intro')
+  switch (field) {
+    case 'company_url':
+      return has('website', 'url', 'domain', 'site') && !has('linkedin', 'twitter', 'deck')
+    case 'company_name':
+      return has('company', 'startup', 'business', 'organization', 'venture') && has('name', 'called')
+    case 'founder_email':
+      return (has('email') || (has('e') && has('mail'))) && !aboutReferral && !has('partner', 'owner', 'team')
+    case 'founder_name':
+      return has('name') && !has('company', 'startup', 'business', 'organization', 'venture') && !aboutReferral
+        && (has('your', 'founder', 'full', 'first', 'last', 'contact', 'ceo'))
+    case 'pitch':
+      return starts('descri', 'pitch', 'summar', 'overview') || (has('what') && has('does', 'do') && has('company', 'startup', 'business'))
+    case 'referrer_name':
+      return aboutReferral && !has('email')
+    case 'referrer_email':
+      return aboutReferral && has('email')
+    default:
+      return false
+  }
+}
+
+function present(v: unknown): boolean {
+  return v != null && v !== '' && !(Array.isArray(v) && v.length === 0)
+}
+
+/** The top-level key a field would be read from when the map leaves it unset, if any. */
+export function guessKey(keys: string[], field: IntakeField): string | undefined {
+  const wanted = COMMON_NAMES[field].map(norm)
+  for (const w of wanted) {
+    const k = keys.find(x => norm(x) === w)
+    if (k !== undefined) return k
+  }
+  if (field === 'owner_email' || field === 'external_id') return undefined
+  return keys.find(k => keyAsks(k, field))
+}
 
 /** A top-level (or one level down) key whose name matches one of the common names. */
 function findCommon(payload: Record<string, unknown>, field: IntakeField): unknown {
@@ -67,6 +134,8 @@ function findCommon(payload: Record<string, unknown>, field: IntakeField): unkno
   }
   const top = scan(payload)
   if (top !== undefined) return top
+  const asked = guessKey(Object.keys(payload).filter(k => present(payload[k])), field)
+  if (asked !== undefined) return payload[asked]
   for (const v of Object.values(payload)) {
     if (v && typeof v === 'object' && !Array.isArray(v)) {
       const inner = scan(v as Record<string, unknown>)
@@ -102,13 +171,38 @@ export function mapPayload(payload: Record<string, unknown>, map: FieldMap): Map
   return out
 }
 
+/** The keys a source leaves out, as stored with its field map (`_exclude`). */
+export function excludedKeys(fieldMap: unknown): string[] {
+  const raw = (fieldMap as any)?._exclude
+  if (!Array.isArray(raw)) return []
+  return [...new Set(raw.filter((k: unknown): k is string => typeof k === 'string' && !!k.trim()).map(k => k.trim().slice(0, 500)))].slice(0, 200)
+}
+
+/** The payload without the keys the source leaves out (top level, as written or ignoring case and punctuation). */
+export function stripExcluded(payload: Record<string, unknown>, exclude: string[]): Record<string, unknown> {
+  if (exclude.length === 0) return payload
+  const drop = new Set(exclude.map(norm))
+  return Object.fromEntries(Object.entries(payload).filter(([k]) => !drop.has(norm(k))))
+}
+
+/** A source's field map as stored: the paths, plus the keys it leaves out. */
+export function fieldMapRow(fieldMap: unknown, exclude: unknown): Record<string, unknown> {
+  const keys = excludedKeys({ _exclude: exclude })
+  return keys.length ? { ...cleanFieldMap(fieldMap), _exclude: keys } : { ...cleanFieldMap(fieldMap) }
+}
+
+/** The payload's top-level keys, to pick fields from in Settings. */
+export function payloadKeys(payload: Record<string, unknown>): string[] {
+  return Object.keys(payload).slice(0, 200).map(k => k.slice(0, 500))
+}
+
 /** Keep only known fields with a non-empty path. */
 export function cleanFieldMap(input: unknown): FieldMap {
   const out: FieldMap = {}
   if (!input || typeof input !== 'object') return out
   for (const f of INTAKE_FIELDS) {
     const v = (input as Record<string, unknown>)[f]
-    if (typeof v === 'string' && v.trim()) out[f] = v.trim().slice(0, 200)
+    if (typeof v === 'string' && v.trim()) out[f] = v.trim().slice(0, 500)
   }
   return out
 }

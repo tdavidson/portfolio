@@ -4,7 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { assertAdminAccess } from '@/lib/api-helpers'
 import { cronBaseUrl } from '@/lib/cron/kick'
 import {
-  createIntakeSource, deleteIntakeSource, intakeUrl, listIntakeSources, recentIntakeEvents,
+  createIntakeSource, deleteIntakeSource, intakeUrl, lastPostKeys, listIntakeSources, recentIntakeEvents,
   rotateIntakeToken, updateIntakeSource,
 } from '@/lib/deals/intake/service'
 import { outcomeResponse } from '@/lib/service-outcome'
@@ -12,10 +12,10 @@ import { outcomeResponse } from '@/lib/service-outcome'
 /**
  * Intake webhook sources (Settings → Deal screening → Intake webhooks). Admins only: a source's URL
  * puts deals into the fund, and its deals spend the fund's AI budget.
- *   GET    → the sources, each with its last posts.
- *   POST   → { name, fieldMap?, defaultOwnerId? } makes one; { id, action: 'rotate' } gives it a new URL.
+ *   GET    → the sources, each with its last posts and the keys of the latest one (to map fields from).
+ *   POST   → { name, fieldMap?, exclude?, defaultOwnerId? } makes one; { id, action: 'rotate' } gives it a new URL.
  *            Both return the URL once.
- *   PATCH  → { id, name?, fieldMap?, defaultOwnerId?, active? }
+ *   PATCH  → { id, name?, fieldMap?, exclude?, defaultOwnerId?, active? }
  *   DELETE → ?id=
  */
 
@@ -35,7 +35,11 @@ export async function GET() {
   const g = await gate()
   if (g instanceof NextResponse) return g
   const sources = await listIntakeSources(g.admin, g.fundId)
-  const withEvents = await Promise.all(sources.map(async s => ({ ...s, recent: await recentIntakeEvents(g.admin, g.fundId, s.id, 10) })))
+  const withEvents = await Promise.all(sources.map(async s => ({
+    ...s,
+    recent: await recentIntakeEvents(g.admin, g.fundId, s.id, 10),
+    lastKeys: await lastPostKeys(g.admin, g.fundId, s.id),
+  })))
   return NextResponse.json({ sources: withEvents })
 }
 
@@ -48,7 +52,7 @@ export async function POST(req: NextRequest) {
     return outcomeResponse(out, v => ({ url: intakeUrl(origin(req), v.token) }))
   }
   const out = await createIntakeSource(g.admin, { fundId: g.fundId, userId: g.userId }, {
-    name: String(body?.name ?? ''), fieldMap: body?.fieldMap, defaultOwnerId: body?.defaultOwnerId || null,
+    name: String(body?.name ?? ''), fieldMap: body?.fieldMap, exclude: body?.exclude, defaultOwnerId: body?.defaultOwnerId || null,
   })
   return outcomeResponse(out, v => ({ source: v.source, url: intakeUrl(origin(req), v.token) }))
 }
@@ -60,6 +64,7 @@ export async function PATCH(req: NextRequest) {
   return outcomeResponse(await updateIntakeSource(g.admin, g.fundId, String(body?.id ?? ''), {
     name: body?.name,
     fieldMap: body?.fieldMap,
+    exclude: body?.exclude,
     defaultOwnerId: body?.defaultOwnerId === undefined ? undefined : (body.defaultOwnerId || null),
     active: body?.active,
   }))

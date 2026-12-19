@@ -754,18 +754,30 @@ They call the same code as the app's own pages, under the same access checks.
 
 **Intake webhooks.** An admin can give another tool a URL to post deals to, under Settings → Deal screening → Intake webhooks (or with `deals_intake_source_save`): a form's script, an analysis tool, another CRM. Each post (JSON, or a form post) becomes a deal like a forwarded pitch: analysed, screened with the fund's skill, and owned by the team member it names (an `owner_email` field) or the source's default owner. A field map says which payload field holds the company, website, founder, pitch, referrer, owner and a unique id; any field left unset is looked for under common names (`company`, `website`, `email`, `summary`, `id` and so on). The whole post, mapped or not, is attached to the deal as the source's report, so an analysis the sender wrote is read by the screen like a deck. A post with the same unique id as an earlier one is acknowledged and ignored, so a sender's retries make no second deal. The endpoint answers at once (`202`) and makes the deal afterwards; a `GET` on the URL says whether it is active. The URL's token is shown only when the source is made or rotated (only its hash is stored); **New URL** stops the old one, **Turn off** stops a source without losing its settings, and each source lists its last posts. Sources are in `deal_intake_sources` and posts in `deal_intake_events` (service role only).
 
-For a Google Form, add this to the form's Apps Script (Extensions → Apps Script) and set it to run on form submit:
+Any form works the same way: post each answer keyed by its question, and the webhook does the rest. For a Google Form, add this to the form's Apps Script (Extensions → Apps Script) and add a trigger that runs `onFormSubmit` on form submit. It is the same for every form: nothing in it names a question.
 
 ```js
+const INTAKE_URL = '<the intake URL>'
+
 function onFormSubmit(e) {
   const answers = {}
-  e.response.getItemResponses().forEach(r => { answers[r.getItem().getTitle()] = r.getResponse() })
+  e.response.getItemResponses().forEach(r => {
+    const item = r.getItem()
+    let value = r.getResponse()
+    // A file-upload answer is a list of Drive file ids: send links instead.
+    if (item.getType() === FormApp.ItemType.FILE_UPLOAD) {
+      value = [].concat(value).map(id => 'https://drive.google.com/open?id=' + id)
+    }
+    answers[item.getTitle().trim()] = value
+  })
+  const email = e.response.getRespondentEmail()
+  if (email) answers['Email Address'] = email
   answers.id = e.response.getId()
-  UrlFetchApp.fetch('<the intake URL>', { method: 'post', contentType: 'application/json', payload: JSON.stringify(answers) })
+  UrlFetchApp.fetch(INTAKE_URL, { method: 'post', contentType: 'application/json', payload: JSON.stringify(answers) })
 }
 ```
 
-Then map the form's question titles (for example `Company name`) to the deal fields under **Fields**.
+Submit the form once as a test. Its questions are then listed under **Fields**: the deal fields the webhook found by the questions' wording (company name, website, email, name, a description, the response id) show as *Found: …*, and you can pick a different question for any of them. Under **Leave out**, tick any question whose answers should never be stored or screened; those answers are dropped from every post before it is saved. Every other answer stays on the deal as the source's report, which the screen reads. Uploaded files arrive as Drive links, so share the upload folder with whoever opens the deals.
 
 **Deal owner.** A deal belongs to the team member it came to: whoever forwarded the email, or added it in the app or over MCP. A pitch with no member behind it (sent straight to the inbound address, or through the submission form) goes to the **Default deal owner** picked in Settings → Deal screening, or stays unassigned.
 - The deal room: `diligence_create_deal` and `diligence_update_deal`, `diligence_add_checklist_item` and `diligence_update_checklist_item` (status, notes, a fact the partner learned), `diligence_add_note`, `diligence_add_documents` (files uploaded with `diligence_document_upload_url`, up to 100 MB each, or up to five of 3 MB inline), `diligence_resolve_attention`, `diligence_document_text` (a data-room document's text, for answering questions yourself), `diligence_run_agent` (analyze the data room, research, draft or score, within the fund's cost caps; with no AI key, your assistant runs the stage with `diligence_stage_next`, `diligence_stage_read` and `diligence_stage_submit`), `diligence_write_memo` (rewrite a paragraph, or write in a section such as the recommendation) and `diligence_finalize_memo`.
