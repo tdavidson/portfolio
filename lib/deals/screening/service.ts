@@ -6,6 +6,7 @@
 // deal-screen worker (app/api/cron/deal-screen), started at once and swept by the daily tick, so an
 // inbound webhook never waits on a model call.
 
+import { proposeAffinityWrite } from '@/lib/deals/affinity/service'
 import crypto from 'crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { kickCron } from '@/lib/cron/kick'
@@ -200,6 +201,8 @@ export async function saveDealScreen(admin: Db, fundId: string, dealId: string, 
     updated_at: now,
   }).eq('id', dealId).eq('fund_id', fundId)
   if (upErr) return dbFail(upErr, 'deal-screen-save-deal')
+  // What the screen writes to the fund's Affinity, proposed for approval (quiet when off).
+  await proposeAffinityWrite(admin, fundId, dealId, screenId).catch(() => null)
   return done({ screenId })
 }
 

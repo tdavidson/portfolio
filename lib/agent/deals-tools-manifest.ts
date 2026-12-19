@@ -265,6 +265,79 @@ export const DEALS_TOOL_MANIFEST: AgentToolMeta[] = [
     },
   },
   {
+    name: 'deals_affinity_writes',
+    description:
+      'What screened deals write to the fund\'s Affinity: a screening note, mapped field values and, when the fund allows it, a new ' +
+      'list entry. Each is proposed after a screen and waits for approval (status proposed) unless the fund turned on auto-post; ' +
+      'then posted, failed (with why), skipped (not in Affinity and creating entries is off) or rejected. Pass deal for one deal\'s ' +
+      'writes, or status (default proposed) for the fund\'s.',
+    scope: 'read',
+    domain: 'deals',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        deal: { type: 'string', description: 'Inbound deal id, or the company name.' },
+        status: { type: 'string', enum: ['proposed', 'posted', 'failed', 'skipped', 'rejected', 'all'] },
+      },
+    },
+  },
+  {
+    name: 'deals_affinity_write_decide',
+    description:
+      'Approve (post now, with the Affinity key of the team member the deal belongs to, else the fund\'s writer) or reject a ' +
+      'proposed Affinity write. approve also retries a failed or skipped one. Show the person the note and values first ' +
+      '(deals_affinity_writes) and act only on their explicit yes: a posted note cannot be taken back from here.',
+    scope: 'write',
+    domain: 'deals',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        deal: { type: 'string', description: 'Inbound deal id, or the company name.' },
+        write_id: { type: 'string', description: 'The write\'s id from deals_affinity_writes. Default: the deal\'s latest one waiting or failed.' },
+        action: { type: 'string', enum: ['approve', 'reject'] },
+      },
+      required: ['deal', 'action'],
+    },
+  },
+  {
+    name: 'deals_affinity_settings',
+    description:
+      'Admin: the fund\'s Affinity write-back settings (Settings → Deal screening → Affinity write-back): on or off, auto-post, ' +
+      'whether new companies are added to the list, the list id, the note, field_map (screen value name → Affinity field id), ' +
+      'the status a new entry gets per source, the owner field and the writer used when a deal\'s owner has no Affinity key. ' +
+      'With list_id, also the list\'s fields read with your own Affinity key.',
+    scope: 'read',
+    domain: 'deals',
+    accessDomain: 'admin',
+    inputSchema: { type: 'object', properties: { list_id: { type: 'number', description: 'Read this list\'s fields and options.' } } },
+  },
+  {
+    name: 'deals_affinity_settings_save',
+    description:
+      'Admin: change the Affinity write-back settings. Only the keys given change. field_map maps a value the screening skill ' +
+      'returns under affinity (e.g. pass_reason) to an Affinity field id; the status and owner fields are only ever set on entries ' +
+      'the app creates. status_by_source keys: default, email, form, manual, or intake:<webhook id>. writer is a team member\'s ' +
+      'email or id, or "" for none.',
+    scope: 'write',
+    domain: 'deals',
+    accessDomain: 'admin',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        enabled: { type: 'boolean' },
+        auto_post: { type: 'boolean' },
+        create_entries: { type: 'boolean' },
+        list_id: { type: 'number' },
+        write_note: { type: 'boolean' },
+        field_map: { type: 'object', description: 'Screen value name → Affinity field id. Replaces the map.' },
+        status_field_id: { type: 'number' },
+        status_by_source: { type: 'object', description: 'Source → status option text. Replaces the map.' },
+        owner_field_id: { type: 'number' },
+        writer: { type: 'string', description: 'Team member email or id; "" for none.' },
+      },
+    },
+  },
+  {
     name: 'deals_save_screen',
     description:
       'Save a screen you ran yourself with the fund\'s screening skill (deals_screening_skill) on an INBOUND deal. It shows on the ' +

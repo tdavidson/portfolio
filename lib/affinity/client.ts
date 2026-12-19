@@ -9,6 +9,10 @@
  *   GET /entity-files?organization_id=  — files people attached in Affinity
  *   GET /entity-files/{id}/download     — the bytes
  *
+ * Writes (the deal write-back only, lib/deals/affinity/): create an organization, a list entry, a
+ * note and a field value. Nothing else in the app writes to Affinity, and the hosted Affinity MCP
+ * server stays filtered to its read tools (tools.ts).
+ *
  * Auth: HTTP Basic with an empty username and the API key as the password.
  * Rate limits: 900 req/min per user. We fetch sequentially and honour 429s.
  */
@@ -46,6 +50,39 @@ export interface AffinityEntityFile {
   created_at: string
 }
 
+export interface AffinityField {
+  id: number
+  name: string
+  list_id: number | null
+  /** 0 person, 1 organization, 2 text or dropdown, 3 number, 4 date, 5 location, 6 long text, 7 ranked dropdown. */
+  value_type: number
+  allows_multiple: boolean
+  dropdown_options: Array<{ id: number; text: string }>
+}
+
+export interface AffinityFieldValue {
+  id: number
+  field_id: number
+  entity_id: number
+  list_entry_id: number | null
+  value: unknown
+}
+
+export interface AffinityListEntry {
+  id: number
+  list_id: number
+  entity_id: number
+}
+
+export interface AffinityPerson {
+  id: number
+  type: number
+  first_name: string
+  last_name: string
+  primary_email: string | null
+  emails: string[]
+}
+
 export interface AffinityWhoAmI {
   user: { id: number; firstName: string; lastName: string; emailAddress: string }
   tenant: { id: number; name: string; subdomain: string }
@@ -66,16 +103,19 @@ export class AffinityClient {
     this.auth = 'Basic ' + Buffer.from(`:${apiKey}`).toString('base64')
   }
 
-  private async request<T>(path: string, opts: { raw?: boolean } = {}): Promise<T> {
+  private async request<T>(path: string, opts: { raw?: boolean; method?: 'GET' | 'POST'; body?: unknown } = {}): Promise<T> {
     // One retry on 429. Affinity's per-minute budget (900/user) is generous
     // relative to a data-room import, so a single backoff is plenty; a longer
     // retry chain would just stall a user-facing stream.
     for (let attempt = 0; attempt < 2; attempt++) {
       const res = await fetch(`${BASE}${path}`, {
+        method: opts.method ?? 'GET',
         headers: {
           Authorization: this.auth,
           Accept: opts.raw ? '*/*' : 'application/json',
+          ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         },
+        ...(opts.body !== undefined ? { body: JSON.stringify(opts.body) } : {}),
       })
 
       if (res.status === 429 && attempt === 0) {
@@ -173,6 +213,51 @@ export class AffinityClient {
 
   async downloadEntityFile(id: number): Promise<Buffer> {
     return this.request<Buffer>(`/entity-files/${id}/download`, { raw: true })
+  }
+
+  /** An organization with the list entries it is on (only this endpoint returns them). */
+  async getOrganizationWithEntries(id: number): Promise<AffinityOrganization & { list_entries?: AffinityListEntry[] }> {
+    return this.request(`/organizations/${id}`)
+  }
+
+  /** People by email or name; internal team members have type 1. */
+  async searchPersons(term: string): Promise<AffinityPerson[]> {
+    const res = await this.request<{ persons: AffinityPerson[] }>(`/persons?term=${encodeURIComponent(term)}&page_size=10`)
+    return res.persons ?? []
+  }
+
+  /** The fields of a list, with their dropdown options. */
+  async listFields(listId: number): Promise<AffinityField[]> {
+    return this.request<AffinityField[]>(`/fields?list_id=${listId}`)
+  }
+
+  async listFieldValues(listEntryId: number): Promise<AffinityFieldValue[]> {
+    return this.request<AffinityFieldValue[]>(`/field-values?list_entry_id=${listEntryId}`)
+  }
+
+  // ── Writes (deal write-back only) ──
+
+  async createOrganization(input: { name: string; domain?: string | null }): Promise<AffinityOrganization> {
+    return this.request('/organizations', { method: 'POST', body: { name: input.name, ...(input.domain ? { domain: input.domain } : {}) } })
+  }
+
+  async createListEntry(listId: number, entityId: number): Promise<AffinityListEntry> {
+    return this.request(`/lists/${listId}/list-entries`, { method: 'POST', body: { entity_id: entityId } })
+  }
+
+  /** A note on an organization; type 2 is HTML. */
+  async createNote(input: { organizationIds: number[]; content: string; html?: boolean }): Promise<AffinityNote> {
+    return this.request('/notes', {
+      method: 'POST',
+      body: { organization_ids: input.organizationIds, content: input.content, type: input.html === false ? 0 : 2 },
+    })
+  }
+
+  async createFieldValue(input: { fieldId: number; entityId: number; listEntryId?: number | null; value: unknown }): Promise<AffinityFieldValue> {
+    return this.request('/field-values', {
+      method: 'POST',
+      body: { field_id: input.fieldId, entity_id: input.entityId, value: input.value, ...(input.listEntryId ? { list_entry_id: input.listEntryId } : {}) },
+    })
   }
 }
 

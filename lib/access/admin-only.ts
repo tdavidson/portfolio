@@ -210,6 +210,7 @@ export const ADMIN_ONLY_TOOLS: Record<string, { label: string; when?: (input: an
   deals_screening_skill_save: { label: 'change the deal screening skill' },
   // As api/settings/deal-intake-sources: a source's URL puts deals into the fund.
   deals_intake_source_save: { label: 'change an intake webhook' },
+  deals_affinity_settings_save: { label: 'change the Affinity write-back' },
 
   // As api/accounting/closings POST and DELETE.
   add_lp_closing: { label: 'add a closing' },

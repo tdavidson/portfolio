@@ -140,7 +140,82 @@ export function DealScreenCard({ dealId }: { dealId: string }) {
           <p className="text-muted-foreground">Not screened yet.</p>
         )}
         {waiting && !s && <p className="text-muted-foreground">Screening with the fund&apos;s skill…</p>}
+        {s && <AffinityWrites dealId={dealId} refreshKey={s.createdAt} />}
       </CardContent>
     </Card>
+  )
+}
+
+interface Write {
+  id: string
+  status: 'proposed' | 'posting' | 'posted' | 'failed' | 'skipped' | 'rejected'
+  plan: { company: { name: string }; note: { html: string } | null; fields: Array<{ key: string; value: string | number }>; createEntry: boolean; status: { value: string } | null }
+  result: { notWritten?: string[]; createdEntry?: boolean } | null
+  error: string | null
+  postedAt: string | null
+  createdAt: string
+}
+
+const WRITE_STATUS: Record<Write['status'], string> = {
+  proposed: 'Waiting for approval', posting: 'Posting…', posted: 'Written to Affinity', failed: 'Failed',
+  skipped: 'Skipped', rejected: 'Not written',
+}
+
+/** What the screen writes to the fund's Affinity, with Approve and Reject while it waits. */
+function AffinityWrites({ dealId, refreshKey }: { dealId: string; refreshKey: string }) {
+  const [writes, setWrites] = useState<Write[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [showNote, setShowNote] = useState(false)
+
+  const load = useCallback(async () => {
+    const res = await fetch(`/api/deals/${dealId}/affinity`).catch(() => null)
+    if (res?.ok) setWrites((await res.json()).writes ?? [])
+  }, [dealId])
+  useEffect(() => { load() }, [load, refreshKey])
+
+  const w = writes?.[0]
+  if (!w) return null
+
+  async function decide(action: 'approve' | 'reject') {
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await fetch(`/api/deals/${dealId}/affinity`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ writeId: w!.id, action }),
+      })
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) setError(body.error ?? 'Could not do that.')
+      await load()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const canApprove = w.status === 'proposed' || w.status === 'failed' || w.status === 'skipped'
+  return (
+    <div className="rounded-card border p-3 space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="font-medium">Affinity <span className="ml-1 font-normal text-muted-foreground">{WRITE_STATUS[w.status]}</span></div>
+        {canApprove && (
+          <div className="flex gap-2">
+            <Button size="sm" disabled={busy} onClick={() => decide('approve')}>
+              {busy && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />}
+              {w.status === 'proposed' ? 'Approve and post' : 'Try again'}
+            </Button>
+            {w.status !== 'skipped' && <Button size="sm" variant="outline" disabled={busy} onClick={() => decide('reject')}>Reject</Button>}
+          </div>
+        )}
+      </div>
+      <ul className="text-xs text-muted-foreground space-y-0.5">
+        {w.plan.note && <li>A screening note on {w.plan.company.name} <Button variant="ghost" size="sm" className="h-auto px-1 py-0 text-xs" onClick={() => setShowNote(v => !v)}>{showNote ? 'hide' : 'show'}</Button></li>}
+        {w.plan.fields.map((f, i) => <li key={i}>{f.key}: {String(f.value)}</li>)}
+        {w.plan.createEntry && <li>Adds the company to the list if it is not there{w.plan.status ? `, as ${w.plan.status.value}` : ''}</li>}
+      </ul>
+      {showNote && w.plan.note && <div className="text-xs border-l-2 pl-2 whitespace-pre-wrap">{w.plan.note.html.replace(/<li>/g, '- ').replace(/<\/(p|li|ul)>/g, '\n').replace(/<[^>]+>/g, '')}</div>}
+      {w.error && <p className={w.status === 'failed' ? 'text-sm text-destructive' : 'text-xs text-muted-foreground'}>{w.error}</p>}
+      {w.result?.notWritten?.length ? <p className="text-xs text-muted-foreground">Not written: {w.result.notWritten.join('; ')}</p> : null}
+      {error && <p className="text-sm text-destructive">{error}</p>}
+    </div>
   )
 }

@@ -7,6 +7,9 @@
 // distinct from the `diligence_*` tools: they are different tables at different stages of
 // the same funnel, and conflating them silently answers the wrong question.
 
+import {
+  affinityListFields, listAffinityWrites, loadWriteSettings, postAffinityWrite, rejectAffinityWrite, saveWriteSettings,
+} from '@/lib/deals/affinity/service'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { AgentToolContext, AgentToolHandler } from '@/lib/accounting/agent-tools'
 import type { AccessContext } from '@/lib/access/effective'
@@ -347,6 +350,48 @@ export const DEALS_HANDLERS: Record<string, AgentToolHandler> = {
     }
     if (Object.keys(result).length === 0) throw new Error('Nothing to change: pass name, field_map, exclude, default_owner, active, rotate or delete.')
     return result
+  },
+
+  deals_affinity_writes: async ({ admin, fundId, access }: AgentToolContext, input: any) => {
+    const ref = str(input?.deal)
+    if (ref) {
+      const deal = await resolveInboundDeal(admin, fundId, ref, access)
+      return { dealId: deal.id, company: deal.company_name, writes: await listAffinityWrites(admin, fundId, { dealId: deal.id, limit: 20 }) }
+    }
+    const status = str(input?.status) || 'proposed'
+    return { writes: await listAffinityWrites(admin, fundId, { status: status === 'all' ? undefined : status, limit: 50 }) }
+  },
+
+  deals_affinity_write_decide: async ({ admin, fundId, access, userId }: AgentToolContext, input: any) => {
+    const by = requireUser(userId)
+    const deal = await resolveInboundDeal(admin, fundId, str(input?.deal), access)
+    const writes = await listAffinityWrites(admin, fundId, { dealId: deal.id, limit: 50 })
+    const wanted = str(input?.write_id)
+    const write = wanted ? writes.find(w => w.id === wanted) : writes.find(w => ['proposed', 'failed', 'skipped'].includes(w.status))
+    if (!write) throw new Error(`No Affinity write ${wanted ? `"${wanted}" ` : 'waiting '}on ${deal.company_name ?? 'this deal'}. List them with deals_affinity_writes.`)
+    const writeId = write.id
+    if (input?.action === 'reject') return unwrap(await rejectAffinityWrite(admin, fundId, writeId, by))
+    if (input?.action === 'approve') return unwrap(await postAffinityWrite(admin, fundId, writeId, by))
+    throw new Error('action must be approve or reject.')
+  },
+
+  deals_affinity_settings: async ({ admin, fundId, userId }: AgentToolContext, input: any) => {
+    const settings = await loadWriteSettings(admin, fundId)
+    const listId = Number(input?.list_id)
+    const out: Record<string, unknown> = { settings }
+    if (listId > 0) out.fields = unwrap(await affinityListFields(admin, requireUser(userId), listId)).fields
+    return out
+  },
+
+  deals_affinity_settings_save: async ({ admin, fundId, userId }: AgentToolContext, input: any) => {
+    const by = requireUser(userId)
+    const patch: Record<string, unknown> = {}
+    for (const k of ['enabled', 'auto_post', 'create_entries', 'list_id', 'write_note', 'field_map', 'status_field_id', 'status_by_source', 'owner_field_id']) {
+      if (input?.[k] !== undefined) patch[k] = input[k]
+    }
+    if (typeof input?.writer === 'string') patch.writer_user_id = input.writer.trim() ? await fundMemberId(admin, fundId, input.writer) : null
+    if (Object.keys(patch).length === 0) throw new Error('Nothing to change.')
+    return unwrap(await saveWriteSettings(admin, fundId, by, patch))
   },
 
   deals_save_screen: async ({ admin, fundId, access, userId }: AgentToolContext, input: any) => {
