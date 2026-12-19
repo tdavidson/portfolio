@@ -652,6 +652,11 @@ export const ROUTE_DOMAINS: Record<string, RouteAccess> = {
   'api/mailbox/connect/google/callback': { domain: 'portfolio', feature: 'inbound', level: 'write' },
   'api/mailbox/connect/microsoft': { domain: 'portfolio', feature: 'inbound', level: 'write' },
   'api/mailbox/connect/microsoft/callback': { domain: 'portfolio', feature: 'inbound', level: 'write' },
+  // The fund's deal intake mailbox (purpose 'intake'): one per fund, connected and run by admins.
+  // Its sign-in finishes at the callbacks above, which check the admin role for that flow.
+  'api/mailbox/intake': { domain: 'admin' },
+  'api/mailbox/intake/connect/google': { domain: 'admin' },
+  'api/mailbox/intake/connect/microsoft': { domain: 'admin' },
   'api/settings/reminders': { domain: 'admin' },
   'api/settings/dashboard-entities': { domain: 'admin' },
   // Entity groups: managing them is administration (and admins only in the handler).

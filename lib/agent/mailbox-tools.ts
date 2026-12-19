@@ -3,13 +3,22 @@
 
 import type { AgentToolContext, AgentToolHandler } from '@/lib/accounting/agent-tools'
 import { adminOnlyMessage } from '@/lib/access/admin-only'
-import { disconnectMailbox, mailboxStatus, PROVIDERS, requestBackfill, setMailboxReading, syncOwnMailboxes } from '@/lib/mailbox/service'
+import {
+  disconnectIntake, disconnectMailbox, mailboxStatus, PROVIDERS, requestBackfill, requestIntakeBackfill, setMailboxReading,
+  syncIntakeMailbox, syncOwnMailboxes,
+} from '@/lib/mailbox/service'
 import type { MailboxProvider } from '@/lib/mailbox/types'
 
 function person(ctx: AgentToolContext): string {
   if (!ctx.userId) throw new Error('Mailbox reading acts on a person\'s own mailbox, so it needs a person behind the credential.')
   return ctx.userId
 }
+
+function adminOnly(ctx: AgentToolContext, what: string) {
+  if (ctx.access.role !== 'admin') throw new Error(adminOnlyMessage(what))
+}
+
+const NO_INTAKE = 'No deal intake mailbox is connected. An admin connects one in Settings > Deal intake mailbox (it needs the provider\'s sign-in page).'
 
 function provider(input: any): MailboxProvider {
   const p = input?.provider
@@ -50,5 +59,23 @@ export const MAILBOX_HANDLERS: Record<string, AgentToolHandler> = {
     if (typeof input?.enabled !== 'boolean') throw new Error('enabled must be true or false.')
     await setMailboxReading(ctx.admin, ctx.fundId, input.enabled)
     return { enabled: input.enabled }
+  },
+  mailbox_intake_check: async ctx => {
+    adminOnly(ctx, 'Reading the deal intake mailbox')
+    const results = await syncIntakeMailbox(ctx.admin, ctx.fundId, 45)
+    return { results, ...(results.length === 0 ? { next: NO_INTAKE } : {}) }
+  },
+  mailbox_intake_backfill: async (ctx, input) => {
+    adminOnly(ctx, 'Reading older mail in the deal intake mailbox')
+    const months = Number(input?.months)
+    if (!Number.isInteger(months) || months < 1 || months > 24) throw new Error('months must be a whole number from 1 to 24.')
+    const from = await requestIntakeBackfill(ctx.admin, ctx.fundId, months)
+    if (!from) throw new Error(NO_INTAKE)
+    return { from, next: `Older mail from ${from} is read over the next checks. mailbox_intake_check reads some of it now.` }
+  },
+  mailbox_intake_disconnect: async ctx => {
+    adminOnly(ctx, 'Disconnecting the deal intake mailbox')
+    const removed = await disconnectIntake(ctx.admin, ctx.fundId)
+    return { removed, next: removed ? 'Disconnected. Mail already taken stays in Inbound and Deals.' : 'No deal intake mailbox was connected.' }
   },
 }

@@ -32,6 +32,7 @@ import { AnalyticsSection } from './_sections/fund/analytics-section'
 import { UsageTrackingSection } from './_sections/fund/usage-tracking-section'
 import { AIProvidersSection } from './_sections/platform/ai-providers-section'
 import { InboundEmailSection } from './_sections/platform/inbound-email-section'
+import { DealIntakeMailboxSection } from './_sections/platform/deal-intake-mailbox-section'
 import { StorageSection } from './_sections/platform/storage-section'
 import { OutboundEmailSection } from './_sections/platform/outbound-email-section'
 import { RemindersSection } from './_sections/platform/reminders-section'
@@ -228,6 +229,7 @@ export default function SettingsPage() {
               hasResendKey={settings.hasResendKey}
               onSaved={load}
             />
+            <DealIntakeMailboxSection />
             <SendersSection senders={settings.senders} onChanged={load} />
             <OutboundEmailSection
               provider={settings.outboundEmailProvider}

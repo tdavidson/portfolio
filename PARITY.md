@@ -273,7 +273,7 @@ These features arrived after the audit with app and MCP support together, so the
 
 - **Checklists:** `checklist_templates`, `checklist_template_save`, `checklists`, `checklist_start`, `checklist_update_item`, `checklist_run_checks`, `checklist_review`.
 - **Digests and Slack:** `digest`, `digest_settings`, `set_digest_settings`, `send_digest_now`, `link_slack`, `slack_settings`, `set_slack_settings`, with `weekly_digest` and `set_weekly_digest`.
-- **Mailbox reading:** `mailbox_status`, `mailbox_check`, `mailbox_backfill`, `mailbox_disconnect`, `set_mailbox_reading`. Connecting a mailbox is a Google or Microsoft sign-in in the browser, as connecting Outlook for sending is.
+- **Mailbox reading:** `mailbox_status`, `mailbox_check`, `mailbox_backfill`, `mailbox_disconnect`, `set_mailbox_reading`; the deal intake mailbox: `mailbox_intake_check`, `mailbox_intake_backfill`, `mailbox_intake_disconnect`. Connecting a mailbox is a Google or Microsoft sign-in in the browser, as connecting Outlook for sending is.
 - **Monitoring:** `company_contacts`, `company_contacts_save`, `metric_completeness`, `company_news`, `valuation_support`, `valuation_support_pack`; unusual-value checks through `setup_fund`.
 - **Wallets and tokens:** the `crypto_*` tools listed under Portfolio above, plus `crypto_stablecoin_allocations` and `crypto_stablecoin_allocation_save`.
 - **Holdings:** `convert_to_basis_reclass`; in-kind links on `record_investment` and `update_investment`; refunds on `record_fund_notice` and `update_fund_notice`.

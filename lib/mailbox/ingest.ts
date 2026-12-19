@@ -1,4 +1,5 @@
-// Hand one message read from a member's mailbox to the inbound pipeline, as the webhook routes do
+// Hand one message read from a connected mailbox (a member's own, or the fund's deal intake mailbox)
+// to the inbound pipeline, as the webhook routes do
 // for mail sent to the inbound address: store it in inbound_emails, keep its attachments in Storage
 // (after the safety scan), then run the pipeline.
 //
@@ -61,7 +62,7 @@ export async function ingestMessage(
   const stripped = {
     ...payload,
     Attachments: (payload.Attachments ?? []).map(a => ({ Name: a.Name, ContentType: a.ContentType, ContentLength: a.ContentLength })),
-    MailboxSource: { provider: conn.provider, mailbox: conn.email, folder: opts.sent ? 'sent' : 'inbox' },
+    MailboxSource: { provider: conn.provider, mailbox: conn.mailboxAddress || conn.email, folder: opts.sent ? 'sent' : 'inbox', purpose: conn.purpose },
   }
   const { data: row, error: insertError } = await (admin as any).from('inbound_emails').insert({
     fund_id: conn.fundId,

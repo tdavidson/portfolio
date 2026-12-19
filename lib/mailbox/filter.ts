@@ -80,3 +80,14 @@ export function backfillStart(months: number, now = new Date()): string {
   const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - m, now.getUTCDate()))
   return d.toISOString().slice(0, 10)
 }
+
+/**
+ * The intake mailbox takes everything it receives: pitches come from people the fund has never
+ * heard of, so the portfolio filter would drop exactly the mail it is for. Not mail it sent itself
+ * (its Sent folder, or a copy of its own reply).
+ */
+export function takeForIntake(h: { from?: string | null }, conn: { email: string; mailboxAddress: string | null }, sent: boolean): boolean {
+  if (sent) return false
+  const own = (conn.mailboxAddress || conn.email).toLowerCase()
+  return !parseAddressList(h.from).includes(own)
+}

@@ -7,9 +7,16 @@ import { consumeGoogleOAuthTransaction } from '@/lib/google/oauth-state'
 import { logActivity } from '@/lib/activity'
 import { mailboxReadingEnabled, saveConnection } from '@/lib/mailbox/connections'
 import { gmailProfile } from '@/lib/mailbox/gmail'
-import { finish, mailboxCookie, mailboxRedirectUri } from '@/lib/mailbox/oauth'
+import { finish as finishFlow, mailboxCookie, mailboxRedirectUri, parseIntakeReturn } from '@/lib/mailbox/oauth'
+import { stopIntakePush } from '@/lib/mailbox/service'
 
+/**
+ * Finishes both Google mailbox sign-ins: a member's own mailbox, and the fund's deal intake mailbox
+ * (admins; told apart by the return path sealed in the state, see lib/mailbox/oauth.ts).
+ */
 export async function GET(req: NextRequest) {
+  let intake: { sharedMailbox: string | null } | null = null
+  const finish = (r: NextRequest, p: 'gmail', o: { error?: string }) => finishFlow(r, p, { ...o, intake: !!intake })
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return finish(req, 'gmail', { error: 'signed_out' })
@@ -19,15 +26,18 @@ export async function GET(req: NextRequest) {
   if (!encryptionKey || !state) return finish(req, 'gmail', { error: 'invalid_state' })
   const tx = consumeGoogleOAuthTransaction({ cookie: req.cookies.get(mailboxCookie('gmail'))?.value, encryptionKey, state, userId: user.id })
   if (!tx) return finish(req, 'gmail', { error: 'invalid_state' })
+  intake = parseIntakeReturn(tx.returnTo)
   if (req.nextUrl.searchParams.get('error')) return finish(req, 'gmail', { error: 'consent_denied' })
   const code = req.nextUrl.searchParams.get('code')
   if (!code) return finish(req, 'gmail', { error: 'missing_params' })
 
-  // Membership and the fund switch are checked again now, not trusted from the start of the flow.
+  // Membership, the role and the fund switch are checked again now, not trusted from the start of the
+  // flow. The intake mailbox is the fund's own, for admins, and does not wait on the members' switch.
   const admin = createAdminClient()
   const access = await assertWriteAccess(admin, user.id)
   if (access instanceof NextResponse || access.fundId !== tx.fundId) return finish(req, 'gmail', { error: 'forbidden' })
-  if (!(await mailboxReadingEnabled(admin, tx.fundId))) return finish(req, 'gmail', { error: 'turned_off' })
+  if (intake && access.role !== 'admin') return finish(req, 'gmail', { error: 'forbidden' })
+  if (!intake && !(await mailboxReadingEnabled(admin, tx.fundId))) return finish(req, 'gmail', { error: 'turned_off' })
   const creds = await getGoogleCredentials(admin, tx.fundId)
   if (!creds) return finish(req, 'gmail', { error: 'not_configured' })
 
@@ -49,11 +59,15 @@ export async function GET(req: NextRequest) {
 
   try {
     const profile = await gmailProfile(tokens.access_token)
-    await saveConnection(admin, { fundId: tx.fundId, userId: user.id, provider: 'gmail', email: profile.email, refreshToken: tokens.refresh_token, backfillFrom: null })
+    if (intake) await stopIntakePush(admin, tx.fundId)
+    await saveConnection(admin, {
+      fundId: tx.fundId, userId: user.id, provider: 'gmail', email: profile.email, refreshToken: tokens.refresh_token, backfillFrom: null,
+      purpose: intake ? 'intake' : 'member',
+    })
   } catch (err) {
     console.error('[mailbox-google] Could not save:', err)
     return finish(req, 'gmail', { error: 'save_failed' })
   }
-  logActivity(admin, tx.fundId, user.id, 'settings.mailbox_connect', { provider: 'gmail' })
+  logActivity(admin, tx.fundId, user.id, intake ? 'settings.mailbox_intake_connect' : 'settings.mailbox_connect', { provider: 'gmail' })
   return finish(req, 'gmail', {})
 }

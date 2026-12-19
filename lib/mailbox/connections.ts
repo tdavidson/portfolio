@@ -4,14 +4,16 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { decrypt, encrypt } from '@/lib/crypto'
 import { getFundDek, getOrCreateFundDek } from '@/lib/credentials/fund-dek'
-import type { MailboxConnection, MailboxProvider } from './types'
+import type { MailboxConnection, MailboxProvider, MailboxPurpose } from './types'
 
-const COLUMNS = 'id, fund_id, user_id, provider, email, refresh_token_encrypted, status, last_error, cursor, push_id, push_client_state, push_expires_at, backfill_from, backfill_done_at, last_synced_at, messages_taken'
+const COLUMNS = 'id, fund_id, user_id, provider, email, purpose, mailbox_address, refresh_token_encrypted, status, last_error, cursor, push_id, push_client_state, push_expires_at, backfill_from, backfill_done_at, last_synced_at, messages_taken'
 
 /** What a member sees of a connection: never the token. */
 export interface MailboxConnectionView {
   provider: MailboxProvider
   email: string
+  /** The mailbox that is read: the shared mailbox where one is set, else the signed-in one. */
+  mailbox: string
   status: MailboxConnection['status']
   lastError: string | null
   lastSyncedAt: string | null
@@ -25,6 +27,7 @@ export function toView(row: any): MailboxConnectionView {
   return {
     provider: row.provider,
     email: row.email,
+    mailbox: row.mailbox_address || row.email,
     status: row.status,
     lastError: row.last_error ?? null,
     lastSyncedAt: row.last_synced_at ?? null,
@@ -42,6 +45,8 @@ function fromRow(row: any, dek: string): MailboxConnection {
     userId: row.user_id,
     provider: row.provider,
     email: row.email,
+    purpose: row.purpose ?? 'member',
+    mailboxAddress: row.mailbox_address ?? null,
     refreshToken: decrypt(row.refresh_token_encrypted, dek),
     status: row.status,
     cursor: row.cursor ?? null,
@@ -63,26 +68,33 @@ export async function mailboxReadingEnabled(admin: SupabaseClient, fundId: strin
 
 /** The member's own connections, as they may see them. */
 export async function listOwnConnections(admin: SupabaseClient, fundId: string, userId: string): Promise<MailboxConnectionView[]> {
-  const { data } = await (admin as any).from('mailbox_connections').select(COLUMNS).eq('fund_id', fundId).eq('user_id', userId).order('provider')
+  const { data } = await (admin as any).from('mailbox_connections').select(COLUMNS).eq('fund_id', fundId).eq('user_id', userId).eq('purpose', 'member').order('provider')
   return (data ?? []).map(toView)
 }
 
-/** Every connection in the fund, for an admin: who connected what, never a token. */
+/** Every member's own connection in the fund, for an admin: who connected what, never a token. */
 export async function listFundConnections(admin: SupabaseClient, fundId: string): Promise<(MailboxConnectionView & { userId: string })[]> {
-  const { data } = await (admin as any).from('mailbox_connections').select(COLUMNS).eq('fund_id', fundId).order('email')
+  const { data } = await (admin as any).from('mailbox_connections').select(COLUMNS).eq('fund_id', fundId).eq('purpose', 'member').order('email')
   return (data ?? []).map((r: any) => ({ ...toView(r), userId: r.user_id }))
+}
+
+/** The fund's deal intake mailbox, if one is connected: never a token. */
+export async function getIntakeConnection(admin: SupabaseClient, fundId: string): Promise<(MailboxConnectionView & { userId: string }) | null> {
+  const { data } = await (admin as any).from('mailbox_connections').select(COLUMNS).eq('fund_id', fundId).eq('purpose', 'intake').maybeSingle()
+  return data ? { ...toView(data), userId: data.user_id } : null
 }
 
 /** Active connections, decrypted, for the sync. Filter by fund, user, provider or push id. */
 export async function loadConnections(
   admin: SupabaseClient,
-  filter: { fundId?: string; userId?: string; provider?: MailboxProvider; email?: string; pushId?: string; includeErrored?: boolean },
+  filter: { fundId?: string; userId?: string; provider?: MailboxProvider; purpose?: MailboxPurpose; email?: string; pushId?: string; includeErrored?: boolean },
 ): Promise<MailboxConnection[]> {
   let q = (admin as any).from('mailbox_connections').select(COLUMNS)
   q = filter.includeErrored ? q.in('status', ['active', 'error']) : q.eq('status', 'active')
   if (filter.fundId) q = q.eq('fund_id', filter.fundId)
   if (filter.userId) q = q.eq('user_id', filter.userId)
   if (filter.provider) q = q.eq('provider', filter.provider)
+  if (filter.purpose) q = q.eq('purpose', filter.purpose)
   if (filter.email) q = q.eq('email', filter.email.toLowerCase())
   if (filter.pushId) q = q.eq('push_id', filter.pushId)
   const { data } = await q
@@ -97,15 +109,26 @@ export async function loadConnections(
   return out
 }
 
-/** Save (or replace) a member's connection after they sign in. */
+/**
+ * Save (or replace) a connection after the sign-in. A member's own mailbox replaces their earlier
+ * one for that provider; the intake mailbox replaces the fund's earlier intake mailbox, whoever
+ * connected it (stop its push first: disconnectIntake in service.ts).
+ */
 export async function saveConnection(admin: SupabaseClient, input: {
   fundId: string; userId: string; provider: MailboxProvider; email: string; refreshToken: string; backfillFrom: string | null
+  purpose?: MailboxPurpose; mailboxAddress?: string | null
 }): Promise<void> {
+  const purpose = input.purpose ?? 'member'
   const dek = await getOrCreateFundDek(admin, input.fundId)
+  if (purpose === 'intake') {
+    await (admin as any).from('mailbox_connections').delete().eq('fund_id', input.fundId).eq('purpose', 'intake')
+  }
   const { error } = await (admin as any).from('mailbox_connections').upsert({
     fund_id: input.fundId,
     user_id: input.userId,
     provider: input.provider,
+    purpose,
+    mailbox_address: input.mailboxAddress?.toLowerCase() || null,
     email: input.email.toLowerCase(),
     refresh_token_encrypted: encrypt(input.refreshToken, dek),
     status: 'active',
@@ -117,7 +140,7 @@ export async function saveConnection(admin: SupabaseClient, input: {
     backfill_from: input.backfillFrom,
     backfill_done_at: null,
     updated_at: new Date().toISOString(),
-  }, { onConflict: 'fund_id,user_id,provider' })
+  }, { onConflict: 'fund_id,user_id,provider,purpose' })
   if (error) throw new Error(`Could not save the mailbox connection: ${error.message}`)
 }
 
